@@ -583,21 +583,21 @@ function league() {
 let invitationFile: File | undefined;
 function invite() {
   if (!invitationFile)
-    fetch("./faithfully-invited-s5.png")
+    fetch("./faithfully-invited-s5-v2.png")
       .then((r) => {
         if (!r.ok) throw Error();
         return r.blob();
       })
       .then(
         (b) =>
-          (invitationFile = new File([b], "faithfully-invited-s5.png", {
+          (invitationFile = new File([b], "faithfully-invited-s5-v2.png", {
             type: "image/png",
           })),
       )
       .catch(() => {});
 
   return panel(
-    '<h2>Invite friends to predict</h2><div class="grid"><img class="invite-card" width="2400" height="1260" src="./faithfully-invited-s5.png" alt="You’re faithfully invited to The Traitors Series 5 prediction league, starting 1 January on BBC One. A hooded figure signals for silence inside a circle of seats, one red."><div><p>' +
+    '<h2>Invite friends to predict</h2><div class="grid"><img class="invite-card" width="2400" height="1260" src="./faithfully-invited-s5-v2.png" alt="You’re faithfully invited to The Traitors Series 5 prediction league, starting 1 January on BBC One. A hooded figure signals for silence inside a circle of seats, one red."><div><p>' +
       message() +
       "</p>" +
       input("url", "Private invitation", url(), "readonly") +
@@ -870,6 +870,7 @@ async function wiki(results: boolean) {
   toast("Draft only. Review before confirming.");
 }
 function render() {
+  app.classList.remove("cloak");
   if (document.querySelector("#preview:not([hidden])")) cardFile = undefined;
   if (demo) localStorage.rehearsal = JSON.stringify(s);
   if (!s.id) {
@@ -1249,7 +1250,6 @@ async function action(a: string) {
   editing = false;
   page = cmd;
   render();
-  app.classList.remove("cloak");
   void app.offsetWidth;
   app.classList.add("cloak");
   scrollTo(0, 0);

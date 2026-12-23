@@ -2,6 +2,7 @@
   box-sizing: border-box;
 }
 :root {
+  --table-art: url("/table.svg");
   color-scheme: dark;
   --gold: #d9c59c;
   --line: #3d5c57;
@@ -85,6 +86,7 @@ p {
   color: #a9bdb8;
 }
 .hero {
+  overflow: hidden;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -103,7 +105,7 @@ p {
   display: block;
   width: min(100%, clamp(235px, 29vw, 310px));
   aspect-ratio: 1;
-  background: url("/table.svg") center / contain no-repeat;
+  background: var(--table-art) center / contain no-repeat;
   margin: 0 auto 16px;
 }
 .hero.compact {
@@ -142,7 +144,7 @@ details {
   text-align: center;
 }
 .join .panel {
-  margin-top: -6px;
+  margin-top: 14px;
   position: relative;
 }
 button,
@@ -347,9 +349,6 @@ img {
 .flip {
   animation: flip 0.5s;
 }
-.cloak {
-  animation: sweep 0.32s;
-}
 .strike:after {
   content: "†";
   position: fixed;
@@ -460,7 +459,7 @@ input[name="pin"] {
   .hall {
     padding-right: 250px;
     min-height: 250px;
-    background: #132523 url("/table.svg") right 20px center / 210px auto
+    background: #132523 var(--table-art) right 20px center / 210px auto
       no-repeat;
   }
 }
@@ -686,5 +685,78 @@ input[name="pin"] {
   .mist,
   .revealing .wax {
     animation: none;
+  }
+}
+
+/* Tab change: fade the content only, the menu stays put */
+.cloak nav ~ * {
+  animation: fade 0.22s ease-out;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* Picks and similar screens: slim title, artwork stays on entry screens */
+.hero.compact {
+  min-height: 0;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+}
+.hero.compact::before,
+.hero.compact:after {
+  display: none;
+}
+/* Mist */
+.hero:after {
+  content: "";
+  position: absolute;
+  inset: 35% -30% 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 40% 34% at 40% 55%,
+    #7f9e9840,
+    transparent
+  );
+  animation: drift 12s ease-in-out infinite alternate;
+}
+.mist {
+  background: radial-gradient(
+    ellipse 45% 24% at 38% 52%,
+    #7f9e9866,
+    transparent
+  );
+}
+h1,
+h2 {
+  font-variation-settings: "opsz" 18;
+}
+@media (min-width: 800px) {
+  main:has(> .hero + .join) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+    align-content: start;
+  }
+  main > .hero + .join {
+    margin: 0;
+    width: 100%;
+  }
+  main > .hero + .join .panel {
+    margin-top: 0;
+  }
+  main:has(> .hero + .join) .hero h1 {
+    font-size: 52px;
+  }
+}
+
+/* Embedded SVG animations may ignore the page's motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --table-art: url("/table-static.svg");
   }
 }
