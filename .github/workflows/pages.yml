@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17 9 * 1,12 *'
+    - cron: '12,42 21,22 * 1 *'
 permissions:
   contents: read
   pages: write
@@ -24,6 +27,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      - name: Check broadcast listings and prepare unconfirmed drafts
+        run: node scripts/monitor.mjs
       - run: npm test
       - run: npm run rules
       - run: npm run build

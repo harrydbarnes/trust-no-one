@@ -94,10 +94,10 @@ test("weekly ties count once on Monday", () => {
 });
 import { mystery } from "./games.ts";
 import data from "./puzzles.json" with { type: "json" };
-test("thirty valid puzzle sets with unique logic solutions", () => {
+test("sixty valid puzzle sets with unique logic solutions", () => {
   const [words, tables, pots] = JSON.parse(atob(data));
-  assert.equal(new Set(words).size, 30);
-  for (let i = 0; i < 30; i++) {
+  assert.equal(new Set(words).size, 60);
+  for (let i = 0; i < 60; i++) {
     assert.equal(words[i].length, 5);
     assert.equal(new Set(tables[i].flatMap((g) => g[1])).size, 16);
     assert.ok(pots[i][1].length >= 10);
@@ -125,4 +125,103 @@ test("every point reconciles including the player losing a transfer", () => {
         s.total,
       );
   }
+});
+import { streak } from "./games.ts";
+import { schedule, departures, newsMatches } from "./scripts/monitor.mjs";
+import { proposals, readDraft } from "./monitor.ts";
+import { weeklyRows } from "./cards.ts";
+test("a daily streak counts distinct days and leaves today open until midnight", () => {
+  const data = ["Cipher", "Tables", "Spot", "Cauldron", "Cipher"].map(
+    (game) => ({ date: "2027-01-01", game }),
+  );
+  data.push({ date: "2027-01-02", game: "Spot" });
+  assert.deepEqual(streak("2027-01-03", data), {
+    current: 2,
+    best: 2,
+    full: 1,
+  });
+  assert.equal(streak("2027-01-04", data).current, 0);
+});
+test("monitor ignores specials, locked changes and schedule gaps", () => {
+  const dates = schedule(
+    [1, 2, 3, 5, null].map((n) => ({
+      season: 5,
+      number: n,
+      airdate: "2027-01-0" + (n || 1),
+      airtime: "20:00",
+      type: n ? "regular" : "special",
+    })),
+  );
+  assert.equal(Object.keys(dates).length, 4);
+  let suggestions = proposals(
+    { dates },
+    [
+      { date: "2027-01-01", id: "1" },
+      { date: "2027-01-02", id: "2" },
+    ],
+    Date.parse("2027-01-01T22:00Z"),
+  );
+  assert.deepEqual(
+    suggestions.map((x) => [x.id, x.available]),
+    [
+      ["3", true],
+      ["5", false],
+    ],
+  );
+});
+test("double banishment stays private until watched, cliffhanger stays blank", () => {
+  const rows = [
+    ["Alice", "Banished<br>(Episode 2)"],
+    ["Zoe", "Banished (Episode 2)"],
+    ["Ray", "Murdered? Episode 2"],
+    ["Sam", "Murdered (Episode 3)"],
+  ];
+  const result = departures(
+    '<table class="wikitable">' +
+      rows
+        .map(
+          ([name, event]) =>
+            "<tr><th>" + name + "</th><td>25</td><td>" + event + "</td></tr>",
+        )
+        .join("") +
+      "</table>",
+  );
+  assert.deepEqual(result[2], { ban: ["Alice", "Zoe"], kill: [] });
+  const feed = { episodes: { 2: btoa(JSON.stringify(result[2])) } };
+  assert.equal(readDraft(feed, "2", 1, ["Alice"]), null);
+  assert.deepEqual(readDraft(feed, "2", 2, ["Alice"]), {
+    ban: ["Alice"],
+    kill: [],
+    unknown: ["Zoe"],
+    reports: [],
+  });
+});
+test("weekly standings exclude other weeks and separate raw games points", () => {
+  const ep = [
+    { id: "1", date: "2027-01-01" },
+    { id: "2", date: "2027-01-06" },
+  ];
+  const totals = tally(
+    ["a"],
+    ep,
+    { 1: { a: p }, 2: { a: p } },
+    { 1: r, 2: r },
+    [{ date: "2027-01-01", game: "Cipher", points: 8, id: "a" }],
+    "2027-01-08",
+  );
+  const first = weeklyRows(totals, ep, "2026-12-28")[0],
+    second = weeklyRows(totals, ep, "2027-01-04")[0];
+  assert.equal(first.weekly + second.weekly, totals.a.total);
+  assert.equal(first.weekly, totals.a.pre + totals.a.log["1"] + 10);
+});
+test("news corroboration requires matching date, source, name and event", () => {
+  const rss =
+    "<item><title>The Traitors recap</title><pubDate>Fri, 01 Jan 2027 21:00:00 GMT</pubDate><description>Alice was banished.</description><link>https://www.radiotimes.com/example</link></item>";
+  const row = { ban: ["Alice"], kill: ["Beth"] };
+  assert.equal(newsMatches(rss, "2027-01-01", row).length, 1);
+  assert.equal(newsMatches(rss, "2027-01-02", row).length, 0);
+  assert.equal(
+    newsMatches(rss.replace("banished", "murdered"), "2027-01-01", row).length,
+    0,
+  );
 });

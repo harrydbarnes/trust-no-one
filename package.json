@@ -13,5 +13,8 @@
     "build": "tsc --noEmit && vite build --base=./",
     "test": "node --test scoring.test.mjs",
     "rules": "firebase emulators:exec --only firestore --project demo-trust \"node --test rules.test.mjs\""
+  },
+  "devDependencies": {
+    "parse5": "^7.3.0"
   }
 }

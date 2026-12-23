@@ -1,3 +1,6 @@
+import { paint, download, weeklyRows, type Card } from "./cards";
+import { week } from "./engine";
+import { proposals, readDraft, type Feed } from "./monitor";
 import {
   chips,
   day,
@@ -156,7 +159,13 @@ async function run(fn: () => Promise<any>) {
     busy = false;
   }
 }
+let opened = demo || recovering || !!localStorage.castleOpened;
 function join() {
+  if (!opened && cloud && localStorage.invite) {
+    return `<section class="summons"><div class="mist"></div><div class="letterbox"><div class="eyebrow">A private invitation · UK Series 5</div><h1>Trust No One</h1><p>You have been summoned.</p><button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button><div class="eyebrow">Break the seal</div></div></section>
+ <div class="join">${btn("openGate", "Open invitation", "quiet")} ${btn("demo", "Try a rehearsal", "quiet")}</div>`;
+  }
+
   let returning = !recovering && directory[entry]?.login;
   return (
     hero(
@@ -169,7 +178,8 @@ function join() {
         (!cloud ||
           (!localStorage.invite && !Object.keys(directory).length && !s.id))
         ? "<h2>The gates are closed</h2><p>Open your private invitation to join the league.</p>"
-        : `<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>Pick the Traitors. Outwit your friends.<br>Bragging rights only.</p>
+        : `<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>${returning ? "Your seat is waiting." : "Pick the Traitors. Outwit your friends.<br>Bragging rights only."}</p>
+ ${!recovering && !returning ? '<details class="guide"><summary>How to play</summary><p>1. Take a seat now. You can join before the cast arrives.</p><p>2. Choose three Traitors before 8pm on 1 January. Each episode, predict who leaves and decide whether to use a chip.</p><p>3. Watch at your pace. Break each episode seal to see scores. Daily puzzles stay open while you catch up.</p></details>' : ""}
  <div class="chips">${(recovering ? [] : Object.keys(directory))
    .map((i) => btn("name:" + i, i, entry === i ? "active" : ""))
    .join("")}</div>
@@ -383,11 +393,87 @@ function breakdown(lines: { round: string; label: string; value: number }[]) {
     "<p>Each pick, chip and bonus will appear here when scored.</p>"
   );
 }
+let cardFile: File | undefined,
+  cardTitle = "";
+function sharing() {
+  return panel(
+    '<h3>Share the scores</h3><p>Preview a card before sharing. Only player names and scores appear, with no cast, picks or invite link.</p><div class="chips">' +
+      btn("card:mine", "My scorecard") +
+      btn("card:week", "This week") +
+      btn("card:last", "Last week") +
+      '</div><section id="preview" hidden><canvas aria-label="Scorecard preview"></canvas><div class="chips">' +
+      btn("sendCard", "Share image", "primary") +
+      btn("saveCard", "Save PNG") +
+      btn("closeCard", "Close", "quiet") +
+      "</div></section>",
+  );
+}
+async function preview(which: string) {
+  if (sealed() || page !== "League") return;
+  const box = document.getElementById("preview")!,
+    canvas = box.querySelector("canvas")!;
+  cardFile = undefined;
+  box.hidden = true;
+  const all = scores(),
+    mine = all[s.id],
+    start = week(day(now() - (which === "last" ? 7 : 0) * 86400000));
+  const rows = weeklyRows(all, visible(), start);
+  const rank = 1 + rows.filter((x) => x.total > mine.total).length;
+  let card: Card;
+  if (which === "mine") {
+    card = {
+      title: s.id,
+      sub: "League rank " + rank + " of " + rows.length,
+      rows: [
+        ["League total", mine.total + " pts"],
+        [
+          "Episode picks",
+          Object.values(mine.log).reduce((a, b) => a + b, 0) + " pts",
+        ],
+        ["Series predictions", mine.pre + " pts"],
+        ["Weekly wins", mine.bonus + " pts"],
+        ["Average per episode", String(mine.avg)],
+        ["Daily games · this week", mine.weekly + " pts"],
+      ],
+      note: "Game scores count towards the league through weekly wins.",
+    };
+  } else {
+    const fmt = (n: number) =>
+      new Date(Date.parse(start) + n * 86400000).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        timeZone: "Europe/London",
+      });
+    const top = rows.slice(0, 8);
+    if (!top.some((x) => x.id === s.id))
+      top[7] = rows.find((x) => x.id === s.id)!;
+    card = {
+      title: "Weekly standings",
+      sub: fmt(0) + " to " + fmt(6) + " · League points earned",
+      rows: top.map((x) => [
+        1 + rows.filter((y) => y.weekly > x.weekly).length + ".   " + x.id,
+        x.weekly + " pts",
+      ]),
+      note:
+        rows.length > 8
+          ? "Selected places · " + rows.length + " players"
+          : "Weekly puzzle bonuses settle on Monday.",
+    };
+  }
+  if (demo) card.note = "Rehearsal · fictional league";
+  const file = await paint(card, canvas);
+  if (!box.isConnected || sealed()) return;
+  cardTitle = "Trust No One · " + card.title;
+  cardFile = file;
+  box.hidden = false;
+  box.scrollIntoView({ block: "center" });
+}
 function league() {
   let all = scores(),
     done = visible().some((e) => e.final && s.rs[e.id]);
   return (
     ranking("total", "League standings") +
+    sharing() +
     panel(
       "<h2>" +
         (done ? "Final ceremony" : "Award holders") +
@@ -494,15 +580,32 @@ function league() {
       .join("")
   );
 }
+let invitationFile: File | undefined;
 function invite() {
+  if (!invitationFile)
+    fetch("./summons.jpg")
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.blob();
+      })
+      .then(
+        (b) =>
+          (invitationFile = new File([b], "summons.jpg", {
+            type: "image/jpeg",
+          })),
+      )
+      .catch(() => {});
+
   return panel(
-    '<h2>Summon your friends</h2><div class="grid"><img src="./invite-card.jpg" alt="Castle by candlelight"><div><p>' +
+    '<h2>Summon your friends</h2><div class="grid"><img src="./summons.jpg" alt="Trust No One · You have been summoned"><div><p>' +
       message() +
       "</p>" +
       input("url", "Private invitation", url(), "readonly") +
       btn("share", "Share") +
       " " +
       btn("copy", "Copy") +
+      btn("saveInvite", "Save image", "quiet") +
+      "<p><small>If WhatsApp drops the link, use Copy and paste it beneath the image.</small></p>" +
       "</div></div>",
   );
 }
@@ -511,6 +614,85 @@ const message = () =>
   now() < lock(seed[0])
     ? "🗡️ You have been summoned. Join Trust No One, our Traitors predictions game, and name your Traitors before 8pm on 1 January. Bragging rights only."
     : "🗡️ You have been summoned. Join Trust No One, our Traitors predictions game. It is not too late to play.";
+let feed: Feed | undefined,
+  checkedAt = 0,
+  checking = false;
+function monitorPanel() {
+  if (!feed) return "<p>Looking for the latest listings…</p>";
+  const stamp = (v?: string) =>
+    v
+      ? new Date(v).toLocaleString("en-GB", {
+          timeZone: "Europe/London",
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "Unavailable";
+  const dates = proposals(feed, s.eps, now());
+  const results = visible().filter(
+    (e) => !s.rs[e.id] && feed?.episodes?.[e.id],
+  );
+  return (
+    '<h3>Broadcast checks</h3><p>UK times · Suggestions only. The 8pm lock stays fixed.</p><small><a href="https://www.tvmaze.com/seasons/191161/the-traitors-season-5" target="_blank" rel="noreferrer">TVmaze</a> · ' +
+    esc(stamp(feed.scheduleAt)) +
+    " · Wikipedia · " +
+    esc(stamp(feed.resultsAt)) +
+    " · Radio Times " +
+    esc(stamp(feed.newsAt)) +
+    "</small>" +
+    (feed.scheduleAt !== feed.checked || feed.resultsAt !== feed.checked
+      ? "<p>One or more sources could not be refreshed. Check manually before confirming.</p>"
+      : "") +
+    (dates
+      .map(
+        (d) =>
+          '<div class="row line"><span>Ep ' +
+          d.id +
+          " · " +
+          esc(d.date) +
+          " · " +
+          esc(d.time) +
+          (d.change ? " · Check change" : "") +
+          "</span>" +
+          (d.available
+            ? btn("propose:" + d.id, "Review date")
+            : "Add earlier episodes first") +
+          "</div>",
+      )
+      .join("") || "<p>No new dates to review.</p>") +
+    (results
+      .map((e) => btn("proposal:" + e.id, "Review episode " + e.id + " draft"))
+      .join(" ") ||
+      "<p>No unpublished departure drafts for watched episodes.</p>") +
+    btn("monitor", "Refresh listings", "quiet")
+  );
+}
+async function monitor(force = false) {
+  if (demo || !s.admin || sealed() || page !== "Admin" || checking) return;
+  const box = document.querySelector<HTMLElement>("#monitor");
+  if (!box) return;
+  if (force || Date.now() - checkedAt > 600000) {
+    checking = true;
+    try {
+      const res = await fetch("./broadcast.json", { cache: "no-store" });
+      if (!res.ok) throw Error();
+      feed = await res.json();
+      checkedAt = Date.now();
+    } catch {
+      box.textContent =
+        "Listings unavailable. You can still enter dates and results manually.";
+      return;
+    } finally {
+      checking = false;
+    }
+  }
+  const current = document.querySelector<HTMLElement>("#monitor");
+  if (current && s.admin && !sealed()) current.innerHTML = monitorPanel();
+}
+setInterval(() => {
+  if (!document.hidden) void monitor();
+}, 600000);
 let draft = 0;
 function admin() {
   let e = s.eps[draft],
@@ -518,6 +700,7 @@ function admin() {
   return (
     panel(
       "<h2>Castle keeper</h2>" +
+        (demo ? "" : '<div id="monitor">' + monitorPanel() + "</div>") +
         (!s.eps.length ? btn("seed", "Install the first five dates") : "") +
         '<form id="cast"><label>Cast · paste names separated by commas or lines<textarea required name="cast">' +
         esc(s.cast.join(", ")) +
@@ -687,6 +870,7 @@ async function wiki(results: boolean) {
   toast("Draft only. Review before confirming.");
 }
 function render() {
+  if (document.querySelector("#preview:not([hidden])")) cardFile = undefined;
   if (demo) localStorage.rehearsal = JSON.stringify(s);
   if (!s.id) {
     app.innerHTML = join();
@@ -747,6 +931,7 @@ function render() {
     "</div>";
   extras();
   clockTick();
+  void monitor();
   if (cloud) {
     cloud.observe(
       s,
@@ -840,6 +1025,48 @@ function simulate() {
 }
 async function action(a: string) {
   let [cmd, v] = a.split(":");
+  if (cmd === "card") return preview(v);
+  if (cmd === "closeCard") {
+    document.getElementById("preview")!.hidden = true;
+    cardFile = undefined;
+    return;
+  }
+  if (
+    (cmd === "sendCard" || cmd === "saveCard") &&
+    cardFile &&
+    !sealed() &&
+    page === "League"
+  ) {
+    const files = [cardFile];
+    if (
+      cmd === "sendCard" &&
+      navigator.share &&
+      navigator.canShare?.({ files })
+    ) {
+      try {
+        await navigator.share({ files, title: cardTitle, text: cardTitle });
+        return;
+      } catch (err: any) {
+        if (err.name === "AbortError") return;
+      }
+    }
+    download(cardFile);
+    toast("Image saved. Attach it to your WhatsApp message.");
+    return;
+  }
+  if (cmd === "openGate") {
+    opened = true;
+    localStorage.castleOpened = "1";
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      app.querySelector(".summons")?.classList.add("revealing");
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    }
+    render();
+    app
+      .querySelector<HTMLInputElement>("[name=id]")
+      ?.focus({ preventScroll: true });
+    return;
+  }
   if (cmd === "exit" && location.protocol === "file:")
     return toast("Close this tab to leave the rehearsal.");
   if (cmd === "demo" || cmd === "exit") {
@@ -891,6 +1118,55 @@ async function action(a: string) {
     editing = false;
     return refresh();
   }
+  if (cmd === "monitor") return monitor(true);
+  if (
+    (cmd === "propose" || cmd === "proposal") &&
+    s.admin &&
+    feed &&
+    !sealed()
+  ) {
+    if (cmd === "propose") {
+      const d = proposals(feed, s.eps, now()).find(
+        (x) => x.id === v && x.available,
+      );
+      if (!d) return;
+      draft = +v - 1;
+      render();
+      const date = app.querySelector<HTMLInputElement>(
+        "#schedule [name=date]",
+      )!;
+      date.value = d.date;
+      date.scrollIntoView({ block: "center" });
+      toast("Draft date only. Check the stage and save to confirm.");
+    } else {
+      const data = readDraft(feed, v, s.seen, s.cast);
+      if (!data || s.rs[v]) return;
+      draft = +v - 1;
+      render();
+      const f = app.querySelector<HTMLFormElement>("#result")!;
+      for (const k of ["ban", "kill"] as const)
+        f.querySelector<HTMLInputElement>("[name=" + k + "]")!.value =
+          data[k].join(", ");
+      const note = document.createElement("p");
+      note.textContent =
+        "Wikipedia draft. Verify names, twists and any missing events before publishing." +
+        (data.unknown.length ? " Unmatched: " + data.unknown.join(", ") : "");
+      if (!data.reports.length)
+        note.append(" No matching Radio Times report in this check.");
+      for (const report of data.reports) {
+        const link = document.createElement("a");
+        link.href = report.url;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        link.textContent =
+          " Radio Times · " + report.name + " (" + report.event + ")";
+        note.append(link);
+      }
+      f.prepend(note);
+      f.scrollIntoView({ block: "start" });
+    }
+    return;
+  }
   if (cmd === "edit") {
     draft = +v;
     render();
@@ -903,17 +1179,16 @@ async function action(a: string) {
     await Promise.all(seed.map((e) => cloud!.schedule(e)));
     return refresh();
   }
+  if (cmd === "saveInvite") {
+    if (invitationFile) download(invitationFile);
+    else toast("Image still loading. Try again shortly.");
+    return;
+  }
   if (cmd === "copy" || cmd === "share") {
     if (cmd === "share" && navigator.share && navigator.canShare) {
       try {
-        let files = [
-          new File(
-            [await (await fetch("./invite-card.jpg")).blob()],
-            "invite-card.jpg",
-            { type: "image/jpeg" },
-          ),
-        ];
-        if (navigator.canShare({ files })) {
+        const files = invitationFile ? [invitationFile] : [];
+        if (files.length && navigator.canShare({ files })) {
           await navigator.share({ files, text: message(), url: url() });
           return;
         }
@@ -1110,6 +1385,13 @@ async function form(f: HTMLFormElement) {
       s.eps[draft - 1]?.final
     )
       throw Error("Check the episode order and final.");
+    if (
+      !demo &&
+      s.eps[draft] &&
+      lock(s.eps[draft]) <= now() &&
+      e.date !== s.eps[draft].date
+    )
+      throw Error("A locked episode cannot be reopened.");
     if (cloud) await cloud.schedule(e);
     s.eps[draft] = e;
   }
@@ -1188,7 +1470,7 @@ setInterval(() => {
       if (JSON.stringify(old) !== JSON.stringify(rows)) {
         s.games = [...s.games.filter((g) => g.date !== today), ...rows];
         if (
-          page === "League" ||
+          (page === "League" && !app.querySelector("#preview:not([hidden])")) ||
           (page === "Games" &&
             !app.querySelector('#puzzle, [data-act="game:back"]'))
         )
@@ -1199,6 +1481,7 @@ setInterval(() => {
       pending &&
       page !== "Admin" &&
       !editing &&
+      !app.querySelector("#preview:not([hidden])") &&
       !app.querySelector("#puzzle,[name=left]")
     ) {
       pending = false;

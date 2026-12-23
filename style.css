@@ -557,3 +557,114 @@ input[name="pin"] {
     padding: 8px 24px;
   }
 }
+.summons {
+  min-height: clamp(470px, 76vh, 790px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: end;
+  text-align: center;
+  border-radius: 18px;
+  border: 1px solid #946040;
+  background:
+    linear-gradient(transparent 18%, #13081177 40%, #1b0b14 93%),
+    url("/invite-card.jpg") center top/cover;
+}
+.summons:before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border: 1px solid #efc78570;
+  pointer-events: none;
+  border-radius: 12px;
+}
+.mist {
+  position: absolute;
+  inset: 18% -40% 25%;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 45% 24% at 38% 52%,
+    #dba38a55,
+    transparent
+  );
+  animation: drift 12s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  to {
+    transform: translateX(24%);
+  }
+}
+.letterbox {
+  padding: 38px 14px;
+}
+.letterbox h1 {
+  margin: 14px auto 6px;
+}
+.letterbox p {
+  font: italic 22px Georgia;
+  color: #ffe7d7;
+}
+.wax {
+  font: 40px Georgia;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  margin: 12px auto 23px;
+  background: radial-gradient(#af3342, #670c21);
+  border: 3px double #e08267;
+  box-shadow:
+    0 0 0 5px #670c21,
+    0 0 0 6px #ae4b47,
+    0 9px 32px #040105;
+  color: #f7bd88;
+}
+.revealing .wax {
+  animation: breakseal 0.45s forwards;
+}
+@keyframes breakseal {
+  to {
+    transform: rotate(18deg) scale(2);
+    opacity: 0;
+  }
+}
+.guide {
+  text-align: left;
+}
+.streak {
+  display: flex;
+  justify-content: space-around;
+  text-align: center;
+  margin: 12px 0;
+  gap: 8px;
+}
+.streak div {
+  font-size: 14px;
+}
+.streak strong {
+  display: block;
+  font: 600 24px var(--title);
+}
+.used {
+  letter-spacing: 0.09em;
+  font-size: 14px;
+}
+#preview canvas {
+  display: block;
+  width: min(100%, 420px);
+  margin: 20px auto;
+  border-radius: 12px;
+}
+#preview {
+  scroll-margin-top: 80px;
+}
+.tiles button {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mist,
+  .revealing .wax {
+    animation: none;
+  }
+}

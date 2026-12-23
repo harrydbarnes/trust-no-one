@@ -1,6 +1,38 @@
 import data from "./puzzles.json" with { type: "json" };
 const [words, tables, pots] = JSON.parse(atob(data));
-const suspects = ["Agnes", "Bram", "Cora", "Dev", "Elin"];
+const rosters = [
+  ["Agnes", "Bram", "Cora", "Dev", "Elin"],
+  ["June", "Arthur", "Kit", "Mabel", "Hugh"],
+  ["Nico", "Wren", "Nina", "Basil", "Iris"],
+  ["Jasper", "Lena", "Grace", "Rory", "Casper"],
+];
+const suspects = rosters[0];
+const mysterySeed = () => (idx < 30 ? (idx + 20) % 30 : idx);
+export function streak(d: string, rows: { date: string; game: string }[]) {
+  const byDay = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (r.date > d) continue;
+    if (!byDay.has(r.date)) byDay.set(r.date, new Set());
+    byDay.get(r.date)!.add(r.game);
+  }
+  let run = 0,
+    best = 0,
+    previous = -Infinity,
+    full = 0;
+  for (const date of [...byDay.keys()].sort()) {
+    const t = Date.parse(date);
+    run = t - previous === 86400000 ? run + 1 : 1;
+    previous = t;
+    best = Math.max(run, best);
+    if (byDay.get(date)!.size === 4) full++;
+  }
+  return {
+    current: Date.parse(d) - previous <= 86400000 ? run : 0,
+    best,
+    full,
+  };
+}
+
 export function mystery(seed: number) {
   let n = seed + 372;
   const roll = (m: number) => {
@@ -82,9 +114,17 @@ function hints(guess: string) {
   );
 }
 function tiles(): string[] {
-  return tables[idx]
+  const list: string[] = tables[idx]
     .flatMap((g: any) => g[1])
     .sort((a: string, b: string) => a.slice(1).localeCompare(b.slice(1)));
+  let n = (x?.shuffle || 0) + idx * 17;
+  if (x?.shuffle)
+    for (let i = list.length - 1; i > 0; i--) {
+      n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
+      const j = n % (i + 1);
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+  return list;
 }
 export function games(d: string, i: string, rows: any[], demo: boolean) {
   if (date !== d || id !== i) mode = "";
@@ -92,8 +132,14 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
   id = i;
   practice = demo;
   prefix = (demo ? "practice" : "live") + i + d;
-  idx = (((Date.parse(d) / 86400000) % 30) + 30) % 30;
+  idx =
+    ((((Date.parse(d) - Date.UTC(2026, 11, 23)) / 86400000) % 60) + 60) % 60;
   done = rows.filter((g) => g.id === i && g.date === d);
+  const suspects = rosters[idx === 0 ? 0 : idx % rosters.length];
+  const history = streak(
+    d,
+    rows.filter((g) => g.id === i),
+  );
   const total = done.reduce((n, g) => n + g.points, 0);
   const titles: Record<string, string[]> = {
     Cipher: ["The library", "Decipher a five-letter word in six guesses.", "✒"],
@@ -109,6 +155,8 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
  <h2>${done.length === 4 ? "All four rooms complete" : "The castle trials"}</h2>
  <div class="row"><span>${done.length} of 4 rooms</span><strong>${total} / 40 points</strong></div>
  <progress max="40" value="${total}" aria-label="Daily points"></progress>
+ <div class="streak"><div><strong>${history.current}</strong>Day streak</div><div><strong>${history.best}</strong>Best streak</div><div><strong>${history.full}</strong>Full days</div></div>
+ <small>${done.length === 4 ? "All four sealed. Come back tomorrow." : done.length ? "Streak secured. Finish all four for a full day." : "Finish any trial today to keep your streak."}</small>
  <p>Each Monday, last week’s leaders earn 10 league points each. New trials at midnight UK.</p></div>`;
   if (!mode || done.some((g) => g.game === mode))
     return (
@@ -153,13 +201,21 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
       '<div class="guesses">' +
       x.guesses.map(hints).join("") +
       "</div>" +
+      (x.guesses.length
+        ? '<p class="used">Letters tried · ' +
+          [...new Set<string>(x.guesses.join("").split(""))]
+            .sort()
+            .join(" ")
+            .toUpperCase() +
+          "</p>"
+        : "") +
       field(5);
   if (mode === "Spot")
     html +=
       "<p>Exactly one liar. Everyone else tells the truth. Choose the liar. " +
       (2 - x.errors) +
       " attempts left.</p>" +
-      mystery(idx)
+      mystery(mysterySeed())
         .clues.map(
           ({ other, accuse }, j) =>
             '<div class="line">' +
@@ -167,9 +223,11 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
               ? "✓ " + suspects[j] + " · Faithful"
               : button("suspect" + j, suspects[j])) +
             " “" +
-            suspects[other] +
-            " is " +
-            (accuse ? "a Traitor" : "Faithful") +
+            ((idx + j) % 3 === 0 && idx !== 0
+              ? (accuse ? "Don’t trust " : "I trust ") + suspects[other]
+              : suspects[other] +
+                " is " +
+                (accuse ? "a Traitor" : "Faithful")) +
             ".”</div>",
         )
         .join("");
@@ -200,7 +258,15 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
         )
         .join("") +
       "</div><br>" +
-      button("group", "Seat these four", "primary");
+      '<div class="row">' +
+      button("shuffle", "Shuffle") +
+      button("clear", "Clear selection") +
+      "</div>" +
+      button(
+        "group",
+        "Seat these four · " + x.selected.length + "/4",
+        "primary",
+      );
   if (mode === "Cauldron")
     html +=
       '<p>Tap or type at least four letters. Always include the gold letter. Repeats allowed.</p><div class="brew">' +
@@ -260,12 +326,15 @@ export async function play(
   if (v === "finish" && confirm("Finish today’s Cauldron?"))
     x.points = x.guesses.length;
   if (v.startsWith("suspect")) {
-    if (+v.slice(7) === mystery(idx).liar) x.points = x.errors ? 5 : 10;
+    if (+v.slice(7) === mystery(mysterySeed()).liar)
+      x.points = x.errors ? 5 : 10;
     else {
       x.cleared = +v.slice(7);
       if (++x.errors === 2) x.points = 0;
     }
   }
+  if (v === "shuffle") x.shuffle = (x.shuffle || 0) + 1;
+  if (v === "clear") x.selected = [];
   if (v.startsWith("tile")) {
     let w = tiles()[+v.slice(4)];
     x.note = "";
@@ -275,6 +344,11 @@ export async function play(
   }
   if (v === "group") {
     if (x.selected.length !== 4) throw Error("Pick four words.");
+    const attempt = x.selected.slice().sort().join("|");
+    x.attempts ??= [];
+    if (x.attempts.includes(attempt))
+      throw Error("You already tried that group. No mistake charged.");
+    x.attempts.push(attempt);
     let k = tables[idx].findIndex((g: any) =>
       x.selected.every((w: string) => g[1].includes(w)),
     );
