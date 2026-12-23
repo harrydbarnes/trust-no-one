@@ -29,7 +29,7 @@ git push -u origin main
 ```
 
 5. Open **Actions → Verify and publish**. Check build and deploy both finish green. Re-run manually after changing the variable. The expected address is https://harrydbarnes.github.io/trust-no-one/.
-6. The invitation and link preview use public/series-5-predictions.jpg. The masthead and scorecards use public/invite-card.jpg. Keep the filename and use a wide crop. Some messaging apps cache previews or drop text from file shares. Copy sends text and link as a fallback.
+6. The invitation and link preview use public/faithfully-invited-s5.png. The masthead and scorecards use public/invite-card.jpg. Keep the filename and use a wide crop. Some messaging apps cache previews or drop text from file shares. Copy sends text and link as a fallback.
 
 ## Start the league
 

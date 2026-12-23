@@ -583,21 +583,21 @@ function league() {
 let invitationFile: File | undefined;
 function invite() {
   if (!invitationFile)
-    fetch("./series-5-predictions.jpg")
+    fetch("./faithfully-invited-s5.png")
       .then((r) => {
         if (!r.ok) throw Error();
         return r.blob();
       })
       .then(
         (b) =>
-          (invitationFile = new File([b], "series-5-predictions.jpg", {
-            type: "image/jpeg",
+          (invitationFile = new File([b], "faithfully-invited-s5.png", {
+            type: "image/png",
           })),
       )
       .catch(() => {});
 
   return panel(
-    '<h2>Invite friends to predict</h2><div class="grid"><img src="./series-5-predictions.jpg" alt="The Traitors UK Series 5 prediction league · Watch on BBC One from 1 January"><div><p>' +
+    '<h2>Invite friends to predict</h2><div class="grid"><img class="invite-card" width="2400" height="1260" src="./faithfully-invited-s5.png" alt="You’re faithfully invited to The Traitors Series 5 prediction league, starting 1 January on BBC One. A hooded figure signals for silence inside a circle of seats, one red."><div><p>' +
       message() +
       "</p>" +
       input("url", "Private invitation", url(), "readonly") +
