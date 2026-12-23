@@ -27,13 +27,21 @@ service cloud.firestore {
  match /doors/{code}/names/{i}{
  allow read: if valid(code);
  allow write: if admin();
- allow create,update: if valid(code)&&claim(i)&&request.resource.data.keys().hasOnly(['name','login'])&&request.resource.data.name==i&&request.resource.data.login.matches('[a-f0-9-]{36}');
+ allow create,update: if valid(code)&&claim(i)&&request.resource.data.keys().hasOnly(['name','login','version'])&&request.resource.data.name==i&&request.resource.data.login.matches('[a-f0-9-]{36}');
+ }
+ match /resets/{i}{allow read,write: if admin();}
+ function resetting(i){
+ let reset=get(/databases/$(db)/documents/resets/$(i)).data;
+ let acc=getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
+ return resource.data.uid is string && resource.data.uid==reset.uid && reset.expires>request.time
+ && reset.token==acc.reset && reset.code==acc.code && !exists(/databases/$(db)/documents/admins/$(reset.uid))
+ && getAfter(/databases/$(db)/documents/doors/$(acc.code)/names/$(i)).data.login!=get(/databases/$(db)/documents/doors/$(acc.code)/names/$(i)).data.login;
  }
  match /players/{i}{
  allow read: if member();
  allow write: if admin();
  allow create: if i.matches('[a-z0-9_-]{1,20}')&&claim(i)&&request.resource.data.seen==0&&request.resource.data.joined==request.time&&request.resource.data.keys().hasOnly(['uid','seen','joined']);
- allow update: if (resource.data.uid==''&&claim(i)&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']))||
+ allow update: if (claim(i)&&resetting(i)&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']))||
  (own(i)&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])&&request.resource.data.seen==resource.data.seen+1&&!pending(string(request.resource.data.seen)));
  match /chips/{k}{
  allow read: if own(i);

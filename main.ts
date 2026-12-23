@@ -70,7 +70,19 @@ let page = "Picks",
   entry = "",
   directory: Record<string, any> = {},
   busy = false;
-const code = location.hash.slice(1) || localStorage.invite || "";
+const [code, resetName, resetSecret] = (
+  location.hash.slice(1) ||
+  localStorage.invite ||
+  ""
+).split(".");
+let recovering = !!(
+  resetSecret &&
+  /^[a-z0-9_-]{1,20}$/.test(resetName) &&
+  /^[a-f0-9-]{36}$/.test(resetSecret)
+);
+if (recovering) entry = resetName;
+let recoveryLink = "",
+  recoveryName = "";
 const app = document.querySelector<HTMLElement>("#app")!;
 const now = () => (demo ? s.clock : Date.now());
 const aired = () => s.eps.filter((e) => lock(e) <= now()).length;
@@ -124,7 +136,10 @@ function toast(msg: string) {
   timer = setTimeout(() => (box.textContent = ""), 4000);
 }
 async function run(fn: () => Promise<any>) {
-  if (busy) return;
+  if (busy) {
+    toast("Still saving or loading. Please try again in a moment.");
+    return;
+  }
   busy = true;
   try {
     await fn();
@@ -142,7 +157,7 @@ async function run(fn: () => Promise<any>) {
   }
 }
 function join() {
-  let returning = directory[entry]?.login;
+  let returning = !recovering && directory[entry]?.login;
   return (
     hero(
       demo ? "Rehearsal · fictional cast" : "UK Series 5　◆　Predictions",
@@ -154,13 +169,14 @@ function join() {
         (!cloud ||
           (!localStorage.invite && !Object.keys(directory).length && !s.id))
         ? "<h2>The gates are closed</h2><p>Open your private invitation to join the league.</p>"
-        : `<h2>${returning ? "Welcome back" : "Enter the castle"}</h2><p>Pick the Traitors. Outwit your friends.<br>Bragging rights only.</p>
- <div class="chips">${Object.keys(directory)
+        : `<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>Pick the Traitors. Outwit your friends.<br>Bragging rights only.</p>
+ <div class="chips">${(recovering ? [] : Object.keys(directory))
    .map((i) => btn("name:" + i, i, entry === i ? "active" : ""))
    .join("")}</div>
  <form id="join" method="post">${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" ' + (entry ? "readonly" : ""))}
- ${demo ? "" : input("pin", returning ? "Your six-digit PIN" : "Choose a new six-digit PIN", "", 'required type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="' + (returning ? "current-password" : "new-password") + '"')}
- ${submit(returning ? "Return to the castle" : "Take my seat")}${entry ? btn("name:", "Use another name", "quiet") : ""}</form>${demo ? "" : "<small>Use a unique game PIN. Ask your host to release a forgotten PIN.</small>"}`,
+ ${demo ? "" : input("pin", returning ? "Your game PIN" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (returning ? "current-password" : "new-password") + '"')}
+ ${demo ? "" : '<small class="privacy">Use a PIN you don’t use anywhere else. Six digits are safer. Firebase Authentication checks your sign-in across devices. New PINs are converted into a password on your device first. Your host and other players can’t see your PIN. This browser keeps you signed in.</small>'}
+ ${submit(recovering ? "Save new PIN" : returning ? "Return to the castle" : "Take my seat")}${entry && !recovering ? btn("name:", "Use another name", "quiet") : ""}</form>${demo ? "" : "<small>Forgotten your PIN? Ask the host for a private reset link.</small>"}`,
     )}
  ${demo ? btn("exit", "Leave rehearsal", "quiet") : btn("demo", "Try a rehearsal →", "quiet")}</div>`
   );
@@ -222,13 +238,17 @@ function picks() {
         e.id +
         "　◆　" +
         (e.final ? "Final" : +e.id <= 5 ? "Round I" : "Round II"),
-      old ? "Picks saved" : "Make your picks",
+      old
+        ? "Picks saved"
+        : cast.length
+          ? "Make your picks"
+          : "The castle awaits",
     ) +
-    `<div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div>` +
+    `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>` +
     (!cast.length
       ? panel(
           "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced.</p>" +
-            btn("Games", "Play daily games"),
+            "<small>Your first deadline is shown above.</small>",
         )
       : `
  <form id="picks">
@@ -344,6 +364,25 @@ function ranking(field: string, title: string) {
         .join(""),
   );
 }
+function breakdown(lines: { round: string; label: string; value: number }[]) {
+  return (
+    lines
+      .map(
+        (x) =>
+          '<div class="row line"><span><small>' +
+          (/^\d+$/.test(x.round) ? "Ep " : "") +
+          esc(x.round) +
+          "</small>　" +
+          esc(x.label) +
+          "</span><strong>" +
+          (x.value > 0 ? "+" : "") +
+          x.value +
+          "</strong></div>",
+      )
+      .join("") ||
+    "<p>Each pick, chip and bonus will appear here when scored.</p>"
+  );
+}
 function league() {
   let all = scores(),
     done = visible().some((e) => e.final && s.rs[e.id]);
@@ -384,10 +423,10 @@ function league() {
           .join(""),
     ) +
     panel(
-      "<h3>Your breakdown</h3>Series " +
-        all[s.id].pre +
-        " · Weekly bonuses " +
-        all[s.id].bonus,
+      "<h3>Your points · " +
+        all[s.id].total +
+        "</h3>" +
+        breakdown(all[s.id].lines),
     ) +
     visible()
       .reverse()
@@ -438,6 +477,13 @@ function league() {
                         .filter(Boolean)
                         .join(" · "),
                     ) +
+                    (r
+                      ? "<details><summary>How this scored</summary>" +
+                        breakdown(
+                          all[i].lines.filter((x) => x.round === e.id),
+                        ) +
+                        "</details>"
+                      : "") +
                     "</div>"
                 : "";
             })
@@ -554,6 +600,7 @@ function admin() {
                 ) +
                 input("last", "Prize winners", r?.last, "required")
               : "") +
+            "<p>Check cliffhangers and recruitment offers against the broadcast. Only confirmed results affect points.</p>" +
             btn("wikiResults", "Fetch from Wikipedia") +
             submit("Confirm & publish results") +
             "</form>",
@@ -561,13 +608,21 @@ function admin() {
       : "") +
     panel(
       "<h2>Players</h2>" +
+        (recoveryLink
+          ? '<div class="panel">Send privately to ' +
+            esc(recoveryName) +
+            " only. Expires in 30 minutes. The old PIN works until this link is used." +
+            input("recovery", "One-use link", recoveryLink, "readonly") +
+            btn("copyReset", "Copy private link") +
+            "</div>"
+          : "") +
         s.players
           .filter((i) => i !== s.id)
           .map(
             (i) =>
               '<div class="row">' +
               badge(i) +
-              btn("release:" + i, "Release PIN") +
+              (demo ? "" : btn("release:" + i, "Reset PIN")) +
               btn("remove:" + i, "Remove") +
               "</div>",
           )
@@ -592,7 +647,10 @@ async function wiki(results: boolean) {
   let doc = new DOMParser().parseFromString(data.parse.text["*"], "text/html");
   let rows = Array.from(doc.querySelectorAll("table.wikitable tr")).map((r) =>
     Array.from(r.querySelectorAll("th,td")).map((c) =>
-      c.textContent.trim().replace(/\[.*?\]/g, ""),
+      c.textContent
+        .replace(/\[.*?\]/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
     ),
   );
   let names = rows
@@ -612,9 +670,9 @@ async function wiki(results: boolean) {
           (r) =>
             s.cast.includes(r[0]) &&
             new RegExp(
-              word + ".{0,25}episode\\s*" + (draft + 1) + "\\b",
+              word + "[^|]{0,25}episode\\s*" + (draft + 1) + "\\b",
               "i",
-            ).test(r.join(" ")),
+            ).test(r.join("|")),
         )
         .map((r) => r[0]);
       if (matches.length) {
@@ -675,13 +733,66 @@ function render() {
     tabs.map((t) => btn(t, t, page === t ? "active" : "")).join("") +
     "</nav>" +
     body +
+    (page === "Picks"
+      ? '<aside class="trail"><div><small>Daily games · ' +
+        scores()[s.id].daily +
+        " / 40</small><br>Win the week for 10 league points.</div>" +
+        btn("puzzles", "Play →") +
+        "</aside>"
+      : "") +
     '<div class="row">' +
     badge(s.id) +
     btn("reload", "Refresh", "quiet") +
     btn("logout", "Sign out", "quiet") +
     "</div>";
   extras();
+  clockTick();
+  if (cloud) {
+    cloud.observe(
+      s,
+      () => {
+        pending = true;
+      },
+      (rows) => {
+        incoming = rows;
+      },
+      () => {
+        toast("Live sync paused. Refresh to reconnect.");
+      },
+    );
+  }
 }
+let pending = false,
+  incoming: any[] | undefined;
+function clockTick() {
+  const el = document.getElementById("countdown");
+  if (!el || !next()) return;
+  const seconds = Math.max(0, Math.ceil((lock(next()) - now()) / 1000));
+  el.classList.toggle("lastHour", seconds <= 3600);
+  const pad = (value: number) => String(Math.floor(value)).padStart(2, "0");
+  el.textContent = seconds
+    ? (seconds >= 86400 ? Math.floor(seconds / 86400) + "d " : "") +
+      pad((seconds / 3600) % 24) +
+      ":" +
+      pad((seconds / 60) % 60) +
+      ":" +
+      pad(seconds % 60) +
+      " left"
+    : "Locked";
+}
+let editing = false;
+app.addEventListener("input", (ev) => {
+  const el = ev.target as HTMLInputElement;
+  if (el.name === "pin") el.value = el.value.replace(/[^0-9]/g, "").slice(0, 6);
+  if (el.closest("#picks")) editing = true;
+});
+app.addEventListener("focusin", (ev) => {
+  const el = ev.target as HTMLInputElement;
+  if (el.name === "pin")
+    setTimeout(() => {
+      if (el === document.activeElement) el.scrollIntoView({ block: "center" });
+    }, 350);
+});
 async function refresh() {
   if (cloud) {
     try {
@@ -757,9 +868,17 @@ async function action(a: string) {
   }
   if (cmd === "name") {
     entry = v;
-    return render();
+    render();
+    app.querySelector<HTMLInputElement>("[name=pin]")?.focus();
+    return;
   }
   if (cmd === "logout") {
+    cloud?.observe(
+      blank(),
+      () => {},
+      () => {},
+      () => {},
+    );
     await cloud?.logout();
     if (demo) {
       s = blank();
@@ -768,7 +887,10 @@ async function action(a: string) {
     } else location.reload();
     return;
   }
-  if (cmd === "reload") return refresh();
+  if (cmd === "reload") {
+    editing = false;
+    return refresh();
+  }
   if (cmd === "edit") {
     draft = +v;
     render();
@@ -802,7 +924,29 @@ async function action(a: string) {
     await navigator.clipboard.writeText(message() + "\n" + url());
     return toast("Invitation copied");
   }
-  if (["remove", "release", "rotate"].includes(cmd)) {
+  if (cmd === "copyReset") {
+    await navigator.clipboard.writeText(recoveryLink);
+    return toast("Private link copied");
+  }
+  if (cmd === "release" && cloud) {
+    if (
+      !confirm(
+        "Generate a private reset link for " +
+          v +
+          "? This cancels their previous reset link.",
+      )
+    )
+      return;
+    recoveryLink = await cloud.recovery(s.code, v);
+    recoveryName = v;
+    render();
+    const el = app.querySelector<HTMLInputElement>("[name=recovery]")!;
+    el.scrollIntoView({ block: "center" });
+    el.select();
+    return;
+  }
+  if (["remove", "rotate"].includes(cmd)) {
+    recoveryLink = "";
     if (
       !confirm(
         cmd === "rotate"
@@ -812,15 +956,22 @@ async function action(a: string) {
     )
       return;
     if (cmd === "rotate") await cloud!.rotate(s.code, crypto.randomUUID());
-    else if (cloud) await cloud.release(s.code, v, cmd === "remove");
+    else if (cloud) await cloud.removePlayer(s.code, v);
     else if (cmd === "remove") s.players = s.players.filter((i) => i !== v);
     await refresh();
     localStorage.invite = s.code;
     return;
   }
+  if (cmd === "puzzles") {
+    page = "Games";
+    await gameAction("back");
+    scrollTo(0, 0);
+    return;
+  }
   if (cmd === "game") {
     return gameAction(v);
   }
+  editing = false;
   page = cmd;
   render();
   app.classList.remove("cloak");
@@ -829,13 +980,28 @@ async function action(a: string) {
   scrollTo(0, 0);
 }
 async function gameAction(v: string) {
+  if (v.startsWith("letter") || v === "erase") {
+    await play(v, async () => {});
+    return;
+  }
+
   await play(v, async (game, date, points) => {
     let row = { game, date, points, id: s.id };
     if (cloud)
       await cloud.put("games/" + date + "/scores/" + s.id + "_" + game, row);
+    s.games = s.games.filter(
+      (g) => g.id !== s.id || g.game !== game || g.date !== date,
+    );
     s.games.push(row);
+    toast(game + " · " + points + " / 10 banked");
   });
   render();
+  if (v === "submit")
+    app
+      .querySelector<HTMLInputElement>("[name=word]")
+      ?.focus({ preventScroll: true });
+  if (["Cipher", "Tables", "Spot", "Cauldron", "back"].includes(v))
+    scrollTo(0, 0);
 }
 async function form(f: HTMLFormElement) {
   let d = Object.fromEntries(new FormData(f)) as Record<string, string>;
@@ -845,12 +1011,22 @@ async function form(f: HTMLFormElement) {
       throw Error(
         "Use a different name with letters, numbers, dash or underscore.",
       );
+    if (!demo && !/^[0-9]{4,6}$/.test(d.pin)) throw Error("Use 4 to 6 digits.");
     if (demo) {
       if (!s.players.includes(i)) s.players.push(i);
       if (aired()) s.late.push(i);
       s.id = i;
     } else {
-      await cloud!.login(i, d.pin, code, directory[i]?.login);
+      await cloud!.login(
+        i,
+        d.pin,
+        code,
+        directory[i],
+        recovering ? resetSecret : "",
+      );
+      recovering = false;
+      entry = "";
+      history.replaceState(null, "", location.pathname);
       localStorage.invite = code;
     }
     await refresh();
@@ -900,6 +1076,7 @@ async function form(f: HTMLFormElement) {
       );
     if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id]);
     (s.ps[e.id] ??= {})[s.id] = p;
+    editing = false;
     render();
     scrollTo(0, 0);
     toast("Saved. You can edit until 8pm.");
@@ -1002,6 +1179,34 @@ for (let event of ["pointerup", "pointercancel", "keyup", "blur"])
   });
 let today = day(now());
 setInterval(() => {
+  clockTick();
+  if (!busy && s.id && !document.hidden) {
+    if (incoming) {
+      const old = s.games.filter((g) => g.date === today);
+      const rows = incoming;
+      incoming = undefined;
+      if (JSON.stringify(old) !== JSON.stringify(rows)) {
+        s.games = [...s.games.filter((g) => g.date !== today), ...rows];
+        if (
+          page === "League" ||
+          (page === "Games" &&
+            !app.querySelector('#puzzle, [data-act="game:back"]'))
+        )
+          render();
+      }
+    }
+    if (
+      pending &&
+      page !== "Admin" &&
+      !editing &&
+      !app.querySelector("#puzzle,[name=left]")
+    ) {
+      pending = false;
+      run(refresh);
+      return;
+    }
+  }
+
   if (
     s.id &&
     !busy &&
@@ -1009,6 +1214,8 @@ setInterval(() => {
       (sealed() && page !== "Games" && !document.querySelector(".sealed")))
   ) {
     today = day(now());
+    editing = false;
+    incoming = undefined;
     render();
     run(refresh);
   }
@@ -1016,7 +1223,7 @@ setInterval(() => {
 async function start() {
   if (!demo && import.meta.env.VITE_FIREBASE_CONFIG) {
     cloud = await import("./cloud");
-    if (await cloud.load(s)) {
+    if (!recovering && (await cloud.load(s))) {
       localStorage.invite = s.code;
       history.replaceState(null, "", location.pathname);
       return render();
@@ -1024,6 +1231,8 @@ async function start() {
     if (code && /^[\w-]{12,100}$/.test(code)) {
       localStorage.removeItem("invite");
       directory = await cloud.directory(code);
+      if (recovering && !directory[entry])
+        throw Error("Reset link no longer valid.");
       localStorage.invite = code;
       history.replaceState(null, "", location.pathname);
     }

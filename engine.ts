@@ -37,7 +37,8 @@ export type Episode = {
   closed: boolean;
   lock?: any;
 };
-export const lock = (e: Episode) => Date.parse(e.date + "T20:00Z");
+export const lock = (e: Episode) =>
+  e.lock?.toMillis?.() ?? Date.parse(e.date + "T20:00Z");
 export const key = (e: Episode, c: string) =>
   (c === chips[4] ? "S" : +e.id <= 5 ? "A" : "B") + chips.indexOf(c);
 export const names = (p: PickRow, k: string) =>
@@ -84,6 +85,7 @@ export function tally(
         daily: 0,
         weekly: 0,
         bonus: 0,
+        lines: [] as { round: string; label: string; value: number }[],
         log: {} as Record<string, number>,
       },
     ]),
@@ -102,7 +104,14 @@ export function tally(
   for (let [w, row] of Object.entries(weeks))
     if (w < week(today))
       for (let i in row)
-        if (row[i] === Math.max(...Object.values(row))) scores[i].bonus += 10;
+        if (row[i] === Math.max(...Object.values(row))) {
+          scores[i].bonus += 10;
+          scores[i].lines.push({
+            round: "Weekly",
+            label: "Games winner · week of " + w,
+            value: 10,
+          });
+        }
   for (let i of ids) scores[i].total = scores[i].bonus;
   for (let e of episodes) {
     let r = results[e.id],
@@ -125,9 +134,20 @@ export function tally(
       if (b || m) s.run = 0;
       else if (r.ban.length || r.kill.length)
         s.miss = Math.max(s.miss, ++s.run);
-      let points = r.offer.includes(p.offer) ? 20 : 0;
+      let points = 0;
+      const add = (label: string, value: number) => {
+        points += value;
+        s.lines.push({ round: e.id, label, value });
+      };
+      if (p.offer)
+        add("Recruitment · " + p.offer, r.offer.includes(p.offer) ? 20 : 0);
+      if (refund(p, r)) add(p.chip + " returned", 0);
       for (let k of ["ban", "kill"] as const) {
-        if (!r[k].length) continue;
+        const category = k === "ban" ? "Banishment" : "Murder";
+        if (!r[k].length) {
+          add(category + " void", 0);
+          continue;
+        }
         let dagger = p.chip === chips[0] && p.target === k,
           split = p.chip === chips[1] && p.target === k;
         if (hit(i, k)) {
@@ -138,10 +158,20 @@ export function tally(
                 active.length,
           );
           s.lone += +rare;
-          points +=
-            ((split ? 5 : 10) + (rare ? 5 : 0)) *
-            (dagger ? 2 : p.chip === chips[2] && b && m ? 3 : 1);
-        } else if (dagger) points -= 10;
+          let base = split ? 5 : 10;
+          add(category + (split ? " · Split Vote" : ""), base);
+          if (rare) add("Lone Wolf · " + category, 5);
+          let multiplier = dagger ? 2 : p.chip === chips[2] && b && m ? 3 : 1;
+          if (multiplier > 1)
+            add(
+              p.chip + " · " + category,
+              (base + (rare ? 5 : 0)) * (multiplier - 1),
+            );
+        } else
+          add(
+            category + (dagger ? " · Dagger missed" : " missed"),
+            dagger ? -10 : 0,
+          );
       }
       if (
         !poison.length &&
@@ -150,17 +180,24 @@ export function tally(
         active.includes(p.rival) &&
         !hit(p.rival, "ban")
       ) {
-        points += 5;
+        add("Betrayal · from " + p.rival, 5);
         let other = scores[p.rival];
+        other.lines.push({
+          round: e.id,
+          label: "Betrayal · to " + i,
+          value: -5,
+        });
         other.log[e.id] = (other.log[e.id] || 0) - 5;
       }
       if (e.final) {
         let stake = Math.min(Math.max(0, s.total), 30, p.stake);
-        points +=
-          (p.side === r.side ? stake : -stake) +
-          p.last.reduce((n, x) => n + (r.last.includes(x) ? 20 : -5), 0);
+        if (stake)
+          add("All In · " + p.side, p.side === r.side ? stake : -stake);
+        for (let name of p.last)
+          add("Last Ones Standing · " + name, r.last.includes(name) ? 20 : -5);
       }
-      if (poison.length && !poison.includes(i)) points = 0;
+      if (poison.length && !poison.includes(i))
+        add("Poisoned Chalice · episode cancelled", -points);
       s.log[e.id] = (s.log[e.id] || 0) + points;
     }
     for (let i of ids) {
@@ -171,12 +208,19 @@ export function tally(
         let delta = 0;
         if (e.id === "1" && r.original.length) {
           let hits = p.original.filter((x) => r.original.includes(x)).length;
-          delta =
-            30 * hits +
-            (hits === r.original.length ? 30 : 0) +
-            (p.count === r.original.length ? 15 : 0);
+          const award = (label: string, value: number) => {
+            delta += value;
+            s.lines.push({ round: "Series", label, value });
+          };
+          award("Original Traitors · " + hits + " correct", 30 * hits);
+          if (hits === r.original.length) award("All original Traitors", 30);
+          award("Original count", p.count === r.original.length ? 15 : 0);
         }
-        if (e.final) delta += [40, 20][Math.abs(p.removed - r.removed)] || 0;
+        if (e.final) {
+          const value = [40, 20][Math.abs(p.removed - r.removed)] || 0;
+          delta += value;
+          s.lines.push({ round: "Series", label: "Traitors removed", value });
+        }
         s.pre += delta;
         s.total += delta;
       }

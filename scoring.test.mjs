@@ -110,3 +110,19 @@ test("thirty valid puzzle sets with unique logic solutions", () => {
     );
   }
 });
+test("every point reconciles including the player losing a transfer", () => {
+  for (const chip of [
+    "Dagger",
+    "Clean Sweep",
+    "Betrayal",
+    "Poisoned Chalice",
+    "Split Vote",
+  ]) {
+    const totals = score({ a: { ...p, chip, rival: "b" }, b: miss, c: p });
+    for (const s of Object.values(totals))
+      assert.equal(
+        s.lines.reduce((n, x) => n + x.value, 0),
+        s.total,
+      );
+  }
+});

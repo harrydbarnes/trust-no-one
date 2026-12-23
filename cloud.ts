@@ -9,6 +9,7 @@ import {
 import {
   connectFirestoreEmulator,
   getFirestore,
+  onSnapshot,
   collection,
   doc,
   getDoc,
@@ -18,7 +19,7 @@ import {
   writeBatch,
   serverTimestamp,
   Timestamp,
-} from "firebase/firestore/lite";
+} from "firebase/firestore";
 import { chips, key, lock, day, type Episode, type PickRow } from "./engine";
 const app = initializeApp(JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG));
 const auth = getAuth(app),
@@ -36,34 +37,102 @@ async function list(p: string) {
 }
 export const directory = (code: string) => list("doors/" + code + "/names");
 export const logout = () => signOut(auth);
+async function credential(pin: string, token: string) {
+  if (!/^[0-9]{4,6}$/.test(pin)) throw Error("Use 4 to 6 digits.");
+  const bytes = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    bytes.encode(pin),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: bytes.encode("trust-no-one:" + token),
+      iterations: 310000,
+      hash: "SHA-256",
+    },
+    key,
+    256,
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(bits)));
+}
 export async function login(
   id: string,
   pin: string,
   code: string,
-  login?: string,
+  existing?: any,
+  reset = "",
 ) {
-  const token = login || crypto.randomUUID(),
-    email = token + "@trust.invalid";
-  if (login) return signInWithEmailAndPassword(auth, email, pin);
-  const uid = (await createUserWithEmailAndPassword(auth, email, pin)).user.uid;
-  let w = writeBatch(db);
-  w.set(ref("accounts/" + uid), { id, code });
-  w.set(ref("doors/" + code + "/names/" + id), { login: token, name: id });
-  if ((await directory(code))[id]) w.update(ref("players/" + id), { uid });
+  if (existing && !reset) {
+    const email = existing.login + "@trust.invalid";
+    return signInWithEmailAndPassword(
+      auth,
+      email,
+      existing.version === 2 ? await credential(pin, existing.login) : pin,
+    );
+  }
+  const token = crypto.randomUUID();
+  const user = (
+    await createUserWithEmailAndPassword(
+      auth,
+      token + "@trust.invalid",
+      await credential(pin, token),
+    )
+  ).user;
+  const uid = user.uid;
+  const w = writeBatch(db);
+  w.set(ref("accounts/" + uid), { id, code, ...(reset ? { reset } : {}) });
+  w.set(ref("doors/" + code + "/names/" + id), {
+    login: token,
+    name: id,
+    version: 2,
+  });
+  if (reset) w.update(ref("players/" + id), { uid });
   else w.set(ref("players/" + id), { uid, seen: 0, joined: serverTimestamp() });
   try {
     await w.commit();
   } catch (e) {
     await logout();
+    if (reset)
+      throw Error(
+        "Recovery link expired or already used. Ask your host for another.",
+      );
     throw e;
   }
 }
-export async function load(s: any) {
+export async function recovery(code: string, id: string) {
+  const uid = (await read("players/" + id))?.uid;
+  if (!uid || uid === auth.currentUser?.uid)
+    throw Error("Select an active player.");
+  const token = crypto.randomUUID();
+  await put("resets/" + id, {
+    token,
+    uid,
+    code,
+    expires: Timestamp.fromMillis(Date.now() + 1800000),
+  });
+  return (
+    location.origin + location.pathname + "#" + code + "." + id + "." + token
+  );
+}
+export async function load(target: any) {
+  const s: any = { ...target };
   await auth.authStateReady();
   const uid = auth.currentUser?.uid;
   if (!uid) return false;
   const id = (await read("accounts/" + uid))?.id;
   if (!id) {
+    await logout();
+    return false;
+  }
+  const mine = await read("players/" + id).catch((err) => {
+    if (err.code !== "permission-denied") throw err;
+    return undefined;
+  });
+  if (mine?.uid !== uid) {
     await logout();
     return false;
   }
@@ -79,6 +148,7 @@ export async function load(s: any) {
     return false;
   }
   let seen = members[id].seen;
+  answers = [];
   Object.assign(s, {
     id,
     seen,
@@ -140,6 +210,7 @@ export async function load(s: any) {
       },
     ),
   );
+  Object.assign(target, s);
   return true;
 }
 export async function save(e: Episode, i: string, p: PickRow, old?: PickRow) {
@@ -174,12 +245,11 @@ export async function rotate(code: string, next: string) {
   w.set(ref("config/private"), { code: next });
   await w.commit();
 }
-export async function release(code: string, id: string, remove: boolean) {
+export async function removePlayer(code: string, id: string) {
   let w = writeBatch(db);
-  w.update(ref("players/" + id), { uid: remove ? null : "" });
+  w.update(ref("players/" + id), { uid: null });
   let r = ref("doors/" + code + "/names/" + id);
-  if (remove) w.delete(r);
-  else w.set(r, { name: id, login: "" });
+  w.delete(r);
   await w.commit();
 }
 async function digest(v: string) {
@@ -208,4 +278,105 @@ export async function publish(e: string, r: import("./engine").Result) {
     ),
   });
   await batch.commit();
+}
+
+// Subscribe only to the schedule, public roster, today's games and the viewer's watched results.
+let stops: Array<() => void> = [],
+  signature = "";
+export function observe(
+  s: any,
+  changed: () => void,
+  scores: (rows: any[]) => void,
+  offline: () => void,
+) {
+  const today = day(Date.now());
+  const next = [s.id, s.seen, today, s.eps.length].join(":");
+  if (signature === next) return;
+  stops.forEach((stop) => stop());
+  stops = [];
+  signature = next;
+  if (!s.id) return;
+  const options = { includeMetadataChanges: true };
+  const compare = (initial: any) => {
+    let previous = JSON.stringify(initial);
+    return (data: any) => {
+      const value = JSON.stringify(data);
+      if (value !== previous) {
+        previous = value;
+        changed();
+      }
+    };
+  };
+  const sorted = (eps: any[]) =>
+    eps.map(({ id, date, final, closed }) => [id, date, final, closed]).sort();
+  const dates = compare(sorted(s.eps)),
+    people = compare([...s.players].sort());
+  stops.push(
+    onSnapshot(
+      collection(db, "episodes"),
+      options,
+      (x) => {
+        if (!x.metadata.fromCache && !x.metadata.hasPendingWrites)
+          dates(sorted(x.docs.map((d) => d.data())));
+      },
+      offline,
+    ),
+  );
+  stops.push(
+    onSnapshot(
+      collection(db, "players"),
+      options,
+      (x) => {
+        if (!x.metadata.fromCache && !x.metadata.hasPendingWrites)
+          people(
+            x.docs
+              .filter((d) => d.data().uid !== null)
+              .map((d) => d.id)
+              .sort(),
+          );
+      },
+      offline,
+    ),
+  );
+  for (const name of [
+    "config/cast",
+    "config/private",
+    ...s.eps.slice(0, s.seen).map((e: Episode) => "results/" + e.id),
+  ]) {
+    const check = compare(
+      name === "config/cast"
+        ? s.cast
+        : name === "config/private"
+          ? s.code
+          : s.rs[name.split("/")[1]],
+    );
+    stops.push(
+      onSnapshot(
+        ref(name),
+        options,
+        (x) => {
+          if (!x.metadata.fromCache && !x.metadata.hasPendingWrites)
+            check(
+              name === "config/cast"
+                ? x.data()?.names || []
+                : name === "config/private"
+                  ? x.data()?.code
+                  : x.data(),
+            );
+        },
+        offline,
+      ),
+    );
+  }
+  stops.push(
+    onSnapshot(
+      collection(db, "games/" + today + "/scores"),
+      options,
+      (x) => {
+        if (!x.metadata.hasPendingWrites && !x.metadata.fromCache)
+          scores(x.docs.map((d) => d.data()));
+      },
+      offline,
+    ),
+  );
 }

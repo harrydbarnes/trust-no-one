@@ -94,26 +94,32 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
   prefix = (demo ? "practice" : "live") + i + d;
   idx = (((Date.parse(d) / 86400000) % 30) + 30) % 30;
   done = rows.filter((g) => g.id === i && g.date === d);
-  let top =
-    "<h2>Daily games</h2><p>New at midnight UK · " +
-    d +
-    "<br>Weekly leaders share the honour and each earn 10 league points.</p>";
+  const total = done.reduce((n, g) => n + g.points, 0);
+  const titles: Record<string, string[]> = {
+    Cipher: ["The library", "Decipher a five-letter word in six guesses.", "✒"],
+    Tables: [
+      "The great hall",
+      "Seat sixteen words at four hidden tables.",
+      "♜",
+    ],
+    Spot: ["The council", "Examine five statements. Expose one liar.", "♟"],
+    Cauldron: ["The kitchens", "Brew ten words with a shared letter.", "♨"],
+  };
+  const top = `<div class="hall"><div class="eyebrow">Daily games · ${new Date(d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" })}</div>
+ <h2>${done.length === 4 ? "All four rooms complete" : "The castle trials"}</h2>
+ <div class="row"><span>${done.length} of 4 rooms</span><strong>${total} / 40 points</strong></div>
+ <progress max="40" value="${total}" aria-label="Daily points"></progress>
+ <p>Each Monday, last week’s leaders earn 10 league points each. New trials at midnight UK.</p></div>`;
   if (!mode || done.some((g) => g.game === mode))
     return (
       top +
-      '<div class="grid">' +
+      '<div class="rooms">' +
       Object.keys(labels)
         .map((k) => {
-          let saved = done.find((g) => g.game === k);
-          return (
-            '<div class="panel"><h3>' +
-            labels[k] +
-            "</h3>" +
-            (saved
-              ? "Sealed · " + saved.points + " / 10"
-              : button(k, "Play →")) +
-            "</div>"
-          );
+          const saved = done.find((g) => g.game === k),
+            begun = localStorage.getItem(prefix + k);
+          const [room, desc, symbol] = titles[k];
+          return `<section class="room ${saved ? "complete" : ""}"><div class="row"><small class="eyebrow">${room}</small><span class="sigil" aria-hidden="true">${saved ? "✓" : symbol}</span></div><h3>${labels[k]}</h3><p>${desc}</p>${saved ? "<strong>Sealed · " + saved.points + " / 10</strong>" : button(k, begun ? "Resume →" : "Enter →", "primary")}</section>`;
         })
         .join("") +
       "</div>"
@@ -124,7 +130,13 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
     solved: [],
     errors: 0,
   };
-  let html = button("back", "‹ All games") + "<h2>" + labels[mode] + "</h2>";
+  let html =
+    button("back", "‹ All games") +
+    '<div class="eyebrow roomTitle">' +
+    titles[mode][0] +
+    " · Up to 10 points</div><h2>" +
+    labels[mode] +
+    "</h2>";
   if (x.points != null)
     return (
       html +
@@ -138,7 +150,9 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
       "<p>Five-letter castle word · " +
       (6 - x.guesses.length) +
       " tries left. Green means correct, gold means misplaced.</p>" +
+      '<div class="guesses">' +
       x.guesses.map(hints).join("") +
+      "</div>" +
       field(5);
   if (mode === "Spot")
     html +=
@@ -149,7 +163,9 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
         .clues.map(
           ({ other, accuse }, j) =>
             '<div class="line">' +
-            button("suspect" + j, suspects[j]) +
+            (x.cleared === j
+              ? "✓ " + suspects[j] + " · Faithful"
+              : button("suspect" + j, suspects[j])) +
             " “" +
             suspects[other] +
             " is " +
@@ -162,6 +178,9 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
       "<p>Choose four related words. " +
       (4 - x.errors) +
       " mistakes left.</p>" +
+      '<p class="gold">' +
+      (x.note || "") +
+      "</p>" +
       x.solved
         .map(
           (k: number) =>
@@ -184,13 +203,15 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
       button("group", "Seat these four", "primary");
   if (mode === "Cauldron")
     html +=
-      "<p>Four or more letters, repeats allowed. Include the centre letter. One point per word, up to 10.</p><h2>" +
-      pots[idx][0].slice(1, 4) +
-      ' <span class="badge">' +
-      pots[idx][0][0] +
-      "</span> " +
-      pots[idx][0].slice(4) +
-      "</h2>" +
+      '<p>Tap or type at least four letters. Always include the gold letter. Repeats allowed.</p><div class="brew">' +
+      Array.from(pots[idx][0] as string, (c, j) =>
+        button("letter" + j, c.toUpperCase(), "orb orb" + j),
+      ).join("") +
+      '</div><div class="row"><strong>' +
+      x.guesses.length +
+      " / 10 words</strong>" +
+      button("erase", "⌫ Delete") +
+      "</div>" +
       field(24) +
       "<p>" +
       x.guesses.join(" · ") +
@@ -202,7 +223,7 @@ export async function play(
   v: string,
   save: (g: string, date: string, points: number) => Promise<void>,
 ) {
-  if (v in labels) {
+  if (Object.hasOwn(labels, v)) {
     mode = v;
     return;
   }
@@ -211,6 +232,14 @@ export async function play(
     return;
   }
   if (!mode) return;
+  if (mode === "Cauldron" && (v.startsWith("letter") || v === "erase")) {
+    const input = document.querySelector<HTMLInputElement>("[name=word]")!;
+    input.value =
+      v === "erase"
+        ? input.value.slice(0, -1)
+        : (input.value + pots[idx][0][+v.slice(6)]).slice(0, 24);
+    return;
+  }
   if (v === "submit") {
     let w = document
       .querySelector<HTMLInputElement>("[name=word]")!
@@ -232,10 +261,14 @@ export async function play(
     x.points = x.guesses.length;
   if (v.startsWith("suspect")) {
     if (+v.slice(7) === mystery(idx).liar) x.points = x.errors ? 5 : 10;
-    else if (++x.errors === 2) x.points = 0;
+    else {
+      x.cleared = +v.slice(7);
+      if (++x.errors === 2) x.points = 0;
+    }
   }
   if (v.startsWith("tile")) {
     let w = tiles()[+v.slice(4)];
+    x.note = "";
     if (x.selected.includes(w))
       x.selected = x.selected.filter((a: string) => a !== w);
     else if (x.selected.length < 4) x.selected.push(w);
@@ -245,8 +278,18 @@ export async function play(
     let k = tables[idx].findIndex((g: any) =>
       x.selected.every((w: string) => g[1].includes(w)),
     );
-    if (k >= 0) x.solved.push(k);
-    else x.errors++;
+    if (k >= 0) {
+      x.solved.push(k);
+      x.note = "Table seated.";
+    } else {
+      x.errors++;
+      x.note = tables[idx].some(
+        (g: any) =>
+          x.selected.filter((w: string) => g[1].includes(w)).length === 3,
+      )
+        ? "One word away."
+        : "Those four don’t belong together.";
+    }
     x.selected = [];
     if (x.errors === 4) x.points = 0;
     if (x.solved.length === 4) x.points = 10 - 2 * x.errors;

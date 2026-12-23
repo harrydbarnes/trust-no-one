@@ -102,3 +102,55 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
     await env.cleanup();
   }
 });
+test("only a current, private, one-use reset can transfer a player record", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      for (let [path, value] of Object.entries({
+        "players/person": { uid: "old", seen: 2 },
+        "accounts/old": { id: "person" },
+        "config/private": { code: "sample" },
+        "doors/sample/names/person": {
+          login: crypto.randomUUID(),
+          name: "person",
+        },
+        "resets/person": {
+          token: "private",
+          uid: "old",
+          code: "sample",
+          expires: new Date(Date.now() + 60000),
+        },
+      }))
+        await setDoc(doc(db, path), value);
+    });
+    function claim(uid, reset) {
+      const db = env.authenticatedContext(uid).firestore(),
+        w = writeBatch(db);
+      w.set(doc(db, "accounts/" + uid), {
+        id: "person",
+        code: "sample",
+        reset,
+      });
+      w.set(doc(db, "doors/sample/names/person"), {
+        name: "person",
+        login: crypto.randomUUID(),
+        version: 2,
+      });
+      w.update(doc(db, "players/person"), { uid });
+      return w.commit();
+    }
+    await assertFails(
+      getDoc(doc(env.authenticatedContext("old").firestore(), "resets/person")),
+    );
+    await assertFails(claim("next", "wrong"));
+    await assertSucceeds(claim("next", "private"));
+    await assertFails(claim("another", "private"));
+  } finally {
+    await env.cleanup();
+  }
+});
