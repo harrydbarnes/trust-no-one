@@ -1,0 +1,104 @@
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from "@firebase/rules-unit-testing";
+import {
+  doc,
+  setDoc,
+  getDoc,
+  writeBatch,
+  serverTimestamp,
+} from "firebase/firestore";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+test("invite, private picks, lock, chip ledger and one daily score", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    const db = env.authenticatedContext("a").firestore(),
+      other = env.authenticatedContext("b").firestore();
+    const seed = async (rows) =>
+      env.withSecurityRulesDisabled(async (c) => {
+        const d = c.firestore();
+        for (let [path, data] of Object.entries(rows))
+          await setDoc(doc(d, path), data);
+      });
+    const episode = (offset) => ({
+      lock: new Date(Date.now() + offset),
+      final: false,
+      closed: false,
+    });
+    await seed({
+      "config/private": { code: "example" },
+      "config/cast": { names: ["A", "B", "C"] },
+      "players/b": { uid: "b", seen: 2 },
+      "accounts/b": { id: "b" },
+      "episodes/1": episode(60000),
+      "episodes/2": episode(90000),
+    });
+    function join(code) {
+      let w = writeBatch(db);
+      w.set(doc(db, "accounts/a"), { id: "a", code });
+      w.set(doc(db, "players/a"), {
+        uid: "a",
+        seen: 0,
+        joined: serverTimestamp(),
+      });
+      w.set(doc(db, "doors/" + code + "/names/a"), {
+        name: "a",
+        login: crypto.randomUUID(),
+      });
+      return w.commit();
+    }
+    await assertFails(join("wrong"));
+    await assertSucceeds(join("example"));
+    function pick(e) {
+      let w = writeBatch(db);
+      w.set(doc(db, "episodes/" + e + "/picks/a"), {
+        ban: "A",
+        kill: "B",
+        offer: "",
+        original: ["A", "B", "C"],
+        removed: 3,
+        count: 3,
+        chip: "Dagger",
+        target: "ban",
+        token: "A0",
+        last: [],
+        stake: 0,
+        side: "Faithful",
+      });
+      w.set(doc(db, "episodes/" + e + "/hidden/a"), { active: false });
+      w.set(doc(db, "players/a/chips/A0"), { e });
+      return w.commit();
+    }
+    await assertSucceeds(pick("1"));
+    await assertFails(getDoc(doc(other, "episodes/1/picks/a")));
+    await seed({ "episodes/1": episode(-1000) });
+    await assertFails(pick("1"));
+    await assertSucceeds(getDoc(doc(other, "episodes/1/picks/a")));
+    await assertFails(getDoc(doc(other, "episodes/1/hidden/a")));
+    await seed({
+      "players/a": { uid: "a", seen: 1 },
+      "results/1": { ban: ["B"], kill: [] },
+    });
+    await assertFails(pick("2"));
+    await seed({ "results/1": { ban: [], kill: ["A"] } });
+    await assertSucceeds(pick("2"));
+    let date = new Date().toISOString().slice(0, 10),
+      save = () =>
+        setDoc(doc(db, "games/" + date + "/scores/a_Spot"), {
+          date,
+          id: "a",
+          game: "Spot",
+          points: 10,
+        });
+    await assertSucceeds(save());
+    await assertFails(save());
+  } finally {
+    await env.cleanup();
+  }
+});

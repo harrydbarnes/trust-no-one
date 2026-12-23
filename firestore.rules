@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{db}/documents {
+ function admin(){return request.auth!=null && exists(/databases/$(db)/documents/admins/$(request.auth.uid));}
+ function account(){return get(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;}
+ function player(i){return get(/databases/$(db)/documents/players/$(i)).data;}
+ function own(i){return request.auth!=null && player(i).uid==request.auth.uid;}
+ function member(){return request.auth!=null && own(account().id);}
+ function valid(code){return get(/databases/$(db)/documents/config/private).data.code==code;}
+ function ep(e){return get(/databases/$(db)/documents/episodes/$(e)).data;}
+ function pending(e){return request.time<ep(e).lock;}
+ function watched(e){return member() && !pending(e) && player(account().id).seen>=int(e);}
+ function after(e,i){return getAfter(/databases/$(db)/documents/episodes/$(e)/picks/$(i)).data;}
+ function secret(e,i){return getAfter(/databases/$(db)/documents/episodes/$(e)/hidden/$(i)).data.active;}
+ function spent(i,k,e){return getAfter(/databases/$(db)/documents/players/$(i)/chips/$(k)).data.e==e;}
+ function eligible(i,e){return own(i)&& pending(e)&& player(i).seen==int(e)-1;}
+ match /admins/{u}{allow get: if request.auth.uid==u;}
+ match /config/private {allow read: if member();allow write: if admin();}
+ match /config/cast {allow read: if member();allow write: if admin();}
+ match /accounts/{u}{
+ allow get: if request.auth.uid==u;
+ allow create: if request.auth.uid==u && valid(request.resource.data.code)
+ && getAfter(/databases/$(db)/documents/players/$(request.resource.data.id)).data.uid==u;
+ }
+ function claim(i){let a=getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
+ return !exists(/databases/$(db)/documents/accounts/$(request.auth.uid))&& a.id==i && valid(a.code)&&getAfter(/databases/$(db)/documents/players/$(i)).data.uid==request.auth.uid;}
+ match /doors/{code}/names/{i}{
+ allow read: if valid(code);
+ allow write: if admin();
+ allow create,update: if valid(code)&&claim(i)&&request.resource.data.keys().hasOnly(['name','login'])&&request.resource.data.name==i&&request.resource.data.login.matches('[a-f0-9-]{36}');
+ }
+ match /players/{i}{
+ allow read: if member();
+ allow write: if admin();
+ allow create: if i.matches('[a-z0-9_-]{1,20}')&&claim(i)&&request.resource.data.seen==0&&request.resource.data.joined==request.time&&request.resource.data.keys().hasOnly(['uid','seen','joined']);
+ allow update: if (resource.data.uid==''&&claim(i)&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']))||
+ (own(i)&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])&&request.resource.data.seen==resource.data.seen+1&&!pending(string(request.resource.data.seen)));
+ match /chips/{k}{
+ allow read: if own(i);
+ function free(){
+ let old=resource.data.e;
+ let r=get(/databases/$(db)/documents/results/$(old)).data;
+ let p=get(/databases/$(db)/documents/episodes/$(old)/picks/$(i)).data;
+ return (k=='S4'&&r.ban.size()+r.kill.size()==0)||
+ (k!='S4'&&((r.ban.size()==0&&(p.target=='ban'||p.chip in ['Clean Sweep','Betrayal']))||
+ (r.kill.size()==0&&(p.chip=='Clean Sweep'||(p.target=='kill'&&p.chip!='Betrayal')))));
+ }
+ function reserve(){let e=request.resource.data.e;
+ return eligible(i,e)&& (k=='S4'?secret(e,i):after(e,i).token==k);}
+ allow create: if reserve();
+ allow update: if reserve()&&(resource.data.e==request.resource.data.e||free());
+ allow delete: if eligible(i,resource.data.e)&&(k=='S4'?!secret(resource.data.e,i):after(resource.data.e,i).token!=k);
+ }
+ }
+ match /episodes/{e}{
+ allow read: if member();allow write: if admin();
+ match /picks/{i}{
+ allow read: if own(i)||watched(e);
+ function token(p){let a=int(e)<=5?'A':'B';
+ return p.chip==''?p.token=='':!ep(e).final && p.token==a+{'Dagger':'0','Split Vote':'1','Clean Sweep':'2','Betrayal':'3'}[p.chip]&&spent(i,p.token,e);}
+ function sane(p){
+ let cast=get(/databases/$(db)/documents/config/cast).data.names;
+ return p.keys().hasOnly(['ban','kill','extra','offer','chip','rival','target','original','count','removed','side','stake','last','token'])
+ &&p.original is list&&p.original.size()<=3&&p.get('extra','') is string&&p.get('rival','') is string
+ &&p.ban in cast && (ep(e).closed?p.kill=='':p.kill in cast)
+ &&(p.offer==''||p.offer in cast)&&p.target in ['ban','kill']
+ &&(!ep(e).closed||p.chip==''||p.chip=='Betrayal'||(p.target=='ban'&&p.chip!='Clean Sweep'))
+ &&(p.chip!='Split Vote'||(p.extra in cast&&p.extra!=p[p.target]))
+ &&(p.chip!='Betrayal'||(p.rival!=i&&exists(/databases/$(db)/documents/players/$(p.rival))))
+ &&(e!='1'||(p.original.size()==3&&p.original.toSet().size()==3&&cast.hasAll(p.original)&&p.count is int&&p.removed is int))
+ &&p.last is list&&p.last.size()<=2&&p.last.toSet().size()==p.last.size()&&cast.hasAll(p.last)
+ &&p.stake is int&&p.stake>=0&&p.stake<=30&&p.side in ['Faithful','Traitors'];}
+ allow create,update: if eligible(i,e)&&token(request.resource.data)&&sane(request.resource.data)&&(!secret(e,i)||request.resource.data.chip=='');
+ }
+ match /hidden/{i}{
+ allow read: if own(i)||(watched(e)&&exists(/databases/$(db)/documents/results/$(e)));
+ allow create,update: if eligible(i,e)&&request.resource.data.active is bool&&(!request.resource.data.active||(!ep(e).final&&after(e,i).chip==''&&spent(i,'S4',e)));
+ }
+ }
+ match /checks/{e}{allow read: if member()&&!pending(e);allow write: if admin()&&!pending(e);}
+ match /results/{e}{allow read: if watched(e)||admin();allow write: if admin()&&!pending(e);}
+ match /games/{date}/scores/{key}{
+ allow read: if member();
+ allow create: if own(request.resource.data.id)&&key==request.resource.data.id+'_'+request.resource.data.game
+ && request.resource.data.game in ['Cipher','Tables','Spot','Cauldron']&&request.resource.data.date==date
+ &&request.resource.data.points is int&&request.resource.data.points>=0&&request.resource.data.points<=10
+ && date==string(request.time.year())+'-'+(request.time.month()<10?'0':'')+string(request.time.month())+'-'+(request.time.day()<10?'0':'')+string(request.time.day());
+ }
+ }
+}

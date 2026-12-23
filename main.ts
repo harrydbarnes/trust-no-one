@@ -1,0 +1,1040 @@
+import {
+  chips,
+  day,
+  key,
+  lock,
+  refund,
+  tally,
+  type Episode,
+  type PickRow,
+  type Result,
+} from "./engine";
+import { games, play } from "./games";
+import "./music";
+type State = {
+  id: string;
+  admin: boolean;
+  seen: number;
+  code: string;
+  eps: Episode[];
+  cast: string[];
+  players: string[];
+  late: string[];
+  ps: Record<string, Record<string, PickRow>>;
+  rs: Record<string, Result>;
+  games: any[];
+  clock: number;
+};
+const seed = ["01", "02", "06", "07", "08"].map((d, i) => ({
+  date: "2027-01-" + d,
+  id: String(i + 1),
+  final: false,
+  closed: false,
+}));
+const fake =
+  "Ada Bea Cal Dion Esme Finn Gus Hope Ivan Joy Kit Lou Max Nell Oscar Pip Quinn Ruby Sam Tess".split(
+    " ",
+  );
+const blank = (): State => ({
+  id: "",
+  admin: false,
+  seen: 0,
+  code: "",
+  eps: [],
+  cast: [],
+  players: [],
+  late: [],
+  ps: {},
+  rs: {},
+  games: [],
+  clock: Date.UTC(2026, 11, 30, 12),
+});
+const demo =
+  location.search.includes("rehearse") || location.protocol === "file:";
+let s: State = demo
+  ? JSON.parse(localStorage.rehearsal || "null") || {
+      ...blank(),
+      admin: true,
+      eps: [
+        ...seed,
+        { date: "2027-01-09", id: "6", closed: false, final: false },
+        { date: "2027-01-10", id: "7", closed: false, final: true },
+      ],
+      cast: fake,
+      players: ["ivy", "luke", "rose", "ted"],
+    }
+  : blank();
+let cloud: typeof import("./cloud") | undefined;
+let page = "Picks",
+  attempts = 0,
+  entry = "",
+  directory: Record<string, any> = {},
+  busy = false;
+const code = location.hash.slice(1) || localStorage.invite || "";
+const app = document.querySelector<HTMLElement>("#app")!;
+const now = () => (demo ? s.clock : Date.now());
+const aired = () => s.eps.filter((e) => lock(e) <= now()).length;
+const next = () => s.eps[s.seen];
+const sealed = () => s.seen < aired();
+const esc = (v: any) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const btn = (action: string, title: string, cls = "") =>
+  `<button type="button" data-act="${esc(action)}" class="${cls}">${esc(title)}</button>`;
+const submit = (title: string) => `<button class="primary">${title}</button>`;
+const input = (name: string, title: string, value: any = "", opts = "") =>
+  `<label>${esc(title)}<input name="${name}" value="${esc(value)}" ${opts}></label>`;
+const sel = (
+  name: string,
+  title: string,
+  options: string[],
+  value = "",
+  required = false,
+) =>
+  `<label>${esc(title)}<select name="${name}" ${required ? "required" : ""}><option value="">${required ? "Choose…" : "None"}</option>${options.map((x) => `<option ${x === value ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>`;
+const panel = (body: string) => '<section class="panel">' + body + "</section>";
+const hero = (label: string, title: string, compact = true) =>
+  `<div class="hero ${compact ? "compact" : ""}"><div class="eyebrow">${label}</div><h1>${title}</h1></div>`;
+const badge = (name: string) =>
+  '<span class="badge">' + esc(name[0]?.toUpperCase()) + "</span>" + esc(name);
+const time = (e: Episode) =>
+  new Date(lock(e)).toLocaleString("en-GB", {
+    timeZone: "Europe/London",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }) + " · 8pm UK";
+const split = (v: string) => [
+  ...new Set(
+    v
+      .split(/[,;\n]/)
+      .map((x) => x.trim())
+      .filter(Boolean),
+  ),
+];
+let timer: any;
+function toast(msg: string) {
+  let box = document.getElementById("toast")!;
+  box.textContent = msg;
+  clearTimeout(timer);
+  timer = setTimeout(() => (box.textContent = ""), 4000);
+}
+async function run(fn: () => Promise<any>) {
+  if (busy) return;
+  busy = true;
+  try {
+    await fn();
+  } catch (err: any) {
+    console.error(err);
+    toast(
+      err.code?.includes("auth/")
+        ? "Sign-in failed. Check your PIN or try again later."
+        : err.code
+          ? "Could not save or load. Check the deadline, connection and permissions."
+          : err.message,
+    );
+  } finally {
+    busy = false;
+  }
+}
+function join() {
+  let returning = directory[entry]?.login;
+  return (
+    hero(
+      demo ? "Rehearsal · fictional cast" : "UK Series 5　◆　Predictions",
+      "Trust No One",
+      false,
+    ) +
+    `<div class="join">${panel(
+      !demo &&
+        (!cloud ||
+          (!localStorage.invite && !Object.keys(directory).length && !s.id))
+        ? "<h2>The gates are closed</h2><p>Open your private invitation to join the league.</p>"
+        : `<h2>${returning ? "Welcome back" : "Enter the castle"}</h2><p>Pick the Traitors. Outwit your friends.<br>Bragging rights only.</p>
+ <div class="chips">${Object.keys(directory)
+   .map((i) => btn("name:" + i, i, entry === i ? "active" : ""))
+   .join("")}</div>
+ <form id="join" method="post">${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" ' + (entry ? "readonly" : ""))}
+ ${demo ? "" : input("pin", returning ? "Your six-digit PIN" : "Choose a new six-digit PIN", "", 'required type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="' + (returning ? "current-password" : "new-password") + '"')}
+ ${submit(returning ? "Return to the castle" : "Take my seat")}${entry ? btn("name:", "Use another name", "quiet") : ""}</form>${demo ? "" : "<small>Use a unique game PIN. Ask your host to release a forgotten PIN.</small>"}`,
+    )}
+ ${demo ? btn("exit", "Leave rehearsal", "quiet") : btn("demo", "Try a rehearsal →", "quiet")}</div>`
+  );
+}
+const visible = () => s.eps.slice(0, s.seen);
+const scores = () =>
+  tally(s.players, visible(), s.ps, s.rs, s.games, day(now()));
+const remaining = () =>
+  s.cast.filter(
+    (x) =>
+      !visible().some((e) => {
+        let r = s.rs[e.id];
+        return r && [...r.ban, ...r.kill, ...r.departed].includes(x);
+      }),
+  );
+const empty = (): PickRow => ({
+  ban: "",
+  kill: "",
+  extra: "",
+  offer: "",
+  chip: "",
+  rival: "",
+  target: "ban",
+  original: [],
+  count: 3,
+  removed: 4,
+  side: "Faithful",
+  stake: 0,
+  last: [],
+});
+const info = [
+  "Double one pick. Lose 10 if wrong.",
+  "Add a second name to one pick. Either earns 5.",
+  "Triple both picks if both are right.",
+  "Steal 5 from a rival if only you get the banishment right.",
+  "Get either pick right to silence all except successful Chalices. Once per series.",
+];
+function picks() {
+  let e = next(),
+    points = scores()[s.id].total;
+  if (!e)
+    return panel(
+      s.eps.at(-1)?.final
+        ? "<h2>The game is over</h2>" + btn("League", "See the ceremony")
+        : "<h2>Awaiting the next air date</h2>",
+    );
+  let old = s.ps[e.id]?.[s.id],
+    p = old || empty(),
+    cast = remaining();
+  let used = visible()
+    .filter((a) => {
+      let x = s.ps[a.id]?.[s.id];
+      return x?.chip && !refund(x, s.rs[a.id]);
+    })
+    .map((a) => key(a, s.ps[a.id][s.id].chip));
+  return (
+    hero(
+      "Episode " +
+        e.id +
+        "　◆　" +
+        (e.final ? "Final" : +e.id <= 5 ? "Round I" : "Round II"),
+      old ? "Picks saved" : "Make your picks",
+    ) +
+    `<div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div>` +
+    (!cast.length
+      ? panel(
+          "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced.</p>" +
+            btn("Games", "Play daily games"),
+        )
+      : `
+ <form id="picks">
+ ${e.id === "1" ? panel('<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2><p>Choose three original Traitors for 30 each. Find them all for another 30.</p><div class="grid">' + [0, 1, 2].map((i) => sel("o" + i, "Traitor " + (i + 1), cast, p.original[i], true)).join("") + '</div><div class="grid">' + input("count", "Original Traitors · 15 pts", p.count, 'type="number" min="1" max="50" required') + input("removed", "Total Traitors removed · 40 pts, 20 if one out", p.removed, 'type="number" min="0" max="50" required') + "</div>") : ""}
+ ${panel('<div class="eyebrow">Episode ' + e.id + '</div><h2>Who leaves tonight?</h2><p>10 points each. A correct pick made by fewer than one in four earns 5 extra.</p><div class="grid">' + sel("ban", "Banished", cast, p.ban, true) + (e.closed ? "<p>Murder pick closed</p>" : sel("kill", "Murdered", cast, p.kill, true)) + sel("offer", "Recruitment offer · optional, 20 pts", cast, p.offer) + "</div>")}
+ ${
+   e.final
+     ? panel(
+         "<h2>Final wagers</h2>" +
+           sel(
+             "side",
+             "All In · winning side",
+             ["Faithful", "Traitors"],
+             p.side,
+             true,
+           ) +
+           input(
+             "stake",
+             "Stake",
+             p.stake,
+             'type="number" required min="0" max="' +
+               Math.max(0, Math.min(points, 30)) +
+               '"',
+           ) +
+           "<p>Last Ones Standing · +20 per winner, −5 per miss</p>" +
+           [0, 1]
+             .map((i) =>
+               sel("last" + i, "Prize winner " + (i + 1), cast, p.last[i]),
+             )
+             .join(""),
+       )
+     : panel(
+         "<h2>Play a chip</h2><p>Optional · one per episode. Standard chips refresh in episode 6.</p>" +
+           sel(
+             "chip",
+             "Choose a chip",
+             chips.filter(
+               (c) =>
+                 !used.includes(key(e, c)) && !(e.closed && c === chips[2]),
+             ),
+             p.chip,
+           ) +
+           '<div id="extras"></div><details><summary>Chip guide & availability</summary>' +
+           chips
+             .map(
+               (c, i) =>
+                 "<p><strong>" +
+                 c +
+                 (used.includes(key(e, c)) ? " · used" : "") +
+                 "</strong><br>" +
+                 info[i] +
+                 "</p>",
+             )
+             .join("") +
+           "</details>",
+       )
+ }
+ ${submit(old ? "Update picks" : "Save picks")}<p>You can edit until the lock. A void pick returns its chip.</p></form>`)
+  );
+}
+function extras() {
+  const box = document.getElementById("extras");
+  if (!box) return;
+  let e = next(),
+    p = s.ps[e.id]?.[s.id] || empty(),
+    c = (app.querySelector("[name=chip]") as HTMLSelectElement).value,
+    k = chips.indexOf(c);
+  box.innerHTML =
+    (c ? "<p>" + info[k] + "</p>" : "") +
+    ([0, 1].includes(k)
+      ? sel(
+          "target",
+          "Apply to",
+          e.closed ? ["ban"] : ["ban", "kill"],
+          p.target,
+          true,
+        )
+      : "") +
+    (k === 1
+      ? sel("extra", "Second name", remaining(), p.extra, true)
+      : k === 3
+        ? sel(
+            "rival",
+            "Your rival",
+            s.players.filter((i) => i !== s.id),
+            p.rival,
+            true,
+          )
+        : "");
+}
+function seal() {
+  let r = s.rs[next().id];
+  return (
+    '<div class="sealed">' +
+    panel(`<div class="envelope"><div class="seal">♜</div></div><h2>Episode ${next().id} is sealed</h2><p>Catch up before opening the castle. Daily games are spoiler-free.</p>
+ ${(r ? [...r.ban, ...r.kill, ...r.departed].length : cloud?.challenge()) && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left in this episode", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}`) +
+    btn("Games", "Play daily games") +
+    "</div>"
+  );
+}
+function ranking(field: string, title: string) {
+  let all = scores();
+  return panel(
+    "<h2>" +
+      title +
+      "</h2>" +
+      Object.keys(all)
+        .sort((a, b) => (all[b] as any)[field] - (all[a] as any)[field])
+        .map(
+          (i, n) =>
+            `<div class="row line"><span>${n + 1}.　${badge(i)}</span><strong>${(all[i] as any)[field]} pts ${field === "total" ? " · " + all[i].avg + " avg" : ""}</strong></div>`,
+        )
+        .join(""),
+  );
+}
+function league() {
+  let all = scores(),
+    done = visible().some((e) => e.final && s.rs[e.id]);
+  return (
+    ranking("total", "League standings") +
+    panel(
+      "<h2>" +
+        (done ? "Final ceremony" : "Award holders") +
+        "</h2>" +
+        Object.entries({
+          Champion: "total",
+          "Master Detective": "pre",
+          "Round Table Oracle": "ban",
+          "Grim Reaper": "kill",
+          "Lone Wolf": "lone",
+          "Fashionably Late": "avg",
+          "Faithfully Wrong": "miss",
+          "Games champion": "games",
+        })
+          .map(([title, k]) => {
+            let ids =
+              k === "avg"
+                ? s.late.filter((x) => all[x]?.n)
+                : s.players.filter(
+                    (x) => all[x].n || (k === "games" && all[x].games),
+                  );
+            let best = Math.max(...ids.map((i) => (all[i] as any)[k]));
+            return (
+              '<div class="line flip"><strong>' +
+              title +
+              "</strong><br>" +
+              (ids.filter((i) => (all[i] as any)[k] === best).join(", ") ||
+                "Pending") +
+              (ids.length ? " · " + best : "") +
+              "</div>"
+            );
+          })
+          .join(""),
+    ) +
+    panel(
+      "<h3>Your breakdown</h3>Series " +
+        all[s.id].pre +
+        " · Weekly bonuses " +
+        all[s.id].bonus,
+    ) +
+    visible()
+      .reverse()
+      .map((e) => {
+        let r = s.rs[e.id];
+        return (
+          "<details><summary>Episode " +
+          e.id +
+          " · " +
+          (r ? "Results & picks" : "Awaiting results") +
+          "</summary>" +
+          (r
+            ? '<p class="flip">' +
+              Object.entries(r)
+                .filter(
+                  ([k, v]) =>
+                    String(v) &&
+                    (!["removed", "side", "last"].includes(k) || e.final),
+                )
+                .map(([k, v]) => esc(k) + " · " + esc(v))
+                .join("<br>") +
+              "</p>"
+            : "") +
+          s.players
+            .map((i) => {
+              let p = s.ps[e.id]?.[i];
+              return p
+                ? '<div class="line">' +
+                    badge(i) +
+                    "　<strong>" +
+                    (all[i].log[e.id] ?? "…") +
+                    " pts</strong><br>" +
+                    esc(
+                      [
+                        "Banished " + p.ban,
+                        p.kill && "Murdered " + p.kill,
+                        p.offer && "Offer " + p.offer,
+                        p.chip,
+                        p.extra,
+                        p.rival,
+                        p.original.join(", "),
+                        e.id === "1" &&
+                          "Originals " + p.count + " · Removed " + p.removed,
+                        e.final &&
+                          p.side + " " + p.stake + " · " + p.last.join(", "),
+                        refund(p, r) && "Chip returned",
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+                    ) +
+                    "</div>"
+                : "";
+            })
+            .join("") +
+          "</details>"
+        );
+      })
+      .join("")
+  );
+}
+function invite() {
+  return panel(
+    '<h2>Summon your friends</h2><div class="grid"><img src="./invite-card.jpg" alt="Castle by candlelight"><div><p>' +
+      message() +
+      "</p>" +
+      input("url", "Private invitation", url(), "readonly") +
+      btn("share", "Share") +
+      " " +
+      btn("copy", "Copy") +
+      "</div></div>",
+  );
+}
+const url = () => location.origin + location.pathname + "#" + s.code;
+const message = () =>
+  now() < lock(seed[0])
+    ? "🗡️ You have been summoned. Join Trust No One, our Traitors predictions game, and name your Traitors before 8pm on 1 January. Bragging rights only."
+    : "🗡️ You have been summoned. Join Trust No One, our Traitors predictions game. It is not too late to play.";
+let draft = 0;
+function admin() {
+  let e = s.eps[draft],
+    r = e && s.rs[e.id];
+  return (
+    panel(
+      "<h2>Castle keeper</h2>" +
+        (!s.eps.length ? btn("seed", "Install the first five dates") : "") +
+        '<form id="cast"><label>Cast · paste names separated by commas or lines<textarea required name="cast">' +
+        esc(s.cast.join(", ")) +
+        "</textarea></label>" +
+        btn("wiki", "Fetch from Wikipedia") +
+        submit("Confirm cast") +
+        "</form>",
+    ) +
+    panel(
+      "<h2>Air dates</h2>" +
+        s.eps
+          .map(
+            (a, i) =>
+              '<div class="row">Ep ' +
+              a.id +
+              " · " +
+              time(a) +
+              (a.final ? " · Final" : "") +
+              (a.closed ? " · Murder closed" : "") +
+              btn("edit:" + i, "Manage") +
+              "</div>",
+          )
+          .join("") +
+        btn("edit:" + s.eps.length, "Add episode") +
+        '<form id="schedule"><h3>Episode ' +
+        (draft + 1) +
+        "</h3>" +
+        input(
+          "date",
+          "Air date",
+          e?.date,
+          'type="date" required ' + (e && lock(e) <= now() ? "readonly" : ""),
+        ) +
+        sel(
+          "closed",
+          "Murder pick",
+          ["Open", "Closed"],
+          e?.closed ? "Closed" : "Open",
+          true,
+        ) +
+        sel(
+          "final",
+          "Stage",
+          ["Regular", "Final"],
+          e?.final ? "Final" : "Regular",
+          true,
+        ) +
+        submit("Save schedule") +
+        "</form>",
+    ) +
+    (e && +e.id <= s.seen
+      ? panel(
+          '<form id="result"><h2>Episode ' +
+            e.id +
+            " results</h2><p>Comma-separated names. Leave void events blank.</p>" +
+            input("ban", "Banished", r?.ban) +
+            input("kill", "Murdered", r?.kill) +
+            input("offer", "Recruitment offered", r?.offer) +
+            input("departed", "Other departures", r?.departed) +
+            (e.id === "1"
+              ? input(
+                  "original",
+                  "Original Traitors, including secret",
+                  r?.original,
+                )
+              : "") +
+            (e.final
+              ? input(
+                  "removed",
+                  "Total Traitors removed",
+                  r?.removed,
+                  'type="number" min="0" required',
+                ) +
+                sel(
+                  "side",
+                  "Winners",
+                  ["Faithful", "Traitors"],
+                  r?.side,
+                  true,
+                ) +
+                input("last", "Prize winners", r?.last, "required")
+              : "") +
+            btn("wikiResults", "Fetch from Wikipedia") +
+            submit("Confirm & publish results") +
+            "</form>",
+        )
+      : "") +
+    panel(
+      "<h2>Players</h2>" +
+        s.players
+          .filter((i) => i !== s.id)
+          .map(
+            (i) =>
+              '<div class="row">' +
+              badge(i) +
+              btn("release:" + i, "Release PIN") +
+              btn("remove:" + i, "Remove") +
+              "</div>",
+          )
+          .join("") +
+        (demo ? "" : btn("rotate", "Replace invite link")),
+    )
+  );
+}
+async function wiki(results: boolean) {
+  let params = new URLSearchParams({
+    action: "parse",
+    page: "The_Traitors_(British_TV_series)_series_5",
+    prop: "text",
+    format: "json",
+    origin: "*",
+  });
+  let data = await (
+    await fetch("https://en.wikipedia.org/w/api.php?" + params)
+  ).json();
+  if (!data.parse)
+    throw Error("Article unavailable. Enter the draft manually.");
+  let doc = new DOMParser().parseFromString(data.parse.text["*"], "text/html");
+  let rows = Array.from(doc.querySelectorAll("table.wikitable tr")).map((r) =>
+    Array.from(r.querySelectorAll("th,td")).map((c) =>
+      c.textContent.trim().replace(/\[.*?\]/g, ""),
+    ),
+  );
+  let names = rows
+    .filter((r) => r[1]?.match(/^\d{2}$/))
+    .map((r) => r[0])
+    .filter((x) => x.length < 45);
+  if (!results && names.length) {
+    app.querySelector("textarea")!.value = [...new Set(names)].join(", ");
+  } else if (results) {
+    let found = 0;
+    for (let [k, word] of [
+      ["ban", "banished"],
+      ["kill", "murdered"],
+    ]) {
+      let matches = rows
+        .filter(
+          (r) =>
+            s.cast.includes(r[0]) &&
+            new RegExp(
+              word + ".{0,25}episode\\s*" + (draft + 1) + "\\b",
+              "i",
+            ).test(r.join(" ")),
+        )
+        .map((r) => r[0]);
+      if (matches.length) {
+        (
+          app.querySelector("#result [name=" + k + "]") as HTMLInputElement
+        ).value = matches.join(", ");
+        found++;
+      }
+    }
+    if (!found) throw Error("No matching result rows. Enter manually.");
+  } else throw Error("No cast rows recognised. Paste names manually.");
+  toast("Draft only. Review before confirming.");
+}
+function render() {
+  if (demo) localStorage.rehearsal = JSON.stringify(s);
+  if (!s.id) {
+    app.innerHTML = join();
+    return;
+  }
+  if (sealed() && page !== "Games") page = "Picks";
+  let tabs = sealed()
+    ? ["Picks", "Games"]
+    : [
+        "Picks",
+        "League",
+        "Games",
+        ...(demo ? [] : ["Invite"]),
+        ...(s.admin ? ["Admin"] : []),
+      ];
+  let body =
+    page === "Games"
+      ? games(day(now()), s.id, s.games, demo) +
+        '<div class="grid">' +
+        ranking("daily", "Today") +
+        ranking("weekly", "This week") +
+        "</div>"
+      : sealed()
+        ? seal()
+        : page === "Picks"
+          ? picks()
+          : page === "League"
+            ? league()
+            : page === "Invite"
+              ? invite()
+              : admin();
+  app.innerHTML =
+    (demo
+      ? '<div class="row"><small>Rehearsal · ' +
+        new Date(now()).toISOString().slice(0, 16).replace("T", " ") +
+        " UK</small>" +
+        btn("advance", "Simulate next lock") +
+        btn("clock", "Set time") +
+        btn("reset", "Reset") +
+        btn("exit", "Exit") +
+        "</div>"
+      : "") +
+    "<nav>" +
+    tabs.map((t) => btn(t, t, page === t ? "active" : "")).join("") +
+    "</nav>" +
+    body +
+    '<div class="row">' +
+    badge(s.id) +
+    btn("reload", "Refresh", "quiet") +
+    btn("logout", "Sign out", "quiet") +
+    "</div>";
+  extras();
+}
+async function refresh() {
+  if (cloud) {
+    try {
+      if (!(await cloud.load(s))) s = blank();
+    } catch (err) {
+      if (!s.id) await cloud.logout();
+      throw err;
+    }
+  }
+  render();
+}
+async function unlock() {
+  if (cloud) await cloud.seen(s.id, s.seen + 1);
+  s.seen++;
+  attempts = 0;
+  await refresh();
+}
+function simulate() {
+  let e = s.eps[aired()];
+  if (!e || sealed()) throw Error("Catch up first, or reset after the final.");
+  let cast = remaining(),
+    ps = (s.ps[e.id] ??= {});
+  for (let [j, i] of s.players.entries())
+    if (i !== s.id)
+      ps[i] = {
+        ...empty(),
+        ban: cast[j % cast.length],
+        kill: cast[(j + 2) % cast.length],
+        original: fake.slice(1, 4),
+      };
+  s.clock = lock(e) + 3600000;
+  today = day(now());
+  s.rs[e.id] = {
+    ban: cast.slice(0, 1),
+    kill: e.closed ? [] : cast.slice(1, 2),
+    offer: [],
+    departed: [],
+    original: e.id === "1" ? ["Ada", "Dion", "Kit"] : [],
+    removed: 4,
+    side: "Faithful",
+    last: cast.slice(-2),
+  };
+  page = "Picks";
+  render();
+}
+async function action(a: string) {
+  let [cmd, v] = a.split(":");
+  if (cmd === "exit" && location.protocol === "file:")
+    return toast("Close this tab to leave the rehearsal.");
+  if (cmd === "demo" || cmd === "exit") {
+    location.href = location.pathname + (cmd === "demo" ? "?rehearse" : "");
+    return;
+  }
+  if (cmd === "reset") {
+    localStorage.removeItem("rehearsal");
+    location.reload();
+    return;
+  }
+  if (cmd === "advance") return simulate();
+  if (cmd === "clock") {
+    let raw = prompt(
+      "Rehearsal date and time (UK, YYYY-MM-DD HH:MM)",
+      new Date(s.clock).toISOString().slice(0, 16).replace("T", " "),
+    );
+    if (!raw) return;
+    let t = Date.parse(raw.replace(" ", "T") + "Z");
+    if (!Number.isFinite(t) || t < s.clock)
+      throw Error("Move forwards, or reset to rewind.");
+    s.clock = t;
+    today = day(t);
+    page = "Picks";
+    return render();
+  }
+  if (cmd === "name") {
+    entry = v;
+    return render();
+  }
+  if (cmd === "logout") {
+    await cloud?.logout();
+    if (demo) {
+      s = blank();
+      localStorage.removeItem("rehearsal");
+      location.reload();
+    } else location.reload();
+    return;
+  }
+  if (cmd === "reload") return refresh();
+  if (cmd === "edit") {
+    draft = +v;
+    render();
+    document.querySelector("#schedule")?.scrollIntoView({ block: "center" });
+    return;
+  }
+  if (cmd === "wiki" || cmd === "wikiResults")
+    return wiki(cmd === "wikiResults");
+  if (cmd === "seed") {
+    await Promise.all(seed.map((e) => cloud!.schedule(e)));
+    return refresh();
+  }
+  if (cmd === "copy" || cmd === "share") {
+    if (cmd === "share" && navigator.share && navigator.canShare) {
+      try {
+        let files = [
+          new File(
+            [await (await fetch("./invite-card.jpg")).blob()],
+            "invite-card.jpg",
+            { type: "image/jpeg" },
+          ),
+        ];
+        if (navigator.canShare({ files })) {
+          await navigator.share({ files, text: message(), url: url() });
+          return;
+        }
+      } catch (err: any) {
+        if (err.name === "AbortError") return;
+      }
+    }
+    await navigator.clipboard.writeText(message() + "\n" + url());
+    return toast("Invitation copied");
+  }
+  if (["remove", "release", "rotate"].includes(cmd)) {
+    if (
+      !confirm(
+        cmd === "rotate"
+          ? "Invalidate the old invite for everyone?"
+          : cmd + " " + v + "?",
+      )
+    )
+      return;
+    if (cmd === "rotate") await cloud!.rotate(s.code, crypto.randomUUID());
+    else if (cloud) await cloud.release(s.code, v, cmd === "remove");
+    else if (cmd === "remove") s.players = s.players.filter((i) => i !== v);
+    await refresh();
+    localStorage.invite = s.code;
+    return;
+  }
+  if (cmd === "game") {
+    return gameAction(v);
+  }
+  page = cmd;
+  render();
+  app.classList.remove("cloak");
+  void app.offsetWidth;
+  app.classList.add("cloak");
+  scrollTo(0, 0);
+}
+async function gameAction(v: string) {
+  await play(v, async (game, date, points) => {
+    let row = { game, date, points, id: s.id };
+    if (cloud)
+      await cloud.put("games/" + date + "/scores/" + s.id + "_" + game, row);
+    s.games.push(row);
+  });
+  render();
+}
+async function form(f: HTMLFormElement) {
+  let d = Object.fromEntries(new FormData(f)) as Record<string, string>;
+  if (f.getAttribute("id") === "join") {
+    let i = d.id.toLowerCase();
+    if (!/^[a-z0-9_-]{1,20}$/.test(i) || i in Object.prototype)
+      throw Error(
+        "Use a different name with letters, numbers, dash or underscore.",
+      );
+    if (demo) {
+      if (!s.players.includes(i)) s.players.push(i);
+      if (aired()) s.late.push(i);
+      s.id = i;
+    } else {
+      await cloud!.login(i, d.pin, code, directory[i]?.login);
+      localStorage.invite = code;
+    }
+    await refresh();
+    return;
+  }
+  if (f.getAttribute("id") === "puzzle") return gameAction("submit");
+  if (f.getAttribute("id") === "unlock") {
+    let r = s.rs[next().id];
+    if (
+      r
+        ? [...r.ban, ...r.kill, ...r.departed].some(
+            (x) => x.toLowerCase() === d.left.trim().toLowerCase(),
+          )
+        : await cloud!.check(next().id, d.left)
+    )
+      return unlock();
+    attempts++;
+    toast("That name didn’t match.");
+    return render();
+  }
+  if (f.getAttribute("id") === "picks") {
+    let e = next();
+    if (sealed()) throw Error("The deadline has passed.");
+    let p: PickRow = {
+      ...empty(),
+      ban: d.ban,
+      kill: d.kill || "",
+      offer: d.offer || "",
+      extra: d.extra || "",
+      rival: d.rival || "",
+      chip: d.chip || "",
+      side: d.side || "Faithful",
+      target: d.target || "ban",
+      stake: +d.stake || 0,
+      removed: +d.removed || 0,
+      count: +d.count || 0,
+      last: [d.last0, d.last1].filter(Boolean),
+      original: [d.o0, d.o1, d.o2].filter(Boolean),
+    };
+    if (
+      new Set(p.original).size !== p.original.length ||
+      new Set(p.last).size !== p.last.length ||
+      (p.extra && p.extra === (p.target === "ban" ? p.ban : p.kill))
+    )
+      throw Error(
+        "Choose different names for each selection in the same category.",
+      );
+    if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id]);
+    (s.ps[e.id] ??= {})[s.id] = p;
+    render();
+    scrollTo(0, 0);
+    toast("Saved. You can edit until 8pm.");
+    return;
+  }
+  if (f.getAttribute("id") === "cast") {
+    let names = split(d.cast);
+    if (!names.length) throw Error("Add cast names.");
+    if (
+      s.cast.length &&
+      s.cast.some((n) => !names.includes(n)) &&
+      !confirm(
+        "Removing or renaming cast can invalidate earlier picks. Continue?",
+      )
+    )
+      return;
+    if (cloud) await cloud.put("config/cast", { names });
+    s.cast = names;
+  }
+  if (f.getAttribute("id") === "schedule") {
+    let e = {
+      id: String(draft + 1),
+      date: d.date,
+      closed: d.closed === "Closed",
+      final: d.final === "Final",
+    };
+    if (
+      (draft && s.eps[draft - 1].date >= e.date) ||
+      s.eps[draft + 1]?.date <= e.date ||
+      (e.final && s.eps[draft + 1]) ||
+      s.eps[draft - 1]?.final
+    )
+      throw Error("Check the episode order and final.");
+    if (cloud) await cloud.schedule(e);
+    s.eps[draft] = e;
+  }
+  if (f.getAttribute("id") === "result") {
+    let e = s.eps[draft],
+      r: Result = {
+        ban: split(d.ban),
+        kill: split(d.kill),
+        offer: split(d.offer),
+        departed: split(d.departed),
+        original: split(d.original || ""),
+        removed: +d.removed || 0,
+        side: d.side || "",
+        last: split(d.last || ""),
+      };
+    if (
+      [r.ban, r.kill, r.offer, r.departed, r.original, r.last]
+        .flat()
+        .some((n) => !s.cast.includes(n))
+    )
+      throw Error("Use exact cast names.");
+    if (e.closed && r.kill.length) {
+      r.departed = [...new Set([...r.departed, ...r.kill])];
+      r.kill = [];
+    }
+    if (!confirm("Publish these results for episode " + e.id + "?")) return;
+    if (cloud) await cloud.publish(e.id, r);
+    s.rs[e.id] = r;
+  }
+  await refresh();
+  toast("Saved");
+}
+app.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  run(() => form(ev.target as HTMLFormElement));
+});
+app.addEventListener("click", (ev) => {
+  let a = (ev.target as HTMLElement).closest("button")?.dataset.act;
+  if (a) run(() => action(a));
+});
+app.addEventListener("change", (ev) => {
+  if ((ev.target as HTMLInputElement).name === "chip") {
+    extras();
+    if ((ev.target as HTMLSelectElement).value === "Dagger") {
+      app.classList.add("strike");
+      setTimeout(() => app.classList.remove("strike"), 650);
+    }
+  }
+});
+let holding: any;
+function hold(ev: Event) {
+  if ((ev.target as HTMLElement).id === "hold" && !holding) {
+    holding = setTimeout(() => {
+      holding = null;
+      run(unlock);
+    }, 1000);
+  }
+}
+app.onpointerdown = hold;
+app.onkeydown = (e) => {
+  if ([" ", "Enter"].includes(e.key) && !e.repeat) hold(e);
+};
+for (let event of ["pointerup", "pointercancel", "keyup", "blur"])
+  window.addEventListener(event, () => {
+    clearTimeout(holding);
+    holding = null;
+  });
+let today = day(now());
+setInterval(() => {
+  if (
+    s.id &&
+    !busy &&
+    (today !== day(now()) ||
+      (sealed() && page !== "Games" && !document.querySelector(".sealed")))
+  ) {
+    today = day(now());
+    render();
+    run(refresh);
+  }
+}, 1000);
+async function start() {
+  if (!demo && import.meta.env.VITE_FIREBASE_CONFIG) {
+    cloud = await import("./cloud");
+    if (await cloud.load(s)) {
+      localStorage.invite = s.code;
+      history.replaceState(null, "", location.pathname);
+      return render();
+    }
+    if (code && /^[\w-]{12,100}$/.test(code)) {
+      localStorage.removeItem("invite");
+      directory = await cloud.directory(code);
+      localStorage.invite = code;
+      history.replaceState(null, "", location.pathname);
+    }
+  }
+  render();
+}
+run(async () => {
+  try {
+    await start();
+  } catch (e) {
+    render();
+    throw e;
+  }
+});
