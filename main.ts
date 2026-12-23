@@ -316,7 +316,7 @@ function picks() {
            "</details>",
        )
  }
- ${submit(old ? "Update picks" : "Save picks")}<p>You can edit until the lock. A void pick returns its chip.</p></form>`)
+ <div class="savebar"><small id="picked"></small>${submit(old ? "Update picks" : "Save picks")}</div><p>You can edit until the lock. A void pick returns its chip.</p></form>`)
   );
 }
 function extras() {
@@ -869,12 +869,38 @@ async function wiki(results: boolean) {
   } else throw Error("No cast rows recognised. Paste names manually.");
   toast("Draft only. Review before confirming.");
 }
+let signedOut = false;
 function render() {
   app.classList.remove("cloak");
   if (document.querySelector("#preview:not([hidden])")) cardFile = undefined;
   if (demo) localStorage.rehearsal = JSON.stringify(s);
   if (!s.id) {
+    recap = undefined;
+    signedOut = true;
     app.innerHTML = join();
+    return;
+  }
+  // Arrive at the top after joining or signing in
+  if (signedOut) {
+    signedOut = false;
+    scrollTo(0, 0);
+  }
+  if (cloud) {
+    cloud.observe(
+      s,
+      () => {
+        pending = true;
+      },
+      (rows) => {
+        incoming = rows;
+      },
+      () => {
+        toast("Live sync paused. Refresh to reconnect.");
+      },
+    );
+  }
+  if (recap) {
+    app.innerHTML = results(recap);
     return;
   }
   if (sealed() && page !== "Games") page = "Picks";
@@ -933,20 +959,6 @@ function render() {
   extras();
   clockTick();
   void monitor();
-  if (cloud) {
-    cloud.observe(
-      s,
-      () => {
-        pending = true;
-      },
-      (rows) => {
-        incoming = rows;
-      },
-      () => {
-        toast("Live sync paused. Refresh to reconnect.");
-      },
-    );
-  }
 }
 let pending = false,
   incoming: any[] | undefined;
@@ -990,11 +1002,52 @@ async function refresh() {
   }
   render();
 }
+// The episode just opened, shown once before the next round of picks
+let recap: Episode | undefined;
 async function unlock() {
+  const opened = next();
   if (cloud) await cloud.seen(s.id, s.seen + 1);
   s.seen++;
   attempts = 0;
+  editing = false;
+  recap = opened;
   await refresh();
+  scrollTo(0, 0);
+}
+function results(e: Episode) {
+  const r = s.rs[e.id];
+  const lines = (scores()[s.id]?.lines || []).filter((l) =>
+    l.round === "Series"
+      ? l.label === "Traitors removed"
+        ? e.final
+        : e.id === "1"
+      : l.round === e.id,
+  );
+  const points = lines.reduce((sum, l) => sum + l.value, 0);
+  const names = (v: string[]) => esc(v.join(", ")) || "Nobody";
+  return (
+    hero("Episode " + e.id, r ? "The castle has spoken" : "Results to follow") +
+    (r
+      ? panel(
+          "<h2>Who left</h2><p>Banished · <strong>" +
+            names(r.ban) +
+            "</strong><br>Murdered · <strong>" +
+            names(r.kill) +
+            "</strong></p>",
+        ) + panel("<h2>You scored " + points + "</h2>" + breakdown(lines))
+      : panel(
+          "<p>Your picks are safe. Scores appear under League once results are confirmed.</p>",
+        )) +
+    btn(
+      "recapDone",
+      sealed()
+        ? "Open the next episode"
+        : s.eps[s.seen]
+          ? "Make your next picks"
+          : "See the league",
+      "primary",
+    )
+  );
 }
 function simulate() {
   let e = s.eps[aired()];
@@ -1100,7 +1153,15 @@ async function action(a: string) {
     app.querySelector<HTMLInputElement>("[name=pin]")?.focus();
     return;
   }
+  if (cmd === "recapDone") {
+    recap = undefined;
+    page = !sealed() && !s.eps[s.seen] ? "League" : "Picks";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
   if (cmd === "logout") {
+    recap = undefined;
     cloud?.observe(
       blank(),
       () => {},
@@ -1494,7 +1555,10 @@ setInterval(() => {
     s.id &&
     !busy &&
     (today !== day(now()) ||
-      (sealed() && page !== "Games" && !document.querySelector(".sealed")))
+      (!recap &&
+        sealed() &&
+        page !== "Games" &&
+        !document.querySelector(".sealed")))
   ) {
     today = day(now());
     editing = false;
@@ -1530,3 +1594,40 @@ run(async () => {
     throw e;
   }
 });
+
+// Running count of required picks beside the save button
+function countPicks() {
+  const out = document.querySelector("#picked");
+  if (!out) return;
+  const need = [
+    ...document.querySelectorAll<HTMLSelectElement>("#picks select[required]"),
+  ];
+  const text =
+    need.filter((x) => x.value).length + " of " + need.length + " picked";
+  if (out.textContent !== text) out.textContent = text;
+}
+app.addEventListener("input", countPicks);
+new MutationObserver(countPicks).observe(app, {
+  childList: true,
+  subtree: true,
+});
+
+// Mobile browsers can shrink only the visual viewport when the keyboard opens.
+function positionSaveBar(event: Event) {
+  const view = window.visualViewport;
+  const bar = app.querySelector<HTMLElement>(".savebar");
+  const field = app.querySelector("#picks input:focus, #picks textarea:focus");
+  if (!view || !bar || !field || !matchMedia("(max-width: 799px)").matches)
+    return;
+  const inset = Math.max(0, window.innerHeight - view.height - view.offsetTop);
+  bar.style.setProperty("--keyboard", inset + "px");
+  if (event.type === "scroll") return;
+  const bounds = field.getBoundingClientRect();
+  const bottom = bar.getBoundingClientRect().top - 12;
+  const top = view.offsetTop + 70;
+  if (bounds.bottom > bottom) scrollBy(0, bounds.bottom - bottom);
+  else if (bounds.top < top) scrollBy(0, bounds.top - top);
+}
+window.visualViewport?.addEventListener("resize", positionSaveBar);
+window.visualViewport?.addEventListener("scroll", positionSaveBar);
+app.addEventListener("focusin", positionSaveBar);

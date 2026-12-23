@@ -7,9 +7,11 @@ import {
   doc,
   setDoc,
   getDoc,
+  updateDoc,
   writeBatch,
   serverTimestamp,
 } from "firebase/firestore";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 test("invite, private picks, lock, chip ledger and one daily score", async () => {
@@ -81,10 +83,16 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
     await assertFails(pick("1"));
     await assertSucceeds(getDoc(doc(other, "episodes/1/picks/a")));
     await assertFails(getDoc(doc(other, "episodes/1/hidden/a")));
+    // A watched episode can be opened before the host publishes a result.
+    const result = doc(db, "results/1");
+    await assertFails(getDoc(result));
+    await assertSucceeds(updateDoc(doc(db, "players/a"), { seen: 1 }));
+    assert.equal((await assertSucceeds(getDoc(result))).exists(), false);
+    await assertFails(getDoc(doc(db, "results/2")));
     await seed({
-      "players/a": { uid: "a", seen: 1 },
       "results/1": { ban: ["B"], kill: [] },
     });
+    assert.deepEqual((await assertSucceeds(getDoc(result))).data().ban, ["B"]);
     await assertFails(pick("2"));
     await seed({ "results/1": { ban: [], kill: ["A"] } });
     await assertSucceeds(pick("2"));

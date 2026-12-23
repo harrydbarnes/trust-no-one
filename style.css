@@ -760,3 +760,68 @@ h2 {
     --table-art: url("/table-static.svg");
   }
 }
+
+/* Keep a missed field clear of the header and bottom bars */
+input,
+select,
+textarea {
+  scroll-margin: 90px 0 170px;
+}
+.savebar {
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+  padding: 8px 12px;
+  background: #0f1d1cf2;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: center;
+}
+.savebar button.primary {
+  margin: 4px 0 0;
+}
+/* Menu: under the header on wide screens, fixed to the bottom on phones */
+main nav {
+  position: sticky;
+  top: 59px;
+  z-index: 3;
+  background: #0f1d1cf5;
+}
+@media (max-width: 799px) {
+  main nav {
+    position: fixed;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    margin: 0;
+    flex-wrap: nowrap;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  body:has(main nav) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(main nav) .savebar {
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(main nav) #toast:not(:empty) {
+    bottom: 150px;
+  }
+  /* Make room for the keyboard while typing */
+  main:has(input:not([readonly]):focus, textarea:focus) nav {
+    display: none;
+  }
+  main nav button {
+    min-width: 0;
+    padding-inline: 2px;
+    font-size: clamp(12px, 4vw, 15px);
+  }
+  body:has(main nav)
+    main:has(#picks input:focus, #picks textarea:focus)
+    .savebar {
+    bottom: calc(6px + var(--keyboard, 0px));
+  }
+}
