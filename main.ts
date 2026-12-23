@@ -162,14 +162,14 @@ async function run(fn: () => Promise<any>) {
 let opened = demo || recovering || !!localStorage.castleOpened;
 function join() {
   if (!opened && cloud && localStorage.invite) {
-    return `<section class="summons"><div class="mist"></div><div class="letterbox"><div class="eyebrow">A private invitation · UK Series 5</div><h1>Trust No One</h1><p>You have been summoned.</p><button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button><div class="eyebrow">Break the seal</div></div></section>
+    return `<section class="summons"><div class="mist"></div><div class="letterbox"><div class="eyebrow">The Traitors UK · Series 5</div><h1>Trust No One</h1><p>Join our predictions league. Watch the new series on BBC One and guess who gets banished or murdered each episode.</p><button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button><div class="eyebrow">Break the seal</div></div></section>
  <div class="join">${btn("openGate", "Open invitation", "quiet")} ${btn("demo", "Try a rehearsal", "quiet")}</div>`;
   }
 
   let returning = !recovering && directory[entry]?.login;
   return (
     hero(
-      demo ? "Rehearsal · fictional cast" : "UK Series 5　◆　Predictions",
+      demo ? "Rehearsal · fictional cast" : "The Traitors UK · Series 5",
       "Trust No One",
       false,
     ) +
@@ -177,8 +177,8 @@ function join() {
       !demo &&
         (!cloud ||
           (!localStorage.invite && !Object.keys(directory).length && !s.id))
-        ? "<h2>The gates are closed</h2><p>Open your private invitation to join the league.</p>"
-        : `<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>${returning ? "Your seat is waiting." : "Pick the Traitors. Outwit your friends.<br>Bragging rights only."}</p>
+        ? "<h2>The gates are closed</h2><p>Open your private invitation to join the predictions league for the new series on BBC One.</p>"
+        : `<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>${returning ? "Your seat is waiting." : "Watch along on BBC One and predict what happens each episode. Bragging rights only."}</p>
  ${!recovering && !returning ? '<details class="guide"><summary>How to play</summary><p>1. Take a seat now. You can join before the cast arrives.</p><p>2. Choose three Traitors before 8pm on 1 January. Each episode, predict who leaves and decide whether to use a chip.</p><p>3. Watch at your pace. Break each episode seal to see scores. Daily puzzles stay open while you catch up.</p></details>' : ""}
  <div class="chips">${(recovering ? [] : Object.keys(directory))
    .map((i) => btn("name:" + i, i, entry === i ? "active" : ""))
@@ -583,21 +583,21 @@ function league() {
 let invitationFile: File | undefined;
 function invite() {
   if (!invitationFile)
-    fetch("./summons.jpg")
+    fetch("./series-5-predictions.jpg")
       .then((r) => {
         if (!r.ok) throw Error();
         return r.blob();
       })
       .then(
         (b) =>
-          (invitationFile = new File([b], "summons.jpg", {
+          (invitationFile = new File([b], "series-5-predictions.jpg", {
             type: "image/jpeg",
           })),
       )
       .catch(() => {});
 
   return panel(
-    '<h2>Summon your friends</h2><div class="grid"><img src="./summons.jpg" alt="Trust No One · You have been summoned"><div><p>' +
+    '<h2>Invite friends to predict</h2><div class="grid"><img src="./series-5-predictions.jpg" alt="The Traitors UK Series 5 prediction league · Watch on BBC One from 1 January"><div><p>' +
       message() +
       "</p>" +
       input("url", "Private invitation", url(), "readonly") +
@@ -609,11 +609,11 @@ function invite() {
       "</div></div>",
   );
 }
-const url = () => location.origin + location.pathname + "#" + s.code;
+const url = () => location.origin + location.pathname + "?series=5#" + s.code;
 const message = () =>
   now() < lock(seed[0])
-    ? "🗡️ You have been summoned. Join Trust No One, our Traitors predictions game, and name your Traitors before 8pm on 1 January. Bragging rights only."
-    : "🗡️ You have been summoned. Join Trust No One, our Traitors predictions game. It is not too late to play.";
+    ? "🗡️ I’ve set up a predictions league for the new series of The Traitors UK on BBC One. As we watch, we’ll predict who gets banished or murdered each episode. Reckon you can spot the Traitors? Get your first picks in before 8pm on 1 January."
+    : "🗡️ Join our predictions league for the new series of The Traitors UK on BBC One. Watch along and predict who gets banished or murdered each episode. Bragging rights only.";
 let feed: Feed | undefined,
   checkedAt = 0,
   checking = false;

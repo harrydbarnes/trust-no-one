@@ -602,6 +602,9 @@ input[name="pin"] {
   margin: 14px auto 6px;
 }
 .letterbox p {
+  max-width: 38ch;
+  margin: 16px auto;
+  text-wrap: balance;
   font: italic 22px Georgia;
   color: #ffe7d7;
 }
