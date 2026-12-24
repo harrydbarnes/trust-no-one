@@ -162,7 +162,7 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
     Cauldron: ["The kitchens", "Brew ten words with a shared letter.", "♨"],
   };
   const top = `<div class="hall"><div class="eyebrow">Daily games · ${new Date(d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" })}</div>
- <h2>${done.length === 4 ? "All four rooms complete" : "The castle trials"}</h2>
+ <h1>${done.length === 4 ? "All four rooms complete" : "The castle trials"}</h1>
  <div class="row"><span>${done.length} of 4 rooms</span><strong>${total} / 40 points</strong></div>
  <progress max="40" value="${total}" aria-label="Daily points"></progress>
  <div class="streak"><div><strong>${history.current}</strong>Day streak</div><div><strong>${history.best}</strong>Best streak</div><div><strong>${history.full}</strong>Full days</div></div>
@@ -177,7 +177,7 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
           const saved = done.find((g) => g.game === k),
             begun = localStorage.getItem(prefix + k);
           const [room, desc, symbol] = titles[k];
-          return `<section class="room ${saved ? "complete" : ""}"><div class="row"><small class="eyebrow">${room}</small><span class="sigil" aria-hidden="true">${saved ? "✓" : symbol}</span></div><h3>${labels[k]}</h3><p>${desc}</p>${saved ? "Sealed · " + saved.points + " / 10</strong>" + answer(k) : button(k, begun ? "Resume →" : "Enter →", "primary")}</section>`;
+          return `<section class="room ${saved ? "complete" : ""}"><div class="row"><small class="eyebrow">${room}</small><span class="sigil" aria-hidden="true">${saved ? "✓" : symbol}</span></div><h3>${labels[k]}</h3><p>${desc}</p>${saved ? "<strong>Sealed · " + saved.points + " / 10</strong>" + answer(k) : button(k, begun ? "Resume →" : "Enter →", "primary")}</section>`;
         })
         .join("") +
       "</div>"
@@ -264,7 +264,7 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
         .map((w, j) =>
           x.solved.some((k: number) => tables[idx][k][1].includes(w))
             ? ""
-            : button("tile" + j, w, x.selected.includes(w) ? "active" : ""),
+            : `<button type="button" data-act="game:tile${j}" class="${x.selected.includes(w) ? "active" : ""}" aria-pressed="${x.selected.includes(w)}">${w}</button>`,
         )
         .join("") +
       "</div><br>" +
@@ -292,7 +292,12 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
       "<p>" +
       x.guesses.join(" · ") +
       "</p>" +
-      button("finish", "Bank " + x.guesses.length + " points");
+      button(
+        "finish",
+        "Bank " +
+          x.guesses.length +
+          (x.guesses.length === 1 ? " point" : " points"),
+      );
   return '<section class="panel">' + html + "</section>";
 }
 export async function play(

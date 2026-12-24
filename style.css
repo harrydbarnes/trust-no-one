@@ -32,7 +32,7 @@ nav,
 header {
   position: sticky;
   top: 0;
-  background: #0f1d1cf5;
+  background: #0f1d1c;
   z-index: 4;
   padding: 6px max(4%, (100vw - 1000px)/2);
   border-bottom: 1px solid #31504c;
@@ -767,12 +767,15 @@ select,
 textarea {
   scroll-margin: 90px 0 170px;
 }
+#picks {
+  padding-bottom: 140px;
+}
 .savebar {
   position: sticky;
   bottom: 8px;
   z-index: 3;
   padding: 8px 12px;
-  background: #0f1d1cf2;
+  background: #0f1d1c;
   border: 1px solid var(--line);
   border-radius: 12px;
   text-align: center;
@@ -785,7 +788,7 @@ main nav {
   position: sticky;
   top: 59px;
   z-index: 3;
-  background: #0f1d1cf5;
+  background: #0f1d1c;
 }
 @media (max-width: 799px) {
   main nav {

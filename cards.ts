@@ -43,7 +43,7 @@ export async function paint(card: Card, canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#0f1d1c";
   ctx.fillRect(0, 0, 1080, 1350);
-  if (pic.naturalWidth) ctx.drawImage(pic, 390, 110, 300, 300);
+  if (pic.naturalWidth) ctx.drawImage(pic, 400, 114, 280, 280);
   ctx.strokeStyle = "#55716c";
   ctx.lineWidth = 2;
   ctx.strokeRect(34, 34, 1012, 1282);
@@ -67,9 +67,9 @@ export async function paint(card: Card, canvas: HTMLCanvasElement) {
     ctx.fillText(word, x, y, max);
     ctx.shadowBlur = 0;
   }
-  label("Trust No One", 540, 107, 37);
-  label(card.title, 540, 474, 70, "center", ivory);
-  label(card.sub, 540, 516, 30, "center", gold, "Figtree, Arial");
+  label("Trust No One", 540, 92, 37);
+  label(card.title, 540, 456, 70, "center", ivory);
+  label(card.sub, 540, 512, 30, "center", gold, "Figtree, Arial");
   const step = Math.min(121, 675 / Math.max(1, card.rows.length));
   card.rows.forEach(([left, right], i) => {
     const y = 540 + (675 - step * card.rows.length) / 2 + i * step;

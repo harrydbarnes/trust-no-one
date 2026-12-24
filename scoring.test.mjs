@@ -43,9 +43,9 @@ test("series bonus, total removed, final wagers and averages", () => {
     [],
     "2027-01-03",
   ).a;
-  assert.equal(a.pre, 155);
-  assert.equal(a.total, 240);
-  assert.equal(a.avg, 120);
+  assert.equal(a.pre, 95);
+  assert.equal(a.total, 180);
+  assert.equal(a.avg, 90);
 });
 test("lone wolf threshold is a sole correct pick among three or more", () => {
   assert.equal(score({ a: p, b: miss, c: miss, d: miss }).a.total, 50);
@@ -54,7 +54,7 @@ test("lone wolf threshold is a sole correct pick among three or more", () => {
 test("standard chips and corrections", () => {
   const val = (chip, q = {}) => score({ a: { ...p, chip, ...q } }).a.total;
   assert.equal(val("Dagger"), 50);
-  assert.equal(val("Dagger", { ban: "X" }), 20);
+  assert.equal(val("Dagger", { ban: "X" }), 25);
   assert.equal(val("Split Vote", { ban: "X", extra: "Z" }), 35);
   assert.equal(val("Clean Sweep"), 80);
   let a = score({ a: { ...p, chip: "Betrayal", rival: "b" }, b: miss });
@@ -228,7 +228,7 @@ test("news corroboration requires matching date, source, name and event", () => 
 test("four original Traitors score four hits, the full set and the count", () => {
   const original = ["A", "B", "C", "D"];
   const score = tally(["a"], [{id:"1"}], {1:{a:{...miss, original, count:4}}}, {1:{...r, original}}, [], "2027-01-02");
-  assert.equal(score.a.pre, 165);
+  assert.equal(score.a.pre, 90);
 });
 test("late arrivals keep their first removal estimate at half value", () => {
   const scores = tally(["a","b"], [{id:"2"}, {id:"3",final:true}], {2:{a:{...miss,removed:5},b:miss},3:{a:{...miss,removed:0}}}, {2:r,3:r}, [], "2027-01-12");

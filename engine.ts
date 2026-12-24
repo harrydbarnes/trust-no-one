@@ -171,7 +171,7 @@ export function tally(
         } else
           add(
             category + (dagger ? " · Dagger missed" : " missed"),
-            dagger ? -10 : 0,
+            dagger ? -5 : 0,
           );
       }
       if (
@@ -213,8 +213,8 @@ export function tally(
             delta += value;
             s.lines.push({ round: "Series", label, value });
           };
-          award("Original Traitors · " + hits + " correct", 30 * hits);
-          if (hits === r.original.length) award("All original Traitors", 30);
+          award("Original Traitors · " + hits + " correct", 15 * hits);
+          if (hits === r.original.length) award("All original Traitors", 15);
           award("Original count", p.count === r.original.length ? 15 : 0);
         }
         if (e.final) {

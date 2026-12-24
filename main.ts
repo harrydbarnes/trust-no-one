@@ -13,7 +13,7 @@ import {
   type Result,
 } from "./engine";
 import { games, play } from "./games";
-import "./music";
+import { sfx } from "./music";
 type State = {
   id: string;
   admin: boolean;
@@ -189,7 +189,7 @@ function join() {
  <form id="join" method="post">${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" ' + (entry ? "readonly" : ""))}
  ${demo ? "" : input("pin", returning ? "Your game PIN" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (returning ? "current-password" : "new-password") + '"')}
  ${demo ? "" : '<small class="privacy">Use a PIN you don’t use anywhere else. Six digits are safer. Firebase Authentication checks your sign-in across devices. New PINs are converted into a password on your device first. Your host and other players can’t see your PIN. This browser keeps you signed in.</small>'}
- ${submit(recovering ? "Save new PIN" : returning ? "Return to the castle" : "Take my seat")}${entry && !recovering ? btn("name:", "Use another name", "quiet") : ""}</form>${demo ? "" : "<small>Forgotten your PIN? Ask the host for a private reset link.</small>"}`,
+ ${submit(recovering ? "Save new PIN" : returning ? "Return to the castle" : "Take my seat")}${entry && !recovering ? btn("name:", "Use another name", "quiet") : ""}</form>${demo ? "" : "<small>Forgotten your PIN? Ask the host for a private reset link. Opened from WhatsApp or Messenger? Open in Safari or Chrome to stay signed in.</small>"}`,
     )}
  ${demo ? btn("exit", "Leave rehearsal", "quiet") : btn("demo", "Try a rehearsal →", "quiet")}</div>`
   );
@@ -221,7 +221,7 @@ const empty = (): PickRow => ({
   last: [],
 });
 const info = [
-  "Double one pick. Lose 10 if wrong.",
+  "Double one pick. Lose 5 if wrong.",
   "Add a second name to one pick. Either earns 5.",
   "Triple both picks if both are right.",
   "Steal 5 from a rival if only you get the banishment right.",
@@ -257,7 +257,7 @@ function picks() {
           ? "Make your picks"
           : "The castle awaits",
     ) +
-    `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>` +
+    `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}${btn("ics", "Add to calendar (.ics)", "quiet")}</details></section>` +
     (!cast.length
       ? panel(
           "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced.</p>" +
@@ -265,7 +265,7 @@ function picks() {
         )
       : `
  <form id="picks">
- ${e.id === "1" ? panel('<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2><p>Choose three original Traitors, or add a fourth if you predict four. Each correct name earns 30 points. Find them all for another 30.</p><div class="grid">' + [0, 1, 2].map((i) => sel("o" + i, "Traitor " + (i + 1), cast, p.original[i], true)).join("") + sel("o3", "Fourth Traitor · only if you think there are four", cast, p.original[3]) + '</div><div class="grid">' + input("count", "Original Traitors · 15 pts", p.count, 'type="number" min="1" max="50" required') + input("removed", "Total Traitors removed · 40 pts, 20 if one out", p.removed, 'type="number" min="0" max="50" required') + "</div>") : ""}
+ ${e.id === "1" ? panel('<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2><p>Choose three original Traitors, or add a fourth if you predict four. Each correct name earns 15 points. Find them all for another 15.</p><div class="grid">' + [0, 1, 2].map((i) => sel("o" + i, "Traitor " + (i + 1), cast, p.original[i], true)).join("") + sel("o3", "Fourth Traitor · only if you think there are four", cast, p.original[3]) + '</div><div class="grid">' + input("count", "Original Traitors · 15 pts", p.count, 'type="number" min="1" max="50" required') + input("removed", "Total Traitors removed · 40 pts, 20 if one out", p.removed, 'type="number" min="0" max="50" required') + "</div>") : ""}
  ${+e.id > 1 && !s.ps["1"]?.[s.id] && !visible().some((a) => s.ps[a.id]?.[s.id]) ? panel("<h2>Late arrival</h2>" + input("removed", "Total Traitors removed by the end · 20 pts, 10 if one out", p.removed, 'type="number" min="0" max="50" required')) : ""}
  ${panel('<div class="eyebrow">Episode ' + e.id + '</div><h2>Who leaves tonight?</h2><p>10 points each. A rare correct pick earns 5 extra.</p><div class="grid">' + sel("ban", "Banished", cast, p.ban, true) + (e.closed ? "<p>Murder pick closed</p>" : sel("kill", "Murdered", cast, p.kill, true)) + sel("offer", "Recruitment offer · optional, +20 or −5", cast, p.offer) + "</div>")}
  ${
@@ -350,7 +350,10 @@ function setupSteps() {
       else buttons[j].removeAttribute("aria-current");
     });
     back.hidden = !i;
-    save.textContent = i === 2 ? saveText : "Next · " + labels[i + 1];
+    save.textContent =
+      saveText === "Update picks" || i === 2
+        ? saveText
+        : "Next · " + labels[i + 1];
     countPicks();
     if (focus) {
       buttons[i].focus({ preventScroll: true });
@@ -378,7 +381,8 @@ function setupSteps() {
   }
   back.onclick = () => move(step - 1);
   form.addEventListener("submit", (event) => {
-    if (step === 2 && form.reportValidity()) return;
+    if ((saveText === "Update picks" || step === 2) && form.reportValidity())
+      return;
     event.preventDefault();
     event.stopPropagation();
     if (step < 2) move(step + 1);
@@ -418,7 +422,7 @@ function seal() {
   let r = s.rs[next().id];
   return (
     '<div class="sealed">' +
-    panel(`<div class="envelope"><div class="seal">♜</div></div><h2>Episode ${next().id} is sealed</h2><p>Catch up before opening the castle. Daily games are spoiler-free.</p>
+    panel(`<div class="envelope"><div class="seal">♜</div></div><h1>Episode ${next().id} is sealed</h1><p>Catch up before opening the castle. Daily games are spoiler-free.</p>
  ${(r ? [...r.ban, ...r.kill, ...r.departed].length : cloud?.challenge()) && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left in this episode", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}`) +
     (aired() - s.seen > 1 ? btn("catchup", "I’m fully caught up") : "") +
     btn("Games", "Play daily games") +
@@ -427,10 +431,11 @@ function seal() {
 }
 function ranking(field: string, title: string) {
   let all = scores();
+  const tag = field === "total" ? "h1" : "h2";
   return panel(
-    "<h2>" +
+    `<${tag}>` +
       title +
-      "</h2>" +
+      `</${tag}>` +
       Object.keys(all)
         .sort((a, b) => (all[b] as any)[field] - (all[a] as any)[field])
         .map(
@@ -488,7 +493,7 @@ async function preview(which: string) {
   let card: Card;
   if (which === "mine") {
     card = {
-      title: s.id,
+      title: cap(s.id),
       sub: "League rank " + rank + " of " + rows.length,
       rows: [
         ["League total", mine.total + " pts"],
@@ -781,7 +786,11 @@ function admin() {
     r = e && s.rs[e.id];
   return (
     panel(
-      "<h2>Castle keeper</h2>" +
+      "<h1>Castle keeper</h1>" +
+        '<div class="chips">' +
+        btn("remind", "Copy 7pm reminder", "quiet") +
+        btn("backup", "Export backup JSON", "quiet") +
+        "</div>" +
         (demo ? "" : '<div id="monitor">' + monitorPanel() + "</div>") +
         (!s.eps.length ? btn("seed", "Install the first five dates") : "") +
         '<form id="cast"><label>Cast · paste names separated by commas or lines<textarea required name="cast">' +
@@ -1113,6 +1122,7 @@ async function refresh() {
 let recap: Episode | undefined;
 async function unlock() {
   const opened = next();
+  sfx("reveal");
   if (cloud) await cloud.seen(s.id, s.seen + 1);
   s.seen++;
   attempts = 0;
@@ -1218,6 +1228,8 @@ function simulate() {
         ban: cast[j % cast.length],
         kill: cast[(j + 2) % cast.length],
         original: fake.slice(1, 4),
+        count: 3,
+        removed: 4,
       };
   s.clock = lock(e) + 3600000;
   today = day(now());
@@ -1265,7 +1277,58 @@ async function action(a: string) {
     toast("Image saved. Attach it to your WhatsApp message.");
     return;
   }
+  if (cmd === "ics") {
+    const fmt = (ms: number) =>
+      new Date(ms).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Trust No One//Traitors UK S5//EN",
+      ...s.eps.flatMap((e) => {
+        const start = lock(e);
+        return [
+          "BEGIN:VEVENT",
+          "UID:trust-no-one-ep-" + e.id + "@harrydbarnes.github.io",
+          "DTSTART:" + fmt(start),
+          "DTEND:" + fmt(start + 3600000),
+          "SUMMARY:Trust No One · Episode " + e.id + " picks lock",
+          "DESCRIPTION:Get your Traitors UK Series 5 picks in before 8pm UK.",
+          "BEGIN:VALARM",
+          "TRIGGER:-PT30M",
+          "ACTION:DISPLAY",
+          "DESCRIPTION:30 minutes until Episode " + e.id + " picks lock!",
+          "END:VALARM",
+          "END:VEVENT",
+        ];
+      }),
+      "END:VCALENDAR",
+    ].join("\r\n");
+    download(
+      new File([lines], "trust-no-one-schedule.ics", {
+        type: "text/calendar;charset=utf-8",
+      }),
+    );
+    return toast("Calendar file saved");
+  }
+  if (cmd === "backup") {
+    const file = new File(
+      [JSON.stringify(s, null, 2)],
+      "trust-no-one-backup-" + day(now()) + ".json",
+      { type: "application/json" },
+    );
+    download(file);
+    return toast("Backup JSON saved");
+  }
+  if (cmd === "remind") {
+    const e = s.eps.find((a) => lock(a) > now());
+    const text = e
+      ? `🗡️ Trust No One reminder: Episode ${e.id} picks lock at ${time(e)}! Get your predictions in before 8pm:\n${location.origin + location.pathname}`
+      : `🗡️ Trust No One: check the latest standings and daily games:\n${location.origin + location.pathname}`;
+    await navigator.clipboard.writeText(text);
+    return toast("Reminder copied");
+  }
   if (cmd === "openGate") {
+    sfx("seal");
     opened = true;
     localStorage.castleOpened = "1";
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -1414,13 +1477,15 @@ async function action(a: string) {
     return;
   }
   if (cmd === "copy" || cmd === "share") {
-    if (cmd === "share" && navigator.share && navigator.canShare) {
+    if (cmd === "share" && navigator.share) {
       try {
         const files = invitationFile ? [invitationFile] : [];
-        if (files.length && navigator.canShare({ files })) {
+        if (files.length && navigator.canShare?.({ files })) {
           await navigator.share({ files, text: message(), url: url() });
           return;
         }
+        await navigator.share({ text: message(), url: url() });
+        return;
       } catch (err: any) {
         if (err.name === "AbortError") return;
       }
@@ -1587,6 +1652,7 @@ async function form(f: HTMLFormElement) {
     if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id]);
     (s.ps[e.id] ??= {})[s.id] = p;
     editing = false;
+    sfx("save");
     render();
     scrollTo(0, 0);
     toast("Saved. You can edit until 8pm.");
@@ -1861,6 +1927,7 @@ function grids() {
     .forEach((el) => {
       el.dataset.grid = "1";
       el.classList.add("hiddenSelect");
+      el.setAttribute("aria-hidden", "true");
       const isChip = el.name === "chip";
       const open = new Set([...el.options].map((o) => o.value).filter(Boolean));
       const box = document.createElement("div");
@@ -1921,6 +1988,7 @@ function grids() {
       if (["chip", "side", "target", "rival"].includes(el.name)) return;
       el.dataset.grid = "1";
       el.classList.add("hiddenSelect");
+      el.setAttribute("aria-hidden", "true");
       const box = document.createElement("details");
       const title = document.createElement("summary");
       title.textContent = el.value || "Tap to choose";
@@ -2018,3 +2086,16 @@ new MutationObserver(() => {
   )
     openGuide();
 }).observe(app, { childList: true });
+
+// Check for a newer deployed bundle when returning to a long-open tab
+const loadedScript =
+  document.querySelector<HTMLScriptElement>('script[type="module"]')?.getAttribute("src") || "";
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden || demo || !loadedScript.includes("/assets/")) return;
+  try {
+    const html = await (await fetch("./index.html", { cache: "no-store" })).text();
+    const match = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/);
+    if (match && match[1] !== loadedScript)
+      toast("New version available · Refresh the page to update.");
+  } catch {}
+});

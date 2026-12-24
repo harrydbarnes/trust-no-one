@@ -49,3 +49,42 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("visibilitychange", sync);
 sync();
+
+export function sfx(kind: "seal" | "save" | "reveal") {
+  if (muted || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  try {
+    const audio = ctx || new AudioContext();
+    if (audio.state === "suspended") void audio.resume();
+    const osc = audio.createOscillator(),
+      env = audio.createGain(),
+      t = audio.currentTime;
+    osc.connect(env);
+    env.connect(audio.destination);
+    if (kind === "save") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(780, t + 0.09);
+      env.gain.setValueAtTime(0.06, t);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    } else if (kind === "seal") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(220, t);
+      osc.frequency.exponentialRampToValueAtTime(110, t + 0.22);
+      env.gain.setValueAtTime(0.08, t);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    } else {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(392, t);
+      osc.frequency.setValueAtTime(494, t + 0.1);
+      osc.frequency.setValueAtTime(587, t + 0.2);
+      env.gain.setValueAtTime(0.06, t);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.start(t);
+      osc.stop(t + 0.44);
+    }
+  } catch {}
+}

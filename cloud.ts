@@ -157,7 +157,9 @@ export async function load(target: any) {
     cast: cast?.names || [],
     players: Object.keys(members).filter((i) => members[i].uid !== null),
     late: Object.keys(members).filter(
-      (i) => members[i].joined.toMillis() >= Date.UTC(2027, 0, 1, 20),
+      (i) =>
+        (members[i].joined?.toMillis?.() ?? 0) >=
+        (eps["1"] ? lock(eps["1"] as Episode) : Date.UTC(2027, 0, 1, 20)),
     ),
     eps: Object.values(eps).sort((a, b) => +a.id - +b.id),
     ps: {},
