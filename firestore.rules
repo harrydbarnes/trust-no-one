@@ -69,13 +69,13 @@ service cloud.firestore {
  function sane(p){
  let cast=get(/databases/$(db)/documents/config/cast).data.names;
  return p.keys().hasOnly(['ban','kill','extra','offer','chip','rival','target','original','count','removed','side','stake','last','token'])
- &&p.original is list&&p.original.size()<=3&&p.get('extra','') is string&&p.get('rival','') is string
+ &&p.original is list&&p.original.size()<=4&&p.get('extra','') is string&&p.get('rival','') is string
  &&p.ban in cast && (ep(e).closed?p.kill=='':p.kill in cast)
  &&(p.offer==''||p.offer in cast)&&p.target in ['ban','kill']
  &&(!ep(e).closed||p.chip==''||p.chip=='Betrayal'||(p.target=='ban'&&p.chip!='Clean Sweep'))
  &&(p.chip!='Split Vote'||(p.extra in cast&&p.extra!=p[p.target]))
  &&(p.chip!='Betrayal'||(p.rival!=i&&exists(/databases/$(db)/documents/players/$(p.rival))))
- &&(e!='1'||(p.original.size()==3&&p.original.toSet().size()==3&&cast.hasAll(p.original)&&p.count is int&&p.removed is int))
+ &&(e!='1'||(p.original.size()>=3&&(p.original.size()==3||p.count==4)&&p.original.toSet().size()==p.original.size()&&cast.hasAll(p.original)&&p.count is int&&p.removed is int))
  &&p.last is list&&p.last.size()<=2&&p.last.toSet().size()==p.last.size()&&cast.hasAll(p.last)
  &&p.stake is int&&p.stake>=0&&p.stake<=30&&p.side in ['Faithful','Traitors'];}
  allow create,update: if eligible(i,e)&&token(request.resource.data)&&sane(request.resource.data)&&(!secret(e,i)||request.resource.data.chip=='');

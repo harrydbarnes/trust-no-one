@@ -35,7 +35,7 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
     });
     await seed({
       "config/private": { code: "example" },
-      "config/cast": { names: ["A", "B", "C"] },
+      "config/cast": { names: ["A", "B", "C", "D", "E"] },
       "players/b": { uid: "b", seen: 2 },
       "accounts/b": { id: "b" },
       "episodes/1": episode(60000),
@@ -57,15 +57,15 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
     }
     await assertFails(join("wrong"));
     await assertSucceeds(join("example"));
-    function pick(e) {
+    function pick(e, original = ["A", "B", "C"], count = 3) {
       let w = writeBatch(db);
       w.set(doc(db, "episodes/" + e + "/picks/a"), {
         ban: "A",
         kill: "B",
         offer: "",
-        original: ["A", "B", "C"],
+        original,
         removed: 3,
-        count: 3,
+        count,
         chip: "Dagger",
         target: "ban",
         token: "A0",
@@ -77,6 +77,12 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
       w.set(doc(db, "players/a/chips/A0"), { e });
       return w.commit();
     }
+    const four = ["A", "B", "C", "D"];
+    await assertFails(pick("1", four, 3));
+    await assertFails(pick("1", ["A", "B", "C", "A"], 4));
+    await assertFails(pick("1", ["A", "B", "C", "Z"], 4));
+    await assertFails(pick("1", [...four, "E"], 4));
+    await assertSucceeds(pick("1", four, 4));
     await assertSucceeds(pick("1"));
     await assertFails(getDoc(doc(other, "episodes/1/picks/a")));
     await seed({ "episodes/1": episode(-1000) });

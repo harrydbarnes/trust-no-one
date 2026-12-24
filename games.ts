@@ -1,4 +1,6 @@
 import data from "./puzzles.json" with { type: "json" };
+import dictionary from "./words5.json" with { type: "json" };
+const real = new Set(dictionary.split(" "));
 const [words, tables, pots] = JSON.parse(atob(data));
 const rosters = [
   ["Agnes", "Bram", "Cora", "Dev", "Elin"],
@@ -126,6 +128,14 @@ function tiles(): string[] {
     }
   return list;
 }
+function answer(k: string) {
+  const text =
+    k === "Cipher" ? "The word was " + words[idx].toUpperCase()
+    : k === "Tables" ? tables[idx].map((g: any) => g[0] + ": " + g[1].join(", ")).join("<br>")
+    : k === "Spot" ? "The liar was " + rosters[idx % rosters.length][mystery(mysterySeed()).liar]
+    : "";
+  return text && "<p>" + text + "</p>";
+}
 export function games(d: string, i: string, rows: any[], demo: boolean) {
   if (date !== d || id !== i) mode = "";
   date = d;
@@ -167,7 +177,7 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
           const saved = done.find((g) => g.game === k),
             begun = localStorage.getItem(prefix + k);
           const [room, desc, symbol] = titles[k];
-          return `<section class="room ${saved ? "complete" : ""}"><div class="row"><small class="eyebrow">${room}</small><span class="sigil" aria-hidden="true">${saved ? "✓" : symbol}</span></div><h3>${labels[k]}</h3><p>${desc}</p>${saved ? "<strong>Sealed · " + saved.points + " / 10</strong>" : button(k, begun ? "Resume →" : "Enter →", "primary")}</section>`;
+          return `<section class="room ${saved ? "complete" : ""}"><div class="row"><small class="eyebrow">${room}</small><span class="sigil" aria-hidden="true">${saved ? "✓" : symbol}</span></div><h3>${labels[k]}</h3><p>${desc}</p>${saved ? "Sealed · " + saved.points + " / 10</strong>" + answer(k) : button(k, begun ? "Resume →" : "Enter →", "primary")}</section>`;
         })
         .join("") +
       "</div>"
@@ -197,7 +207,7 @@ export function games(d: string, i: string, rows: any[], demo: boolean) {
     html +=
       "<p>Five-letter castle word · " +
       (6 - x.guesses.length) +
-      " tries left. Green means correct, gold means misplaced.</p>" +
+      " tries left. A filled tile is correct; a dashed circle is misplaced.</p>" +
       '<div class="guesses">' +
       x.guesses.map(hints).join("") +
       "</div>" +
@@ -313,6 +323,7 @@ export async function play(
     if (x.guesses.includes(w)) throw Error("Already guessed.");
     if (mode === "Cipher") {
       if (w.length !== 5) throw Error("Use five letters.");
+      if (!real.has(w) && w !== words[idx]) throw Error("Not in the word list.");
       x.guesses.push(w);
       if (w === words[idx]) x.points = Math.min(10, 14 - 2 * x.guesses.length);
       else if (x.guesses.length === 6) x.points = 0;

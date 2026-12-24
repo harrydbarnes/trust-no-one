@@ -47,8 +47,8 @@ test("series bonus, total removed, final wagers and averages", () => {
   assert.equal(a.total, 240);
   assert.equal(a.avg, 120);
 });
-test("lone wolf threshold is strict and recruitment is independent", () => {
-  assert.equal(score({ a: p, b: miss, c: miss, d: miss }).a.total, 40);
+test("lone wolf threshold is a sole correct pick among three or more", () => {
+  assert.equal(score({ a: p, b: miss, c: miss, d: miss }).a.total, 50);
   assert.equal(score({ a: p, b: miss, c: miss, d: miss, e: miss }).a.total, 50);
 });
 test("standard chips and corrections", () => {
@@ -224,4 +224,14 @@ test("news corroboration requires matching date, source, name and event", () => 
     newsMatches(rss.replace("banished", "murdered"), "2027-01-01", row).length,
     0,
   );
+});
+test("four original Traitors score four hits, the full set and the count", () => {
+  const original = ["A", "B", "C", "D"];
+  const score = tally(["a"], [{id:"1"}], {1:{a:{...miss, original, count:4}}}, {1:{...r, original}}, [], "2027-01-02");
+  assert.equal(score.a.pre, 165);
+});
+test("late arrivals keep their first removal estimate at half value", () => {
+  const scores = tally(["a","b"], [{id:"2"}, {id:"3",final:true}], {2:{a:{...miss,removed:5},b:miss},3:{a:{...miss,removed:0}}}, {2:r,3:r}, [], "2027-01-12");
+  assert.equal(scores.a.pre,20);
+  assert.equal(scores.b.pre,10);
 });

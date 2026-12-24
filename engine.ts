@@ -104,7 +104,7 @@ export function tally(
   for (let [w, row] of Object.entries(weeks))
     if (w < week(today))
       for (let i in row)
-        if (row[i] === Math.max(...Object.values(row))) {
+        if (row[i] > 0 && row[i] === Math.max(...Object.values(row))) {
           scores[i].bonus += 10;
           scores[i].lines.push({
             round: "Weekly",
@@ -140,7 +140,7 @@ export function tally(
         s.lines.push({ round: e.id, label, value });
       };
       if (p.offer)
-        add("Recruitment · " + p.offer, r.offer.includes(p.offer) ? 20 : 0);
+        add("Recruitment · " + p.offer, r.offer.includes(p.offer) ? 20 : -5);
       if (refund(p, r)) add(p.chip + " returned", 0);
       for (let k of ["ban", "kill"] as const) {
         const category = k === "ban" ? "Banishment" : "Murder";
@@ -154,8 +154,9 @@ export function tally(
           let rare = names(p, k).some(
             (x) =>
               r[k].includes(x) &&
-              active.filter((j) => names(ps[j], k).includes(x)).length * 4 <
-                active.length,
+              ((n) => n * 4 < active.length || (n === 1 && active.length > 2))(
+                active.filter((j) => names(ps[j], k).includes(x)).length,
+              ),
           );
           s.lone += +rare;
           let base = split ? 5 : 10;
@@ -223,6 +224,16 @@ export function tally(
         }
         s.pre += delta;
         s.total += delta;
+      }
+      else if (e.final) {
+        // Late joiners: only the removed count is still unknown, at half value
+        const first = episodes.map((a) => picks[a.id]?.[i]).find(Boolean);
+        if (first?.removed != null) {
+          const value = [20, 10][Math.abs(first.removed - r.removed)] || 0;
+          s.pre += value;
+          s.total += value;
+          s.lines.push({ round: "Series", label: "Traitors removed", value });
+        }
       }
       s.avg = s.n ? +(s.total / s.n).toFixed(1) : 0;
     }

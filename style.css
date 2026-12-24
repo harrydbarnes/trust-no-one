@@ -810,14 +810,14 @@ main nav {
   body:has(main nav) #toast:not(:empty) {
     bottom: 150px;
   }
-  /* Make room for the keyboard while typing */
-  main:has(input:not([readonly]):focus, textarea:focus) nav {
-    display: none;
-  }
   main nav button {
     min-width: 0;
     padding-inline: 2px;
     font-size: clamp(12px, 4vw, 15px);
+  }
+  /* Make room for the keyboard while typing */
+  main:has(input:not([readonly]):focus, textarea:focus) nav {
+    display: none;
   }
   body:has(main nav)
     main:has(#picks input:focus, #picks textarea:focus)
@@ -825,3 +825,19 @@ main nav {
     bottom: calc(6px + var(--keyboard, 0px));
   }
 }
+
+#hold { background-image: linear-gradient(#55716c, #55716c); background-repeat: no-repeat; background-size: 0 100%; user-select: none; touch-action: manipulation; }
+#hold:active { background-size: 100% 100%; transition: background-size 1s linear; }
+.letter.exact { background: #2f7d5a; border: 2px solid #ece7dc; }
+.letter.near { border: 2px dashed #d9c59c; border-radius: 50%; }
+.still .flip { animation: none; }
+.urgent { color: #ff8a8f; font-weight: 700; }
+.hiddenSelect { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; pointer-events: none; }
+label + details button { margin: 4px; }
+.ring { position: relative; height: 200px; }
+.ring i { position: absolute; left: calc(50% - 7px); top: 93px; width: 14px; height: 14px; border-radius: 50%; background: #55716c; transform: rotate(calc(var(--i) * 360deg / var(--n))) translateY(-86px); }
+.ring .gone { animation: gone 0.8s 0.6s forwards; }
+@keyframes gone { to { background: #d23c45; opacity: 0.45; } }
+
+#picks details, #result details, details button, summary { scroll-margin-block: 130px 180px; }
+@media (prefers-reduced-motion: reduce) { .ring .gone { background: #d23c45; opacity: .45; } }

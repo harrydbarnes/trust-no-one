@@ -115,7 +115,7 @@ const panel = (body: string) => '<section class="panel">' + body + "</section>";
 const hero = (label: string, title: string, compact = true) =>
   `<div class="hero ${compact ? "compact" : ""}"><div class="eyebrow">${label}</div><h1>${title}</h1></div>`;
 const badge = (name: string) =>
-  '<span class="badge">' + esc(name[0]?.toUpperCase()) + "</span>" + esc(name);
+  '<span class="badge">' + esc(name[0]?.toUpperCase()) + "</span>" + esc(name.charAt(0).toUpperCase() + name.slice(1));
 const time = (e: Episode) =>
   new Date(lock(e)).toLocaleString("en-GB", {
     timeZone: "Europe/London",
@@ -211,8 +211,8 @@ const empty = (): PickRow => ({
   rival: "",
   target: "ban",
   original: [],
-  count: 3,
-  removed: 4,
+  count: "" as any,
+  removed: "" as any,
   side: "Faithful",
   stake: 0,
   last: [],
@@ -262,8 +262,9 @@ function picks() {
         )
       : `
  <form id="picks">
- ${e.id === "1" ? panel('<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2><p>Choose three original Traitors for 30 each. Find them all for another 30.</p><div class="grid">' + [0, 1, 2].map((i) => sel("o" + i, "Traitor " + (i + 1), cast, p.original[i], true)).join("") + '</div><div class="grid">' + input("count", "Original Traitors · 15 pts", p.count, 'type="number" min="1" max="50" required') + input("removed", "Total Traitors removed · 40 pts, 20 if one out", p.removed, 'type="number" min="0" max="50" required') + "</div>") : ""}
- ${panel('<div class="eyebrow">Episode ' + e.id + '</div><h2>Who leaves tonight?</h2><p>10 points each. A correct pick made by fewer than one in four earns 5 extra.</p><div class="grid">' + sel("ban", "Banished", cast, p.ban, true) + (e.closed ? "<p>Murder pick closed</p>" : sel("kill", "Murdered", cast, p.kill, true)) + sel("offer", "Recruitment offer · optional, 20 pts", cast, p.offer) + "</div>")}
+ ${e.id === "1" ? panel('<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2><p>Choose three original Traitors, or add a fourth if you predict four. Each correct name earns 30 points. Find them all for another 30.</p><div class="grid">' + [0, 1, 2].map((i) => sel("o" + i, "Traitor " + (i + 1), cast, p.original[i], true)).join("") + sel("o3", "Fourth Traitor · only if you think there are four", cast, p.original[3]) + '</div><div class="grid">' + input("count", "Original Traitors · 15 pts", p.count, 'type="number" min="1" max="50" required') + input("removed", "Total Traitors removed · 40 pts, 20 if one out", p.removed, 'type="number" min="0" max="50" required') + "</div>") : ""}
+ ${+e.id > 1 && !s.ps["1"]?.[s.id] && !visible().some((a) => s.ps[a.id]?.[s.id]) ? panel("<h2>Late arrival</h2>" + input("removed", "Total Traitors removed by the end · 20 pts, 10 if one out", p.removed, 'type="number" min="0" max="50" required')) : ""}
+ ${panel('<div class="eyebrow">Episode ' + e.id + '</div><h2>Who leaves tonight?</h2><p>10 points each. A rare correct pick earns 5 extra.</p><div class="grid">' + sel("ban", "Banished", cast, p.ban, true) + (e.closed ? "<p>Murder pick closed</p>" : sel("kill", "Murdered", cast, p.kill, true)) + sel("offer", "Recruitment offer · optional, +20 or −5", cast, p.offer) + "</div>")}
  ${
    e.final
      ? panel(
@@ -355,6 +356,7 @@ function seal() {
     '<div class="sealed">' +
     panel(`<div class="envelope"><div class="seal">♜</div></div><h2>Episode ${next().id} is sealed</h2><p>Catch up before opening the castle. Daily games are spoiler-free.</p>
  ${(r ? [...r.ban, ...r.kill, ...r.departed].length : cloud?.challenge()) && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left in this episode", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}`) +
+    (aired() - s.seen > 1 ? btn("catchup", "I’m fully caught up") : "") +
     btn("Games", "Play daily games") +
     "</div>"
   );
@@ -369,7 +371,7 @@ function ranking(field: string, title: string) {
         .sort((a, b) => (all[b] as any)[field] - (all[a] as any)[field])
         .map(
           (i, n) =>
-            `<div class="row line"><span>${n + 1}.　${badge(i)}</span><strong>${(all[i] as any)[field]} pts ${field === "total" ? " · " + all[i].avg + " avg" : ""}</strong></div>`,
+            `<div class="row line"><span>${1 + Object.values(all).filter((o: any) => o[field] > (all[i] as any)[field]).length}.　${badge(i)}</span><strong>${(all[i] as any)[field]} pts ${field === "total" ? " · " + all[i].avg + " avg" : ""}</strong></div>`,
         )
         .join(""),
   );
@@ -500,9 +502,9 @@ function league() {
               '<div class="line flip"><strong>' +
               title +
               "</strong><br>" +
-              (ids.filter((i) => (all[i] as any)[k] === best).join(", ") ||
+              ((best > 0 && ids.filter((i) => (all[i] as any)[k] === best).map(cap).join(", ")) ||
                 "Pending") +
-              (ids.length ? " · " + best : "") +
+              (best > 0 ? " · " + best : "") +
               "</div>"
             );
           })
@@ -532,7 +534,7 @@ function league() {
                     String(v) &&
                     (!["removed", "side", "last"].includes(k) || e.final),
                 )
-                .map(([k, v]) => esc(k) + " · " + esc(v))
+                .map(([k, v]) => labels[k] + " · " + esc(Array.isArray(v) ? v.join(", ") : v))
                 .join("<br>") +
               "</p>"
             : "") +
@@ -543,7 +545,7 @@ function league() {
                 ? '<div class="line">' +
                     badge(i) +
                     "　<strong>" +
-                    (all[i].log[e.id] ?? "…") +
+                    (r ? linesFor(i, e).reduce((t, l) => t + l.value, 0) : "…") +
                     " pts</strong><br>" +
                     esc(
                       [
@@ -566,7 +568,7 @@ function league() {
                     (r
                       ? "<details><summary>How this scored</summary>" +
                         breakdown(
-                          all[i].lines.filter((x) => x.round === e.id),
+                          linesFor(i, e),
                         ) +
                         "</details>"
                       : "") +
@@ -870,7 +872,18 @@ async function wiki(results: boolean) {
   toast("Draft only. Review before confirming.");
 }
 let signedOut = false;
+let lastPage = "";
 function render() {
+  const open = [...app.querySelectorAll("details[open] > summary")].map((x) => x.textContent);
+  const here = page + (recap?.id || "");
+  app.classList.toggle("still", here === lastPage);
+  draw();
+  app.querySelectorAll("details > summary").forEach((x) => {
+    if (here === lastPage && open.includes(x.textContent)) (x.parentElement as HTMLDetailsElement).open = true;
+  });
+  lastPage = here;
+}
+function draw() {
   app.classList.remove("cloak");
   if (document.querySelector("#preview:not([hidden])")) cardFile = undefined;
   if (demo) localStorage.rehearsal = JSON.stringify(s);
@@ -1014,15 +1027,17 @@ async function unlock() {
   await refresh();
   scrollTo(0, 0);
 }
-function results(e: Episode) {
-  const r = s.rs[e.id];
-  const lines = (scores()[s.id]?.lines || []).filter((l) =>
+ const linesFor = (i: string, e: Episode) =>
+  (scores()[i]?.lines || []).filter((l) =>
     l.round === "Series"
-      ? l.label === "Traitors removed"
-        ? e.final
-        : e.id === "1"
+      ? l.label === "Traitors removed" ? e.final : e.id === "1"
       : l.round === e.id,
   );
+const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
+const labels: Record<string, string> = { ban: "Banished", kill: "Murdered", offer: "Offered recruitment", original: "Original Traitors", removed: "Traitors removed", side: "Winners", last: "Prize winners", departed: "Also left" };
+function results(e: Episode) {
+  const r = s.rs[e.id];
+  const lines = linesFor(s.id, e);
   const points = lines.reduce((sum, l) => sum + l.value, 0);
   const names = (v: string[]) => esc(v.join(", ")) || "Nobody";
   return (
@@ -1034,7 +1049,7 @@ function results(e: Episode) {
             "</strong><br>Murdered · <strong>" +
             names(r.kill) +
             "</strong></p>",
-        ) + panel("<h2>You scored " + points + "</h2>" + breakdown(lines))
+        ) + panel('<div class="ring" style="--n:' + s.cast.length + '">' + s.cast.map((c, i) => '<i style="--i:' + i + '" class="' + ([...r.ban, ...r.kill, ...r.departed].includes(c) ? "gone" : "") + '"></i>').join("") + "</div><h2>Who everyone suspected</h2>" + s.players.map((i) => '<div class="row line"><span>' + esc(cap(i)) + "</span><strong>" + esc(s.ps[e.id]?.[i]?.ban || "No pick") + (r.ban.includes(s.ps[e.id]?.[i]?.ban || "") ? " ✓" : "") + "</strong></div>").join("")) + panel('<h2>You scored <span data-count="' + points + '">' + points + "</span></h2>" + breakdown(lines))
       : panel(
           "<p>Your picks are safe. Scores appear under League once results are confirmed.</p>",
         )) +
@@ -1152,6 +1167,15 @@ async function action(a: string) {
     render();
     app.querySelector<HTMLInputElement>("[name=pin]")?.focus();
     return;
+  }
+  if (cmd === "catchup") {
+    if (!confirm("Reveal every result so far?")) return;
+    while (sealed()) {
+      if (cloud) await cloud.seen(s.id, s.seen + 1);
+      s.seen++;
+    }
+    page = "League";
+    return refresh();
   }
   if (cmd === "recapDone") {
     recap = undefined;
@@ -1400,7 +1424,7 @@ async function form(f: HTMLFormElement) {
       removed: +d.removed || 0,
       count: +d.count || 0,
       last: [d.last0, d.last1].filter(Boolean),
-      original: [d.o0, d.o1, d.o2].filter(Boolean),
+      original: [d.o0, d.o1, d.o2, d.o3].filter(Boolean),
     };
     if (
       new Set(p.original).size !== p.original.length ||
@@ -1410,6 +1434,11 @@ async function form(f: HTMLFormElement) {
       throw Error(
         "Choose different names for each selection in the same category.",
       );
+    // A late arrival keeps their first removed count
+    const first = visible().map((a) => s.ps[a.id]?.[s.id]).find(Boolean);
+    if (e.id !== "1" && first && !s.ps["1"]?.[s.id]) p.removed = first.removed;
+    if (p.original.length > 3 && p.count !== 4)
+      throw Error("Only name a fourth Traitor if your count is 4.");
     if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id]);
     (s.ps[e.id] ??= {})[s.id] = p;
     editing = false;
@@ -1478,7 +1507,7 @@ async function form(f: HTMLFormElement) {
       r.departed = [...new Set([...r.departed, ...r.kill])];
       r.kill = [];
     }
-    if (!confirm("Publish these results for episode " + e.id + "?")) return;
+    if (!confirm("Publish episode " + e.id + "?\nBanished: " + (r.ban.join(", ") || "nobody") + "\nMurdered: " + (r.kill.join(", ") || "nobody") + (r.original.length ? "\nOriginal Traitors: " + r.original.join(", ") : ""))) return;
     if (cloud) await cloud.publish(e.id, r);
     s.rs[e.id] = r;
   }
@@ -1603,7 +1632,8 @@ function countPicks() {
     ...document.querySelectorAll<HTMLSelectElement>("#picks select[required]"),
   ];
   const text =
-    need.filter((x) => x.value).length + " of " + need.length + " picked";
+    need.filter((x) => x.value).length + " of " + need.length + " picked" + (editing ? " · not saved" : "");
+  out.classList.toggle("urgent", editing && !!next() && lock(next()) - now() < 600000);
   if (out.textContent !== text) out.textContent = text;
 }
 app.addEventListener("input", countPicks);
@@ -1631,3 +1661,74 @@ function positionSaveBar(event: Event) {
 window.visualViewport?.addEventListener("resize", positionSaveBar);
 window.visualViewport?.addEventListener("scroll", positionSaveBar);
 app.addEventListener("focusin", positionSaveBar);
+setInterval(countPicks, 1000);
+
+// Tap-a-name grids over the cast dropdowns and the host's result boxes
+function grids() {
+  app.querySelectorAll<HTMLSelectElement>("#picks select:not([data-grid])").forEach((el) => {
+    if (["chip", "side", "target", "rival"].includes(el.name)) return;
+    el.dataset.grid = "1";
+    el.classList.add("hiddenSelect");
+    const box = document.createElement("details");
+    const title = document.createElement("summary");
+    title.textContent = el.value || "Tap to choose";
+    box.append(title);
+    el.tabIndex = -1;
+    el.addEventListener("invalid", (event) => {
+      event.preventDefault();
+      if (el === el.form?.querySelector(":invalid")) {
+        box.open = true;
+        title.focus();
+        title.scrollIntoView({block:"center"});
+        toast("Please choose a name.");
+      }
+    });
+    for (const o of el.options) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = o.value || "None";
+      b.onclick = () => {
+        el.value = o.value;
+        title.textContent = o.value || "Tap to choose";
+        box.open = false;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      box.append(b);
+    }
+    const label = el.closest("label")!;
+    if (label.parentElement?.classList.contains("grid")) {
+      const field = document.createElement("div");
+      label.before(field);
+      field.append(label);
+    }
+    label.after(box);
+  });
+  app.querySelectorAll<HTMLInputElement>("#result input:not([type=number]):not([data-grid])").forEach((el) => {
+    el.dataset.grid = "1";
+    const box = document.createElement("details");
+    box.innerHTML = "<summary>Pick names</summary>";
+    for (const name of s.cast) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = name;
+      b.onclick = () => {
+        const list = split(el.value);
+        el.value = (list.includes(name) ? list.filter((x) => x !== name) : [...list, name]).join(", ");
+      };
+      box.append(b);
+    }
+    el.closest("label")!.after(box);
+  });
+  app.querySelectorAll<HTMLElement>("[data-count]:not([data-grid])").forEach((el) => {
+    el.dataset.grid = "1";
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const end = +el.dataset.count!, start = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, Math.max(0, (t - start) / 900));
+      el.textContent = String(Math.round(end * k));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+new MutationObserver(grids).observe(app, { childList: true, subtree: true });
