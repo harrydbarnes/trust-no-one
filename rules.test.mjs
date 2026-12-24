@@ -126,6 +126,15 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
           game: "Spot",
           points: 10,
         });
+    await assertFails(
+      setDoc(doc(db, "games/" + date + "/scores/a_Cipher"), {
+        date,
+        id: "a",
+        game: "Cipher",
+        points: 10,
+        extra: "bloat",
+      }),
+    );
     await assertSucceeds(save());
     await assertFails(save());
   } finally {

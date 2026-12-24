@@ -19,7 +19,7 @@ service cloud.firestore {
  match /config/cast {allow read: if member();allow write: if admin();}
  match /accounts/{u}{
  allow get: if request.auth.uid==u;
- allow create: if request.auth.uid==u && valid(request.resource.data.code)
+ allow create: if request.auth.uid==u && valid(request.resource.data.code) && request.resource.data.keys().hasOnly(['id','code','reset'])
  && getAfter(/databases/$(db)/documents/players/$(request.resource.data.id)).data.uid==u;
  }
  function claim(i){let a=getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
@@ -27,7 +27,7 @@ service cloud.firestore {
  match /doors/{code}/names/{i}{
  allow read: if valid(code);
  allow write: if admin();
- allow create,update: if valid(code)&&claim(i)&&request.resource.data.keys().hasOnly(['name','login','version'])&&request.resource.data.name==i&&request.resource.data.login.matches('[a-f0-9-]{36}');
+ allow create,update: if valid(code)&&claim(i)&&request.resource.data.keys().hasOnly(['name','login','version'])&&(!('version' in request.resource.data)||request.resource.data.version is int)&&request.resource.data.name==i&&request.resource.data.login.matches('[a-f0-9-]{36}');
  }
  match /resets/{i}{allow read,write: if admin();}
  function resetting(i){
@@ -69,13 +69,14 @@ service cloud.firestore {
  function sane(p){
  let cast=get(/databases/$(db)/documents/config/cast).data.names;
  return p.keys().hasOnly(['ban','kill','extra','offer','chip','rival','target','original','count','removed','side','stake','last','token'])
- &&p.original is list&&p.original.size()<=4&&p.get('extra','') is string&&p.get('rival','') is string
+ &&p.original is list&&p.original.size()<=4&&p.get('extra','') is string&&p.get('extra','').size()<=60&&p.get('rival','') is string&&p.get('rival','').size()<=20
  &&p.ban in cast && (ep(e).closed?p.kill=='':p.kill in cast)
  &&(p.offer==''||p.offer in cast)&&p.target in ['ban','kill']
  &&(!ep(e).closed||p.chip==''||p.chip=='Betrayal'||(p.target=='ban'&&p.chip!='Clean Sweep'))
  &&(p.chip!='Split Vote'||(p.extra in cast&&p.extra!=p[p.target]))
  &&(p.chip!='Betrayal'||(p.rival!=i&&exists(/databases/$(db)/documents/players/$(p.rival))))
- &&(e!='1'||(p.original.size()>=3&&(p.original.size()==3||p.count==4)&&p.original.toSet().size()==p.original.size()&&cast.hasAll(p.original)&&p.count is int&&p.removed is int))
+ &&p.count is int&&p.count>=0&&p.count<=50&&p.removed is int&&p.removed>=0&&p.removed<=50
+ &&(e!='1'||(p.original.size()>=3&&(p.original.size()==3||p.count==4)&&p.original.toSet().size()==p.original.size()&&cast.hasAll(p.original)))
  &&p.last is list&&p.last.size()<=2&&p.last.toSet().size()==p.last.size()&&cast.hasAll(p.last)
  &&p.stake is int&&p.stake>=0&&p.stake<=30&&p.side in ['Faithful','Traitors'];}
  allow create,update: if eligible(i,e)&&token(request.resource.data)&&sane(request.resource.data)&&(!secret(e,i)||request.resource.data.chip=='');
@@ -89,7 +90,7 @@ service cloud.firestore {
  match /results/{e}{allow read: if watched(e)||admin();allow write: if admin()&&!pending(e);}
  match /games/{date}/scores/{key}{
  allow read: if member();
- allow create: if own(request.resource.data.id)&&key==request.resource.data.id+'_'+request.resource.data.game
+ allow create: if own(request.resource.data.id)&&request.resource.data.keys().hasOnly(['id','game','date','points'])&&key==request.resource.data.id+'_'+request.resource.data.game
  && request.resource.data.game in ['Cipher','Tables','Spot','Cauldron']&&request.resource.data.date==date
  &&request.resource.data.points is int&&request.resource.data.points>=0&&request.resource.data.points<=10
  && date==string(request.time.year())+'-'+(request.time.month()<10?'0':'')+string(request.time.month())+'-'+(request.time.day()<10?'0':'')+string(request.time.day());

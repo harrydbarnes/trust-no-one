@@ -360,7 +360,7 @@ export async function play(
   }
   if (v === "group") {
     if (x.selected.length !== 4) throw Error("Pick four words.");
-    const attempt = x.selected.slice().sort().join("|");
+    const attempt = x.selected.toSorted().join("|");
     x.attempts ??= [];
     if (x.attempts.includes(attempt))
       throw Error("You already tried that group. No mistake charged.");

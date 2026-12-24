@@ -8,7 +8,9 @@ import {
 } from "firebase/auth";
 import {
   connectFirestoreEmulator,
-  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   onSnapshot,
   collection,
   doc,
@@ -23,7 +25,11 @@ import {
 import { chips, key, lock, day, type Episode, type PickRow } from "./engine";
 const app = initializeApp(JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG));
 const auth = getAuth(app),
-  db = getFirestore(app);
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  });
 if (import.meta.env.DEV && import.meta.env.VITE_EMULATORS === "1") {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
@@ -312,7 +318,7 @@ export function observe(
   const sorted = (eps: any[]) =>
     eps.map(({ id, date, final, closed }) => [id, date, final, closed]).sort();
   const dates = compare(sorted(s.eps)),
-    people = compare([...s.players].sort());
+    people = compare(s.players.toSorted());
   stops.push(
     onSnapshot(
       collection(db, "episodes"),

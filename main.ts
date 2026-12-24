@@ -2077,6 +2077,9 @@ function openGuide() {
 document.querySelector<HTMLButtonElement>("#help")!.onclick = () => openGuide();
 const guideKey = () => "helpSeen:" + (demo ? "demo:" : "live:") + s.id;
 help.onclose = () => (localStorage[guideKey()] = "1");
+help.onclick = (e) => {
+  if (e.target === help) help.close();
+};
 new MutationObserver(() => {
   if (
     s.id &&

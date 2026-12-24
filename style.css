@@ -1104,3 +1104,4 @@ header #help {
 #countdown span { line-height: 1.15; }
 #countdown b { margin: 0; }
 #countdown small { display: block; margin-top: 2px; line-height: 1.2; }
+dialog { overscroll-behavior: contain; }
