@@ -47,10 +47,54 @@
   <body>
     <header>
       <span>Trust No One</span
-      ><button id="sound" aria-label="Toggle music">♫ Music</button>
+      ><button id="help" aria-label="How to play">?</button>
+      <button id="sound" aria-label="Toggle music">♫ Music</button>
     </header>
     <main id="app" aria-live="polite">Opening the gates…</main>
     <div role="status" id="toast"></div>
+    <dialog id="guide" aria-labelledby="guideTitle">
+      <h2 id="guideTitle">How the game works</h2>
+      <p>
+        Predict each episode of The Traitors against your friends. Bragging
+        rights only.
+      </p>
+      <h3>Before 8pm on 1 January</h3>
+      <p>
+        Start with Series, then pick who leaves Tonight. Choose a chip or skip
+        it, then save all three steps together.
+      </p>
+      <p>
+        Name three original Traitors, or four if you predict four. Earn 30
+        points each, plus 30 for finding them all. Guess how many there are
+        (worth 15 points) and how many Traitors get removed over the series
+        (worth 40, or 20 if you are one out).
+      </p>
+      <h3>Every episode</h3>
+      <p>
+        Pick who is banished and who is murdered: 10 points each, plus 5 for a
+        rare correct call. A recruitment guess is optional: +20 if right, −5 if
+        wrong. Picks lock at 8pm UK.
+      </p>
+      <h3>Chips</h3>
+      <p>
+        Play up to one an episode to raise the stakes. Standard chips refresh at
+        episode 6. Poisoned Chalice is once per series. The final swaps them for
+        wagers.
+      </p>
+      <h3>After watching</h3>
+      <p>
+        Break the seal to see who left and what you scored. Nothing is spoiled
+        until you do.
+      </p>
+      <h3>Daily games</h3>
+      <p>Four quick puzzles. The week’s top scorer gets 10 league points.</p>
+      <h3>Joining late?</h3>
+      <p>
+        You can still play each episode, and predict the Traitors removed for
+        half points.
+      </p>
+      <form method="dialog"><button class="primary">Got it</button></form>
+    </dialog>
     <footer>
       Unofficial fan predictions league. Not affiliated with or endorsed by the
       BBC, Studio Lambert or the format owners. The Traitors name and related

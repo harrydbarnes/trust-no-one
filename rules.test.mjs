@@ -84,9 +84,25 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
     await assertFails(pick("1", [...four, "E"], 4));
     await assertSucceeds(pick("1", four, 4));
     await assertSucceeds(pick("1"));
+    async function switchChip(from, token, chip) {
+      const batch = writeBatch(db);
+      batch.update(doc(db, "episodes/1/picks/a"), {
+        token,
+        chip,
+        rival: "b",
+        extra: "C",
+      });
+      batch.delete(doc(db, "players/a/chips/" + from));
+      batch.set(doc(db, "players/a/chips/" + token), { e: "1" });
+      return batch.commit();
+    }
+    await assertSucceeds(switchChip("A0", "A1", "Split Vote"));
+    await assertSucceeds(switchChip("A1", "A3", "Betrayal"));
+    await assertSucceeds(switchChip("A3", "A0", "Dagger"));
     await assertFails(getDoc(doc(other, "episodes/1/picks/a")));
     await seed({ "episodes/1": episode(-1000) });
     await assertFails(pick("1"));
+    await assertFails(switchChip("A0", "A1", "Split Vote"));
     await assertSucceeds(getDoc(doc(other, "episodes/1/picks/a")));
     await assertFails(getDoc(doc(other, "episodes/1/hidden/a")));
     // A watched episode can be opened before the host publishes a result.

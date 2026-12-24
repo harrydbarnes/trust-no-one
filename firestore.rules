@@ -57,7 +57,7 @@ service cloud.firestore {
  return eligible(i,e)&& (k=='S4'?secret(e,i):after(e,i).token==k);}
  allow create: if reserve();
  allow update: if reserve()&&(resource.data.e==request.resource.data.e||free());
- allow delete: if eligible(i,resource.data.e)&&(k=='S4'?!secret(resource.data.e,i):after(resource.data.e,i).token!=k);
+ allow delete: if eligible(i,resource.data.e)&&((k=='S4'&&!secret(resource.data.e,i))||(k!='S4'&&after(resource.data.e,i).token!=k));
  }
  }
  match /episodes/{e}{

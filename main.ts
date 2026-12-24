@@ -115,7 +115,10 @@ const panel = (body: string) => '<section class="panel">' + body + "</section>";
 const hero = (label: string, title: string, compact = true) =>
   `<div class="hero ${compact ? "compact" : ""}"><div class="eyebrow">${label}</div><h1>${title}</h1></div>`;
 const badge = (name: string) =>
-  '<span class="badge">' + esc(name[0]?.toUpperCase()) + "</span>" + esc(name.charAt(0).toUpperCase() + name.slice(1));
+  '<span class="badge">' +
+  esc(name[0]?.toUpperCase()) +
+  "</span>" +
+  esc(name.charAt(0).toUpperCase() + name.slice(1));
 const time = (e: Episode) =>
   new Date(lock(e)).toLocaleString("en-GB", {
     timeZone: "Europe/London",
@@ -179,7 +182,7 @@ function join() {
           (!localStorage.invite && !Object.keys(directory).length && !s.id))
         ? "<h2>The gates are closed</h2><p>Open your private invitation to join the predictions league for the new series on BBC One.</p>"
         : `<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>${returning ? "Your seat is waiting." : "Watch along on BBC One and predict what happens each episode. Bragging rights only."}</p>
- ${!recovering && !returning ? '<details class="guide"><summary>How to play</summary><p>1. Take a seat now. You can join before the cast arrives.</p><p>2. Choose three Traitors before 8pm on 1 January. Each episode, predict who leaves and decide whether to use a chip.</p><p>3. Watch at your pace. Break each episode seal to see scores. Daily puzzles stay open while you catch up.</p></details>' : ""}
+ ${!recovering && !returning ? btn("help", "How does it work?", "quiet") : ""}
  <div class="chips">${(recovering ? [] : Object.keys(directory))
    .map((i) => btn("name:" + i, i, entry === i ? "active" : ""))
    .join("")}</div>
@@ -278,7 +281,7 @@ function picks() {
            ) +
            input(
              "stake",
-             "Stake",
+             "Stake · up to " + Math.max(0, Math.min(points, 30)) + " points",
              p.stake,
              'type="number" required min="0" max="' +
                Math.max(0, Math.min(points, 30)) +
@@ -298,27 +301,89 @@ function picks() {
              "Choose a chip",
              chips.filter(
                (c) =>
-                 !used.includes(key(e, c)) && !(e.closed && c === chips[2]),
+                 !used.includes(key(e, c)) &&
+                 !(e.closed && c === chips[2]) &&
+                 !(c === chips[3] && s.players.length < 2),
              ),
              p.chip,
            ) +
-           '<div id="extras"></div><details><summary>Chip guide & availability</summary>' +
-           chips
-             .map(
-               (c, i) =>
-                 "<p><strong>" +
-                 c +
-                 (used.includes(key(e, c)) ? " · used" : "") +
-                 "</strong><br>" +
-                 info[i] +
-                 "</p>",
-             )
-             .join("") +
-           "</details>",
+           '<div id="extras"></div>',
        )
  }
  <div class="savebar"><small id="picked"></small>${submit(old ? "Update picks" : "Save picks")}</div><p>You can edit until the lock. A void pick returns its chip.</p></form>`)
   );
+}
+// Keep all three panels mounted so going back preserves every field.
+function setupSteps() {
+  const form = app.querySelector<HTMLFormElement>("#picks");
+  if (!form || next()?.id !== "1" || next().final) return;
+  const panels = [...form.querySelectorAll<HTMLElement>(":scope > .panel")];
+  const bar = form.querySelector<HTMLElement>(".savebar")!;
+  const save = bar.querySelector("button")!;
+  const saveText = save.textContent!;
+  const steps = document.createElement("div");
+  steps.className = "steps";
+  steps.setAttribute("role", "group");
+  steps.setAttribute("aria-label", "Episode one picks");
+  const labels = ["Series", "Tonight", "Chip"];
+  const back = document.createElement("button");
+  back.type = "button";
+  back.textContent = "Back";
+  bar.insertBefore(back, save);
+  form.prepend(steps);
+  form.noValidate = true;
+  let step = 0;
+  const buttons = labels.map((name, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = i + 1 + " · " + name;
+    button.onclick = () => move(i);
+    steps.append(button);
+    return button;
+  });
+  function show(i: number, focus = true) {
+    step = i;
+    panels.forEach((panel, j) => {
+      panel.hidden = j !== i;
+      buttons[j].disabled = j > i + 1;
+      if (j === i) buttons[j].setAttribute("aria-current", "step");
+      else buttons[j].removeAttribute("aria-current");
+    });
+    back.hidden = !i;
+    save.textContent = i === 2 ? saveText : "Next · " + labels[i + 1];
+    countPicks();
+    if (focus) {
+      buttons[i].focus({ preventScroll: true });
+      steps.scrollIntoView({ block: "start" });
+    }
+  }
+  function move(i: number) {
+    if (i > step) {
+      const bad = panels[step].querySelector<
+        HTMLInputElement | HTMLSelectElement
+      >(":invalid");
+      if (bad) return void bad.reportValidity();
+      if (step === 0) {
+        const data = new FormData(form!);
+        const originals = ["o0", "o1", "o2", "o3"]
+          .map((k) => data.get(k))
+          .filter(Boolean);
+        if (new Set(originals).size !== originals.length)
+          return toast("Choose different original Traitors.");
+        if (originals.length === 4 && Number(data.get("count")) !== 4)
+          return toast("Choose a count of 4 or clear the fourth name.");
+      }
+    }
+    if (i !== step) show(i);
+  }
+  back.onclick = () => move(step - 1);
+  form.addEventListener("submit", (event) => {
+    if (step === 2 && form.reportValidity()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (step < 2) move(step + 1);
+  });
+  show(0, false);
 }
 function extras() {
   const box = document.getElementById("extras");
@@ -328,7 +393,6 @@ function extras() {
     c = (app.querySelector("[name=chip]") as HTMLSelectElement).value,
     k = chips.indexOf(c);
   box.innerHTML =
-    (c ? "<p>" + info[k] + "</p>" : "") +
     ([0, 1].includes(k)
       ? sel(
           "target",
@@ -480,16 +544,23 @@ function league() {
       "<h2>" +
         (done ? "Final ceremony" : "Award holders") +
         "</h2>" +
-        Object.entries({
-          Champion: "total",
-          "Master Detective": "pre",
-          "Round Table Oracle": "ban",
-          "Grim Reaper": "kill",
-          "Lone Wolf": "lone",
-          "Fashionably Late": "avg",
-          "Faithfully Wrong": "miss",
-          "Games champion": "games",
-        })
+        (visible().some((e) => s.rs[e.id])
+          ? ""
+          : "<p>Awards appear once the first results are in.</p>") +
+        Object.entries<string>(
+          !visible().some((e) => s.rs[e.id])
+            ? ({} as Record<string, string>)
+            : {
+                Champion: "total",
+                "Master Detective": "pre",
+                "Round Table Oracle": "ban",
+                "Grim Reaper": "kill",
+                "Lone Wolf": "lone",
+                "Fashionably Late": "avg",
+                "Faithfully Wrong": "miss",
+                "Games champion": "games",
+              },
+        )
           .map(([title, k]) => {
             let ids =
               k === "avg"
@@ -502,7 +573,11 @@ function league() {
               '<div class="line flip"><strong>' +
               title +
               "</strong><br>" +
-              ((best > 0 && ids.filter((i) => (all[i] as any)[k] === best).map(cap).join(", ")) ||
+              ((best > 0 &&
+                ids
+                  .filter((i) => (all[i] as any)[k] === best)
+                  .map(cap)
+                  .join(", ")) ||
                 "Pending") +
               (best > 0 ? " · " + best : "") +
               "</div>"
@@ -534,7 +609,12 @@ function league() {
                     String(v) &&
                     (!["removed", "side", "last"].includes(k) || e.final),
                 )
-                .map(([k, v]) => labels[k] + " · " + esc(Array.isArray(v) ? v.join(", ") : v))
+                .map(
+                  ([k, v]) =>
+                    labels[k] +
+                    " · " +
+                    esc(Array.isArray(v) ? v.join(", ") : v),
+                )
                 .join("<br>") +
               "</p>"
             : "") +
@@ -545,7 +625,9 @@ function league() {
                 ? '<div class="line">' +
                     badge(i) +
                     "　<strong>" +
-                    (r ? linesFor(i, e).reduce((t, l) => t + l.value, 0) : "…") +
+                    (r
+                      ? linesFor(i, e).reduce((t, l) => t + l.value, 0)
+                      : "…") +
                     " pts</strong><br>" +
                     esc(
                       [
@@ -567,9 +649,7 @@ function league() {
                     ) +
                     (r
                       ? "<details><summary>How this scored</summary>" +
-                        breakdown(
-                          linesFor(i, e),
-                        ) +
+                        breakdown(linesFor(i, e)) +
                         "</details>"
                       : "") +
                     "</div>"
@@ -874,12 +954,15 @@ async function wiki(results: boolean) {
 let signedOut = false;
 let lastPage = "";
 function render() {
-  const open = [...app.querySelectorAll("details[open] > summary")].map((x) => x.textContent);
+  const open = [...app.querySelectorAll("details[open] > summary")].map(
+    (x) => x.textContent,
+  );
   const here = page + (recap?.id || "");
   app.classList.toggle("still", here === lastPage);
   draw();
   app.querySelectorAll("details > summary").forEach((x) => {
-    if (here === lastPage && open.includes(x.textContent)) (x.parentElement as HTMLDetailsElement).open = true;
+    if (here === lastPage && open.includes(x.textContent))
+      (x.parentElement as HTMLDetailsElement).open = true;
   });
   lastPage = here;
 }
@@ -970,6 +1053,7 @@ function draw() {
     btn("logout", "Sign out", "quiet") +
     "</div>";
   extras();
+  setupSteps();
   clockTick();
   void monitor();
 }
@@ -981,14 +1065,24 @@ function clockTick() {
   const seconds = Math.max(0, Math.ceil((lock(next()) - now()) / 1000));
   el.classList.toggle("lastHour", seconds <= 3600);
   const pad = (value: number) => String(Math.floor(value)).padStart(2, "0");
-  el.textContent = seconds
-    ? (seconds >= 86400 ? Math.floor(seconds / 86400) + "d " : "") +
-      pad((seconds / 3600) % 24) +
-      ":" +
-      pad((seconds / 60) % 60) +
-      ":" +
-      pad(seconds % 60) +
-      " left"
+  const units: [number, string][] = [
+    [Math.floor(seconds / 86400), "days"],
+    [Math.floor(seconds / 3600) % 24, "hours"],
+    [Math.floor(seconds / 60) % 60, "mins"],
+    [seconds % 60, "secs"],
+  ];
+  const shown = units.filter(([v, l]) => l !== "days" || v);
+  el.setAttribute(
+    "aria-label",
+    seconds ? shown.map((u) => u.join(" ")).join(", ") + " left" : "Locked",
+  );
+  el.innerHTML = seconds
+    ? shown
+        .map(
+          ([v, l]) =>
+            "<span><b>" + pad(v) + "</b><small>" + l + "</small></span>",
+        )
+        .join("")
     : "Locked";
 }
 let editing = false;
@@ -1027,14 +1121,25 @@ async function unlock() {
   await refresh();
   scrollTo(0, 0);
 }
- const linesFor = (i: string, e: Episode) =>
+const linesFor = (i: string, e: Episode) =>
   (scores()[i]?.lines || []).filter((l) =>
     l.round === "Series"
-      ? l.label === "Traitors removed" ? e.final : e.id === "1"
+      ? l.label === "Traitors removed"
+        ? e.final
+        : e.id === "1"
       : l.round === e.id,
   );
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
-const labels: Record<string, string> = { ban: "Banished", kill: "Murdered", offer: "Offered recruitment", original: "Original Traitors", removed: "Traitors removed", side: "Winners", last: "Prize winners", departed: "Also left" };
+const labels: Record<string, string> = {
+  ban: "Banished",
+  kill: "Murdered",
+  offer: "Offered recruitment",
+  original: "Original Traitors",
+  removed: "Traitors removed",
+  side: "Winners",
+  last: "Prize winners",
+  departed: "Also left",
+};
 function results(e: Episode) {
   const r = s.rs[e.id];
   const lines = linesFor(s.id, e);
@@ -1049,7 +1154,44 @@ function results(e: Episode) {
             "</strong><br>Murdered · <strong>" +
             names(r.kill) +
             "</strong></p>",
-        ) + panel('<div class="ring" style="--n:' + s.cast.length + '">' + s.cast.map((c, i) => '<i style="--i:' + i + '" class="' + ([...r.ban, ...r.kill, ...r.departed].includes(c) ? "gone" : "") + '"></i>').join("") + "</div><h2>Who everyone suspected</h2>" + s.players.map((i) => '<div class="row line"><span>' + esc(cap(i)) + "</span><strong>" + esc(s.ps[e.id]?.[i]?.ban || "No pick") + (r.ban.includes(s.ps[e.id]?.[i]?.ban || "") ? " ✓" : "") + "</strong></div>").join("")) + panel('<h2>You scored <span data-count="' + points + '">' + points + "</span></h2>" + breakdown(lines))
+        ) +
+        panel(
+          '<div class="ring" style="--n:' +
+            s.cast.length +
+            '">' +
+            s.cast
+              .map(
+                (c, i) =>
+                  '<i style="--i:' +
+                  i +
+                  '" class="' +
+                  ([...r.ban, ...r.kill, ...r.departed].includes(c)
+                    ? "gone"
+                    : "") +
+                  '"></i>',
+              )
+              .join("") +
+            "</div><h2>Who everyone suspected</h2>" +
+            s.players
+              .map(
+                (i) =>
+                  '<div class="row line"><span>' +
+                  esc(cap(i)) +
+                  "</span><strong>" +
+                  esc(s.ps[e.id]?.[i]?.ban || "No pick") +
+                  (r.ban.includes(s.ps[e.id]?.[i]?.ban || "") ? " ✓" : "") +
+                  "</strong></div>",
+              )
+              .join(""),
+        ) +
+        panel(
+          '<h2>You scored <span data-count="' +
+            points +
+            '">' +
+            points +
+            "</span></h2>" +
+            breakdown(lines),
+        )
       : panel(
           "<p>Your picks are safe. Scores appear under League once results are confirmed.</p>",
         )) +
@@ -1168,6 +1310,7 @@ async function action(a: string) {
     app.querySelector<HTMLInputElement>("[name=pin]")?.focus();
     return;
   }
+  if (cmd === "help") return void openGuide();
   if (cmd === "catchup") {
     if (!confirm("Reveal every result so far?")) return;
     while (sealed()) {
@@ -1435,7 +1578,9 @@ async function form(f: HTMLFormElement) {
         "Choose different names for each selection in the same category.",
       );
     // A late arrival keeps their first removed count
-    const first = visible().map((a) => s.ps[a.id]?.[s.id]).find(Boolean);
+    const first = visible()
+      .map((a) => s.ps[a.id]?.[s.id])
+      .find(Boolean);
     if (e.id !== "1" && first && !s.ps["1"]?.[s.id]) p.removed = first.removed;
     if (p.original.length > 3 && p.count !== 4)
       throw Error("Only name a fourth Traitor if your count is 4.");
@@ -1507,7 +1652,20 @@ async function form(f: HTMLFormElement) {
       r.departed = [...new Set([...r.departed, ...r.kill])];
       r.kill = [];
     }
-    if (!confirm("Publish episode " + e.id + "?\nBanished: " + (r.ban.join(", ") || "nobody") + "\nMurdered: " + (r.kill.join(", ") || "nobody") + (r.original.length ? "\nOriginal Traitors: " + r.original.join(", ") : ""))) return;
+    if (
+      !confirm(
+        "Publish episode " +
+          e.id +
+          "?\nBanished: " +
+          (r.ban.join(", ") || "nobody") +
+          "\nMurdered: " +
+          (r.kill.join(", ") || "nobody") +
+          (r.original.length
+            ? "\nOriginal Traitors: " + r.original.join(", ")
+            : ""),
+      )
+    )
+      return;
     if (cloud) await cloud.publish(e.id, r);
     s.rs[e.id] = r;
   }
@@ -1525,6 +1683,11 @@ app.addEventListener("click", (ev) => {
 app.addEventListener("change", (ev) => {
   if ((ev.target as HTMLInputElement).name === "chip") {
     extras();
+    if (app.querySelector("#extras label")) {
+      requestAnimationFrame(() =>
+        app.querySelector("#extras")?.scrollIntoView({ block: "nearest" }),
+      );
+    }
     if ((ev.target as HTMLSelectElement).value === "Dagger") {
       app.classList.add("strike");
       setTimeout(() => app.classList.remove("strike"), 650);
@@ -1631,9 +1794,21 @@ function countPicks() {
   const need = [
     ...document.querySelectorAll<HTMLSelectElement>("#picks select[required]"),
   ];
-  const text =
-    need.filter((x) => x.value).length + " of " + need.length + " picked" + (editing ? " · not saved" : "");
-  out.classList.toggle("urgent", editing && !!next() && lock(next()) - now() < 600000);
+  const current = app.querySelector(".steps [aria-current]");
+  const text = current
+    ? "Step " +
+      current.textContent![0] +
+      " of 3" +
+      (editing ? " · not saved" : "")
+    : need.filter((x) => x.value).length +
+      " of " +
+      need.length +
+      " picked" +
+      (editing ? " · not saved" : "");
+  out.classList.toggle(
+    "urgent",
+    editing && !!next() && lock(next()) - now() < 600000,
+  );
   if (out.textContent !== text) out.textContent = text;
 }
 app.addEventListener("input", countPicks);
@@ -1665,70 +1840,167 @@ setInterval(countPicks, 1000);
 
 // Tap-a-name grids over the cast dropdowns and the host's result boxes
 function grids() {
-  app.querySelectorAll<HTMLSelectElement>("#picks select:not([data-grid])").forEach((el) => {
-    if (["chip", "side", "target", "rival"].includes(el.name)) return;
-    el.dataset.grid = "1";
-    el.classList.add("hiddenSelect");
-    const box = document.createElement("details");
-    const title = document.createElement("summary");
-    title.textContent = el.value || "Tap to choose";
-    box.append(title);
-    el.tabIndex = -1;
-    el.addEventListener("invalid", (event) => {
-      event.preventDefault();
-      if (el === el.form?.querySelector(":invalid")) {
-        box.open = true;
-        title.focus();
-        title.scrollIntoView({block:"center"});
-        toast("Please choose a name.");
+  app
+    .querySelectorAll<HTMLSelectElement>(
+      "#picks select:is([name=chip], [name=target], [name=rival], [name=side]):not([data-grid])",
+    )
+    .forEach((el) => {
+      el.dataset.grid = "1";
+      el.classList.add("hiddenSelect");
+      const isChip = el.name === "chip";
+      const open = new Set([...el.options].map((o) => o.value).filter(Boolean));
+      const box = document.createElement("div");
+      box.className = isChip ? "choices chipsList" : "choices";
+      box.setAttribute("role", "group");
+      box.setAttribute(
+        "aria-label",
+        el.closest("label")!.firstChild!.textContent!,
+      );
+      for (const value of isChip ? chips : [...open]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.disabled = !open.has(value);
+        b.innerHTML =
+          "<strong>" +
+          esc(
+            el.name === "target"
+              ? value === "ban"
+                ? "Banishment"
+                : "Murder"
+              : isChip
+                ? value
+                : cap(value),
+          ) +
+          "</strong>" +
+          (isChip
+            ? "<small>" +
+              (b.disabled ? "Not available. " : "") +
+              info[chips.indexOf(value)] +
+              "</small>"
+            : "");
+        b.setAttribute("aria-pressed", String(el.value === value));
+        b.onclick = () => {
+          el.value = isChip && el.value === value ? "" : value;
+          box
+            .querySelectorAll("button")
+            .forEach((x) =>
+              x.setAttribute("aria-pressed", String(x === b && !!el.value)),
+            );
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        box.append(b);
       }
+      el.closest("label")!.after(box);
+      el.tabIndex = -1;
+      el.addEventListener("invalid", (event) => {
+        event.preventDefault();
+        if (el !== el.form?.querySelector(":invalid")) return;
+        box.scrollIntoView({ block: "center" });
+        box.querySelector("button")?.focus({ preventScroll: true });
+        toast("Please choose an option.");
+      });
     });
-    for (const o of el.options) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = o.value || "None";
-      b.onclick = () => {
-        el.value = o.value;
-        title.textContent = o.value || "Tap to choose";
-        box.open = false;
-        el.dispatchEvent(new Event("input", { bubbles: true }));
+  app
+    .querySelectorAll<HTMLSelectElement>("#picks select:not([data-grid])")
+    .forEach((el) => {
+      if (["chip", "side", "target", "rival"].includes(el.name)) return;
+      el.dataset.grid = "1";
+      el.classList.add("hiddenSelect");
+      const box = document.createElement("details");
+      const title = document.createElement("summary");
+      title.textContent = el.value || "Tap to choose";
+      const list = document.createElement("div");
+      box.append(title, list);
+      el.tabIndex = -1;
+      el.addEventListener("invalid", (event) => {
+        event.preventDefault();
+        if (el === el.form?.querySelector(":invalid")) {
+          box.open = true;
+          title.focus();
+          title.scrollIntoView({ block: "center" });
+          toast("Please choose a name.");
+        }
+      });
+      for (const o of el.options) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = o.value || "Clear";
+        b.onclick = () => {
+          el.value = o.value;
+          title.textContent = o.value || "Tap to choose";
+          box.open = false;
+          title.focus({ preventScroll: true });
+          title.scrollIntoView({ block: "nearest" });
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        list.append(b);
+      }
+      const label = el.closest("label")!;
+      if (label.parentElement?.classList.contains("grid")) {
+        const field = document.createElement("div");
+        label.before(field);
+        field.append(label);
+      }
+      label.after(box);
+    });
+  app
+    .querySelectorAll<HTMLInputElement>(
+      "#result input:not([type=number]):not([data-grid])",
+    )
+    .forEach((el) => {
+      el.dataset.grid = "1";
+      const box = document.createElement("details");
+      box.innerHTML = "<summary>Pick names</summary><div></div>";
+      for (const name of s.cast) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = name;
+        b.onclick = () => {
+          const list = split(el.value);
+          el.value = (
+            list.includes(name)
+              ? list.filter((x) => x !== name)
+              : [...list, name]
+          ).join(", ");
+        };
+        box.lastElementChild!.append(b);
+      }
+      el.closest("label")!.after(box);
+    });
+  app
+    .querySelectorAll<HTMLElement>("[data-count]:not([data-grid])")
+    .forEach((el) => {
+      el.dataset.grid = "1";
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const end = +el.dataset.count!,
+        start = performance.now();
+      const step = (t: number) => {
+        const k = Math.min(1, Math.max(0, (t - start) / 900));
+        el.textContent = String(Math.round(end * k));
+        if (k < 1) requestAnimationFrame(step);
       };
-      box.append(b);
-    }
-    const label = el.closest("label")!;
-    if (label.parentElement?.classList.contains("grid")) {
-      const field = document.createElement("div");
-      label.before(field);
-      field.append(label);
-    }
-    label.after(box);
-  });
-  app.querySelectorAll<HTMLInputElement>("#result input:not([type=number]):not([data-grid])").forEach((el) => {
-    el.dataset.grid = "1";
-    const box = document.createElement("details");
-    box.innerHTML = "<summary>Pick names</summary>";
-    for (const name of s.cast) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = name;
-      b.onclick = () => {
-        const list = split(el.value);
-        el.value = (list.includes(name) ? list.filter((x) => x !== name) : [...list, name]).join(", ");
-      };
-      box.append(b);
-    }
-    el.closest("label")!.after(box);
-  });
-  app.querySelectorAll<HTMLElement>("[data-count]:not([data-grid])").forEach((el) => {
-    el.dataset.grid = "1";
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const end = +el.dataset.count!, start = performance.now();
-    const step = (t: number) => {
-      const k = Math.min(1, Math.max(0, (t - start) / 900));
-      el.textContent = String(Math.round(end * k));
-      if (k < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
+      requestAnimationFrame(step);
+    });
 }
 new MutationObserver(grids).observe(app, { childList: true, subtree: true });
+
+// How to play: from the header, and once for each new player
+const help = document.querySelector<HTMLDialogElement>("#guide")!;
+function openGuide() {
+  if (help.open) return;
+  help.showModal();
+  help.scrollTop = 0;
+}
+document.querySelector<HTMLButtonElement>("#help")!.onclick = () => openGuide();
+const guideKey = () => "helpSeen:" + (demo ? "demo:" : "live:") + s.id;
+help.onclose = () => (localStorage[guideKey()] = "1");
+new MutationObserver(() => {
+  if (
+    s.id &&
+    !localStorage[guideKey()] &&
+    !help.open &&
+    app.querySelector("nav")
+  )
+    openGuide();
+}).observe(app, { childList: true });
