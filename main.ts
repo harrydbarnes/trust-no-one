@@ -345,7 +345,7 @@ function setupSteps() {
     step = i;
     panels.forEach((panel, j) => {
       panel.hidden = j !== i;
-      buttons[j].disabled = j > i + 1;
+      buttons[j].disabled = saveText !== "Update picks" && j > i + 1;
       if (j === i) buttons[j].setAttribute("aria-current", "step");
       else buttons[j].removeAttribute("aria-current");
     });
@@ -1805,13 +1805,19 @@ function countPicks() {
       need.length +
       " picked" +
       (editing ? " · not saved" : "");
+  const saved = !editing && !!next() && !!s.ps[next().id]?.[s.id];
+  const label = (saved ? "Saved ✓ · " : "") + text;
   out.classList.toggle(
     "urgent",
     editing && !!next() && lock(next()) - now() < 600000,
   );
-  if (out.textContent !== text) out.textContent = text;
+  if (out.textContent !== label) out.textContent = label;
 }
 app.addEventListener("input", countPicks);
+app.addEventListener("input", () => {
+  const box = document.getElementById("toast")!;
+  if (box.textContent?.startsWith("Please choose")) box.textContent = "";
+});
 new MutationObserver(countPicks).observe(app, {
   childList: true,
   subtree: true,
@@ -1833,6 +1839,14 @@ function positionSaveBar(event: Event) {
   if (bounds.bottom > bottom) scrollBy(0, bounds.bottom - bottom);
   else if (bounds.top < top) scrollBy(0, bounds.top - top);
 }
+// Hide the menu only while the keyboard is really up. Hiding it on focus let it
+// reappear under a finger mid-tap, which swallowed the tap.
+window.visualViewport?.addEventListener("resize", () =>
+  document.body.classList.toggle(
+    "keyboard",
+    window.innerHeight - window.visualViewport!.height > 150,
+  ),
+);
 window.visualViewport?.addEventListener("resize", positionSaveBar);
 window.visualViewport?.addEventListener("scroll", positionSaveBar);
 app.addEventListener("focusin", positionSaveBar);

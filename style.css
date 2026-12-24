@@ -816,12 +816,10 @@ main nav {
     font-size: clamp(12px, 4vw, 15px);
   }
   /* Make room for the keyboard while typing */
-  main:has(input:not([readonly]):focus, textarea:focus) nav {
+  body.keyboard main nav {
     display: none;
   }
-  body:has(main nav)
-    main:has(#picks input:focus, #picks textarea:focus)
-    .savebar {
+  body.keyboard:has(main nav) .savebar {
     bottom: calc(6px + var(--keyboard, 0px));
   }
 }
@@ -1100,3 +1098,6 @@ header #help {
 #extras {
   scroll-margin-block: 80px 180px;
 }
+#countdown span { line-height: 1.15; }
+#countdown b { margin: 0; }
+#countdown small { display: block; margin-top: 2px; line-height: 1.2; }
