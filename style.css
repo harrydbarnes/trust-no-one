@@ -912,12 +912,10 @@ header button {
 }
 header #help {
   margin-left: auto;
-  border: 1px solid #55716c;
-  border-radius: 50%;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
 }
 /* How to play */
@@ -1088,10 +1086,6 @@ label + details button {
 }
 #help {
   touch-action: manipulation;
-}
-header #help {
-  width: 44px;
-  height: 44px;
 }
 @media (max-width: 799px) {
   .steps {
