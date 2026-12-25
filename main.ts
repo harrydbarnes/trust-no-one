@@ -224,9 +224,130 @@ const info = [
   "Double one pick. Lose 5 if wrong.",
   "Add a second name to one pick. Either earns 5.",
   "Triple both picks if both are right.",
-  "Steal 5 from a rival if only you get the banishment right.",
+  "Steal 5 if you call the banishment and your rival misses.",
   "Get either pick right to silence all except successful Chalices. Once per series.",
 ];
+// Only the player's own form fields stay on this device. Never submit on restore.
+type Draft = {
+  fields: Record<string, string>;
+  step: number;
+  expires: number;
+  base: string;
+};
+let editKey = "";
+const draftKey = (e: Episode) =>
+  "picks:" + (demo ? "demo:" : "live:") + s.id + ":" + e.id;
+const drafts = new Map<string, Draft>();
+function clearDraft(e: Episode) {
+  const key = draftKey(e);
+  drafts.delete(key);
+  if (editKey === key) editKey = "";
+  try {
+    if (localStorage.getItem(key) !== null) localStorage.removeItem(key);
+  } catch {}
+}
+function getDraft(e: Episode): Draft | undefined {
+  const key = draftKey(e);
+  let d = drafts.get(key);
+  try {
+    d ??= JSON.parse(localStorage.getItem(key) || "null");
+  } catch {}
+  if (!d) return;
+  if (!d.fields || d.expires !== lock(e) || now() >= d.expires) {
+    clearDraft(e);
+    return;
+  }
+  return d;
+}
+// Firebase returns fields in a different order and includes the chip ledger token.
+const basePicks = (e: Episode) =>
+  JSON.stringify(s.ps[e.id]?.[s.id] || null, Object.keys(empty()));
+function remember(form: HTMLFormElement) {
+  const e = next();
+  if (!e || sealed() || form.dataset.episode !== e.id) return;
+  const key = draftKey(e);
+  const d = {
+    fields: Object.fromEntries(new FormData(form)) as Record<string, string>,
+    step: Number(form.dataset.step || 0),
+    expires: lock(e),
+    base: form.dataset.base!,
+  };
+  try {
+    localStorage.setItem(key, JSON.stringify(d));
+    drafts.delete(key);
+    form.dataset.storage = "device";
+  } catch {
+    drafts.set(key, d);
+    form.dataset.storage = "tab";
+  }
+}
+function restoreForm() {
+  const form = app.querySelector<HTMLFormElement>("#picks");
+  if (!form) return;
+  const e = next(),
+    d = getDraft(e);
+  form.dataset.episode = e.id;
+  form.dataset.base = basePicks(e);
+  function fill(root: Element) {
+    if (!d) return;
+    for (const field of root.querySelectorAll<
+      HTMLInputElement | HTMLSelectElement
+    >("input, select")) {
+      if (Object.hasOwn(d.fields, field.name))
+        field.value = d.fields[field.name];
+    }
+  }
+  fill(form);
+  extras();
+  const box = form.querySelector("#extras");
+  if (box) fill(box);
+  editing = !!d;
+  if (d) {
+    form.dataset.storage = drafts.has(draftKey(e)) ? "tab" : "device";
+    if (d.base !== basePicks(e))
+      toast("Your saved picks changed. Review this draft before updating.");
+  }
+  setupSteps(d?.step);
+}
+function summary(e: Episode, p: PickRow) {
+  const row = (label: string, value: string) =>
+    value
+      ? '<div class="row line"><span>' +
+        label +
+        "</span><strong>" +
+        esc(value) +
+        "</strong></div>"
+      : "";
+  return panel(
+    '<div class="eyebrow">Episode ' +
+      e.id +
+      " · Saved ✓</div>" +
+      row("Banished", p.ban) +
+      row("Murdered", e.closed ? "Closed" : p.kill) +
+      row("Recruitment", p.offer) +
+      (e.final
+        ? row("All In", p.side + " · " + p.stake + " pts") +
+          row("Prize winners", p.last.join(", "))
+        : row("Chip", p.chip || "None") +
+          row(
+            "Applied to",
+            ["Dagger", "Split Vote"].includes(p.chip) ? labels[p.target] : "",
+          ) +
+          row("Second pick", p.extra) +
+          row("Rival", p.rival)) +
+      (e.id !== "1" && !visible().some((a) => s.ps[a.id]?.[s.id])
+        ? row("Traitors removed", String(p.removed))
+        : "") +
+      (e.id === "1"
+        ? "<details><summary>Series predictions</summary>" +
+          row("Originals", p.original.join(", ")) +
+          row("Original count", String(p.count)) +
+          row("Removed", String(p.removed)) +
+          "</details>"
+        : "") +
+      btn("editPicks", "Edit picks", "primary"),
+  );
+}
 function picks() {
   let e = next(),
     points = scores()[s.id].total;
@@ -237,6 +358,7 @@ function picks() {
         : "<h2>Awaiting the next air date</h2>",
     );
   let old = s.ps[e.id]?.[s.id],
+    d = getDraft(e),
     p = old || empty(),
     cast = remaining();
   let used = visible()
@@ -251,27 +373,34 @@ function picks() {
         e.id +
         "　◆　" +
         (e.final ? "Final" : +e.id <= 5 ? "Round I" : "Round II"),
-      old
-        ? "Picks saved"
-        : cast.length
-          ? "Make your picks"
-          : "The castle awaits",
+      d
+        ? "Unsubmitted draft"
+        : old
+          ? editKey === draftKey(e)
+            ? "Edit your picks"
+            : "Your picks are in"
+          : cast.length
+            ? "Make your picks"
+            : "The castle awaits",
     ) +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}${btn("ics", "Add to calendar (.ics)", "quiet")}</details></section>` +
-    (!cast.length
-      ? panel(
-          "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced.</p>" +
-            "<small>Your first deadline is shown above.</small>",
-        )
-      : `
+    (old && !d && editKey !== draftKey(e)
+      ? summary(e, old)
+      : !cast.length
+        ? panel(
+            "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced.</p>" +
+              "<small>Your first deadline is shown above.</small>",
+          )
+        : `
  <form id="picks">
+ <div class="draftNote" ${d || old ? "" : "hidden"}><small>${old ? "Your submitted picks count until you update them." : "Only submitted picks count."}</small> ${btn("discardDraft", old ? "Return to saved picks" : "Discard draft", "quiet")}</div>
  ${e.id === "1" ? panel('<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2><p>Choose three original Traitors, or add a fourth if you predict four. Each correct name earns 15 points. Find them all for another 15.</p><div class="grid">' + [0, 1, 2].map((i) => sel("o" + i, "Traitor " + (i + 1), cast, p.original[i], true)).join("") + sel("o3", "Fourth Traitor · only if you think there are four", cast, p.original[3]) + '</div><div class="grid">' + input("count", "Original Traitors · 15 pts", p.count, 'type="number" min="1" max="50" required') + input("removed", "Total Traitors removed · 40 pts, 20 if one out", p.removed, 'type="number" min="0" max="50" required') + "</div>") : ""}
  ${+e.id > 1 && !s.ps["1"]?.[s.id] && !visible().some((a) => s.ps[a.id]?.[s.id]) ? panel("<h2>Late arrival</h2>" + input("removed", "Total Traitors removed by the end · 20 pts, 10 if one out", p.removed, 'type="number" min="0" max="50" required')) : ""}
- ${panel('<div class="eyebrow">Episode ' + e.id + '</div><h2>Who leaves tonight?</h2><p>10 points each. A rare correct pick earns 5 extra.</p><div class="grid">' + sel("ban", "Banished", cast, p.ban, true) + (e.closed ? "<p>Murder pick closed</p>" : sel("kill", "Murdered", cast, p.kill, true)) + sel("offer", "Recruitment offer · optional, +20 or −5", cast, p.offer) + "</div>")}
+ ${panel('<div class="eyebrow">Episode ' + e.id + '</div><h2>Who leaves tonight?</h2><p>10 points each. A rare correct pick earns 5 extra.</p><details><summary>What counts as rare?</summary><p>Fewer than a quarter of players who submitted picks chose that name for the same outcome, or you were the only one in a round with at least three players.</p></details><div class="grid">' + sel("ban", "Banished", cast, p.ban, true) + (e.closed ? "<p>Murder pick closed</p>" : sel("kill", "Murdered", cast, p.kill, true)) + sel("offer", "Recruitment offer · optional, +20 or −5", cast, p.offer) + "</div>")}
  ${
    e.final
      ? panel(
-         "<h2>Final wagers</h2>" +
+         "<h2>Final wagers</h2><p>Back the winning side to gain your stake. Get it wrong and lose it. Stake zero to sit out. Prize winner picks are optional and scored separately.</p>" +
            sel(
              "side",
              "All In · winning side",
@@ -295,7 +424,7 @@ function picks() {
              .join(""),
        )
      : panel(
-         "<h2>Play a chip</h2><p>Optional · one per episode. Standard chips refresh in episode 6.</p>" +
+         "<h2>Play a chip</h2><p>Save without a chip to keep it for later. Tap again to deselect. Standard chips refresh in episode 6.</p>" +
            sel(
              "chip",
              "Choose a chip",
@@ -314,7 +443,7 @@ function picks() {
   );
 }
 // Keep all three panels mounted so going back preserves every field.
-function setupSteps() {
+function setupSteps(resume = 0) {
   const form = app.querySelector<HTMLFormElement>("#picks");
   if (!form || next()?.id !== "1" || next().final) return;
   const panels = [...form.querySelectorAll<HTMLElement>(":scope > .panel")];
@@ -343,6 +472,8 @@ function setupSteps() {
   });
   function show(i: number, focus = true) {
     step = i;
+    form!.dataset.step = String(i);
+    if (focus && editing) remember(form!);
     panels.forEach((panel, j) => {
       panel.hidden = j !== i;
       buttons[j].disabled = saveText !== "Update picks" && j > i + 1;
@@ -381,13 +512,21 @@ function setupSteps() {
   }
   back.onclick = () => move(step - 1);
   form.addEventListener("submit", (event) => {
-    if ((saveText === "Update picks" || step === 2) && form.reportValidity())
+    if (saveText === "Update picks" || step === 2) {
+      const invalid = panels.findIndex((panel) =>
+        panel.querySelector(":invalid"),
+      );
+      if (invalid >= 0 && invalid !== step) show(invalid);
+      if (form.reportValidity()) return;
+      event.preventDefault();
+      event.stopPropagation();
       return;
+    }
     event.preventDefault();
     event.stopPropagation();
     if (step < 2) move(step + 1);
   });
-  show(0, false);
+  show([1, 2].includes(resume) ? resume : 0, false);
 }
 function extras() {
   const box = document.getElementById("extras");
@@ -396,7 +535,27 @@ function extras() {
     p = s.ps[e.id]?.[s.id] || empty(),
     c = (app.querySelector("[name=chip]") as HTMLSelectElement).value,
     k = chips.indexOf(c);
+  const examples = [
+    "A correct 10 becomes 20. A rare 15 becomes 30. A miss costs 5.",
+    "Pick two different names for one outcome. Either hit earns 5, plus 5 if rare.",
+    "Two standard hits score 60 instead of 20. One hit still scores normally.",
+    "If you call the banishment and your chosen rival plays but misses it, 5 points move from them to you. Other players can also be right.",
+    "Play once per series. Get either pick right and only successful Chalice players keep their episode points. Series points still count.",
+  ];
   box.innerHTML =
+    (k >= 0
+      ? '<p class="example">' +
+        examples[k] +
+        " " +
+        (k === 4
+          ? "Returned if both outcomes are void."
+          : k === 2
+            ? "Returned if either outcome is void."
+            : k === 3
+              ? "Returned if there is no banishment."
+              : "Returned if your chosen outcome is void.") +
+        "</p>"
+      : "") +
     ([0, 1].includes(k)
       ? sel(
           "target",
@@ -1004,11 +1163,15 @@ function draw() {
       },
     );
   }
+  for (const e of s.eps) if (lock(e) <= now()) clearDraft(e);
   if (recap) {
     app.innerHTML = results(recap);
     return;
   }
-  if (sealed() && page !== "Games") page = "Picks";
+  if (sealed()) {
+    editing = false;
+    if (page !== "Games") page = "Picks";
+  }
   let tabs = sealed()
     ? ["Picks", "Games"]
     : [
@@ -1018,6 +1181,9 @@ function draw() {
         ...(demo ? [] : ["Invite"]),
         ...(s.admin ? ["Admin"] : []),
       ];
+  const completed = s.games.filter(
+    (g) => g.id === s.id && g.date === day(now()),
+  ).length;
   let body =
     page === "Games"
       ? games(day(now()), s.id, s.games, demo) +
@@ -1052,8 +1218,10 @@ function draw() {
     (page === "Picks"
       ? '<aside class="trail"><div><small>Daily games · ' +
         scores()[s.id].daily +
-        " / 40</small><br>Win the week for 10 league points.</div>" +
-        btn("puzzles", "Play →") +
+        " / 40</small><br>" +
+        completed +
+        " of 4 trials complete · Weekly winners earn 10 pts</div>" +
+        btn("puzzles", completed === 4 ? "See scores" : "Play →") +
         "</aside>"
       : "") +
     '<div class="row">' +
@@ -1061,8 +1229,7 @@ function draw() {
     btn("reload", "Refresh", "quiet") +
     btn("logout", "Sign out", "quiet") +
     "</div>";
-  extras();
-  setupSteps();
+  restoreForm();
   clockTick();
   void monitor();
 }
@@ -1098,7 +1265,12 @@ let editing = false;
 app.addEventListener("input", (ev) => {
   const el = ev.target as HTMLInputElement;
   if (el.name === "pin") el.value = el.value.replace(/[^0-9]/g, "").slice(0, 6);
-  if (el.closest("#picks")) editing = true;
+  const form = el.closest<HTMLFormElement>("#picks");
+  if (form) {
+    editing = true;
+    form.querySelector<HTMLElement>(".draftNote")!.hidden = false;
+    remember(form);
+  }
 });
 app.addEventListener("focusin", (ev) => {
   const el = ev.target as HTMLInputElement;
@@ -1122,6 +1294,7 @@ async function refresh() {
 let recap: Episode | undefined;
 async function unlock() {
   const opened = next();
+  toast("");
   sfx("reveal");
   if (cloud) await cloud.seen(s.id, s.seen + 1);
   s.seen++;
@@ -1150,6 +1323,54 @@ const labels: Record<string, string> = {
   last: "Prize winners",
   departed: "Also left",
 };
+// Compare the same roster and weekly bonuses, changing only the episode.
+function movement(e: Episode) {
+  const prior = visible().filter((a) => Number(a.id) < Number(e.id));
+  const rank = (list: Episode[]) => {
+    const table = tally(s.players, list, s.ps, s.rs, s.games, day(now()));
+    return (
+      1 +
+      Object.values(table).filter((row) => row.total > table[s.id].total).length
+    );
+  };
+  const place = rank([...prior, e]),
+    change = rank(prior) - place;
+  const delta =
+    change > 0 ? "Up " + change : change < 0 ? "Down " + -change : "No change";
+  return (
+    '<p class="movement">League position · #' +
+    place +
+    (prior.length ? " · " + delta : "") +
+    "</p>"
+  );
+}
+function bestPrediction(e: Episode) {
+  const best = Object.entries(scores()).flatMap(([id, row]) => {
+    const lines = row.lines.filter((l) => l.round === e.id);
+    if (lines.some((l) => l.label.includes("episode cancelled"))) return [];
+    return lines
+      .filter((l) => l.label.startsWith("Lone Wolf"))
+      .map((l) => ({
+        id,
+        kind: l.label.includes("Banishment") ? "ban" : "kill",
+      }));
+  });
+  if (best.length !== 1) return "";
+  const { id, kind } = best[0];
+  const p = s.ps[e.id][id];
+  const primary = kind === "ban" ? p.ban : p.kill;
+  const hits = kind === "ban" ? s.rs[e.id].ban : s.rs[e.id].kill;
+  const name = hits.includes(primary) ? primary : p.extra;
+  return panel(
+    '<div class="eyebrow">Standout prediction</div><p>' +
+      esc(cap(id)) +
+      " called the " +
+      (kind === "ban" ? "banishment" : "murder") +
+      " of " +
+      esc(name) +
+      ".</p>",
+  );
+}
 function results(e: Episode) {
   const r = s.rs[e.id];
   const lines = linesFor(s.id, e);
@@ -1165,6 +1386,17 @@ function results(e: Episode) {
             names(r.kill) +
             "</strong></p>",
         ) +
+        panel(
+          '<div class="personal"><h2>You scored <span data-count="' +
+            points +
+            '">' +
+            points +
+            "</span> pts</h2>" +
+            movement(e) +
+            breakdown(lines) +
+            "</div>",
+        ) +
+        bestPrediction(e) +
         panel(
           '<div class="ring" style="--n:' +
             s.cast.length +
@@ -1193,14 +1425,6 @@ function results(e: Episode) {
                   "</strong></div>",
               )
               .join(""),
-        ) +
-        panel(
-          '<h2>You scored <span data-count="' +
-            points +
-            '">' +
-            points +
-            "</span></h2>" +
-            breakdown(lines),
         )
       : panel(
           "<p>Your picks are safe. Scores appear under League once results are confirmed.</p>",
@@ -1248,6 +1472,24 @@ function simulate() {
 }
 async function action(a: string) {
   let [cmd, v] = a.split(":");
+  if (cmd === "editPicks" || cmd === "discardDraft") {
+    const e = next();
+    if (!e || sealed()) return render();
+    if (cmd === "discardDraft") {
+      if (
+        getDraft(e) &&
+        !confirm(
+          "Discard these local changes? Submitted picks will stay as they are.",
+        )
+      )
+        return;
+      clearDraft(e);
+      editing = false;
+    } else editKey = draftKey(e);
+    render();
+    scrollTo(0, 0);
+    return;
+  }
   if (cmd === "card") return preview(v);
   if (cmd === "closeCard") {
     document.getElementById("preview")!.hidden = true;
@@ -1347,6 +1589,7 @@ async function action(a: string) {
     location.href = location.pathname + (cmd === "demo" ? "?rehearse" : "");
     return;
   }
+  if (cmd === "reset" || cmd === "logout") s.eps.forEach(clearDraft);
   if (cmd === "reset") {
     localStorage.removeItem("rehearsal");
     location.reload();
@@ -1532,6 +1775,7 @@ async function action(a: string) {
     return;
   }
   if (cmd === "puzzles") {
+    editing = false;
     page = "Games";
     await gameAction("back");
     scrollTo(0, 0);
@@ -1598,6 +1842,7 @@ async function form(f: HTMLFormElement) {
       localStorage.invite = code;
     }
     await refresh();
+    if (s.id) help.classList.add("seated");
     return;
   }
   if (f.getAttribute("id") === "puzzle") return gameAction("submit");
@@ -1617,7 +1862,8 @@ async function form(f: HTMLFormElement) {
   }
   if (f.getAttribute("id") === "picks") {
     let e = next();
-    if (sealed()) throw Error("The deadline has passed.");
+    if (!e || e.id !== f.dataset.episode || sealed())
+      throw Error("The deadline has passed.");
     let p: PickRow = {
       ...empty(),
       ban: d.ban,
@@ -1652,8 +1898,10 @@ async function form(f: HTMLFormElement) {
     if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id]);
     (s.ps[e.id] ??= {})[s.id] = p;
     editing = false;
+    clearDraft(e);
     sfx("save");
     render();
+    app.querySelector(".panel")?.classList.add("justSaved");
     scrollTo(0, 0);
     toast("Saved. You can edit until 8pm.");
     return;
@@ -1749,7 +1997,8 @@ app.addEventListener("click", (ev) => {
 app.addEventListener("change", (ev) => {
   if ((ev.target as HTMLInputElement).name === "chip") {
     extras();
-    if (app.querySelector("#extras label")) {
+    remember(app.querySelector<HTMLFormElement>("#picks")!);
+    if (app.querySelector("#extras p")) {
       requestAnimationFrame(() =>
         app.querySelector("#extras")?.scrollIntoView({ block: "nearest" }),
       );
@@ -1861,16 +2110,18 @@ function countPicks() {
     ...document.querySelectorAll<HTMLSelectElement>("#picks select[required]"),
   ];
   const current = app.querySelector(".steps [aria-current]");
+  const status = editing
+    ? app.querySelector("#picks")?.getAttribute("data-storage") === "tab"
+      ? " · Draft in tab only"
+      : " · Local draft only"
+    : "";
   const text = current
-    ? "Step " +
-      current.textContent![0] +
-      " of 3" +
-      (editing ? " · not saved" : "")
+    ? "Step " + current.textContent![0] + " of 3" + status
     : need.filter((x) => x.value).length +
       " of " +
       need.length +
       " picked" +
-      (editing ? " · not saved" : "");
+      status;
   const saved = !editing && !!next() && !!s.ps[next().id]?.[s.id];
   const label = (saved ? "Saved ✓ · " : "") + text;
   out.classList.toggle(
@@ -2076,7 +2327,10 @@ function openGuide() {
 }
 document.querySelector<HTMLButtonElement>("#help")!.onclick = () => openGuide();
 const guideKey = () => "helpSeen:" + (demo ? "demo:" : "live:") + s.id;
-help.onclose = () => (localStorage[guideKey()] = "1");
+help.onclose = () => {
+  help.classList.remove("seated");
+  localStorage[guideKey()] = "1";
+};
 help.onclick = (e) => {
   if (e.target === help) help.close();
 };
@@ -2092,11 +2346,15 @@ new MutationObserver(() => {
 
 // Check for a newer deployed bundle when returning to a long-open tab
 const loadedScript =
-  document.querySelector<HTMLScriptElement>('script[type="module"]')?.getAttribute("src") || "";
+  document
+    .querySelector<HTMLScriptElement>('script[type="module"]')
+    ?.getAttribute("src") || "";
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden || demo || !loadedScript.includes("/assets/")) return;
   try {
-    const html = await (await fetch("./index.html", { cache: "no-store" })).text();
+    const html = await (
+      await fetch("./index.html", { cache: "no-store" })
+    ).text();
     const match = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/);
     if (match && match[1] !== loadedScript)
       toast("New version available · Refresh the page to update.");

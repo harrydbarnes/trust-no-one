@@ -1101,7 +1101,97 @@ header #help {
 #extras {
   scroll-margin-block: 80px 180px;
 }
-#countdown span { line-height: 1.15; }
-#countdown b { margin: 0; }
-#countdown small { display: block; margin-top: 2px; line-height: 1.2; }
-dialog { overscroll-behavior: contain; }
+#countdown span {
+  line-height: 1.15;
+}
+#countdown b {
+  margin: 0;
+}
+#countdown small {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.2;
+}
+dialog {
+  overscroll-behavior: contain;
+}
+
+.draftNote,
+.example,
+.movement {
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+.trialStats {
+  display: block;
+  margin-bottom: 12px;
+}
+.personal h2 span {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.panel .row strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: right;
+}
+#guide.seated h2::before,
+.justSaved .eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #d23c45;
+  margin-right: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #guide.seated h2::before,
+  .justSaved .eyebrow::before {
+    animation: seatGlow 0.65s ease-out;
+  }
+  .steps ~ .panel:not([hidden]),
+  .personal,
+  .movement {
+    animation: arrive 0.23s ease-out both;
+  }
+  .movement {
+    animation-delay: 0.3s;
+  }
+  .choices button:active {
+    transform: scale(0.98);
+  }
+  .choices button {
+    transition:
+      transform 0.12s,
+      background-color 0.15s;
+  }
+}
+@keyframes seatGlow {
+  from {
+    transform: scale(1.5);
+    box-shadow: 0 0 16px #d23c45;
+  }
+  to {
+    transform: scale(1);
+    box-shadow: none;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.personal .row.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+.personal .row.line strong {
+  white-space: nowrap;
+}

@@ -126,7 +126,7 @@ test("every point reconciles including the player losing a transfer", () => {
       );
   }
 });
-import { streak } from "./games.ts";
+import { streak, trialStats } from "./games.ts";
 import { schedule, departures, newsMatches } from "./scripts/monitor.mjs";
 import { proposals, readDraft } from "./monitor.ts";
 import { weeklyRows } from "./cards.ts";
@@ -234,4 +234,22 @@ test("late arrivals keep their first removal estimate at half value", () => {
   const scores = tally(["a","b"], [{id:"2"}, {id:"3",final:true}], {2:{a:{...miss,removed:5},b:miss},3:{a:{...miss,removed:0}}}, {2:r,3:r}, [], "2027-01-12");
   assert.equal(scores.a.pre,20);
   assert.equal(scores.b.pre,10);
+});
+
+test("trial cards count distinct opponents today and the player's own best through today", () => {
+  const today = "2027-01-02";
+  const game = "Cipher";
+  const row = { game, date: today, id: "me", points: 0 };
+  const rows = [
+    row,
+    { ...row, id: "ivy", points: 10 },
+    { ...row, id: "ivy", points: 10 },
+    { ...row, id: "max", date: "2027-01-01" },
+    { ...row, date: "2027-01-01", points: 6 },
+    { ...row, date: "2027-01-03", points: 9 },
+    { ...row, game: "Tables", points: 8 },
+  ];
+  assert.deepEqual(trialStats(rows, game, "me", today), { others: 1, best: 6 });
+  assert.deepEqual(trialStats([row], game, "me", today), { others: 0, best: 0 });
+  assert.deepEqual(trialStats(rows, "Spot", "me", today), { others: 0, best: null });
 });
