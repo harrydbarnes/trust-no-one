@@ -1195,3 +1195,35 @@ dialog {
 .personal .row.line strong {
   white-space: nowrap;
 }
+.inAppNote,
+.introStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  background: #172e2b;
+  font-size: 14px;
+}
+.introStrip button {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.numPills {
+  margin: 6px 0 8px;
+}
+.numPills button[aria-pressed="true"] {
+  background: var(--gold);
+  color: #0f1d1c;
+  border-color: var(--gold);
+}
+#picks details button:disabled {
+  opacity: 0.35;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}

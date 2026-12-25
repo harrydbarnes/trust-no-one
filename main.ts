@@ -170,6 +170,9 @@ function join() {
   }
 
   let returning = !recovering && directory[entry]?.login;
+  const inApp =
+    !demo &&
+    /FBAN|FBAV|Instagram|WhatsApp|Messenger|Line\//i.test(navigator.userAgent);
   return (
     hero(
       demo ? "Rehearsal · fictional cast" : "The Traitors UK · Series 5",
@@ -181,7 +184,7 @@ function join() {
         (!cloud ||
           (!localStorage.invite && !Object.keys(directory).length && !s.id))
         ? "<h2>The gates are closed</h2><p>Open your private invitation to join the predictions league for the new series on BBC One.</p>"
-        : `<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>${returning ? "Your seat is waiting." : "Watch along on BBC One and predict what happens each episode. Bragging rights only."}</p>
+        : `${inApp ? '<div class="inAppNote"><strong>Opened inside an app?</strong> Tap the menu (⋯) and choose <strong>Open in Safari or Chrome</strong> so you stay signed in.</div>' : ""}<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>${returning ? "Your seat is waiting." : "Watch along on BBC One and predict what happens each episode. Bragging rights only."}</p>
  ${!recovering && !returning ? btn("help", "How does it work?", "quiet") : ""}
  <div class="chips">${(recovering ? [] : Object.keys(directory))
    .map((i) => btn("name:" + i, i, entry === i ? "active" : ""))
@@ -383,6 +386,9 @@ function picks() {
             ? "Make your picks"
             : "The castle awaits",
     ) +
+    (!localStorage[guideKey()]
+      ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet")}</div></div>`
+      : "") +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}${btn("ics", "Add to calendar (.ics)", "quiet")}</details></section>` +
     (old && !d && editKey !== draftKey(e)
       ? summary(e, old)
@@ -1561,11 +1567,17 @@ async function action(a: string) {
     download(file);
     return toast("Backup JSON saved");
   }
+  if (cmd === "dismissIntro") {
+    localStorage[guideKey()] = "1";
+    document.querySelector(".introStrip")?.remove();
+    return;
+  }
   if (cmd === "remind") {
     const e = s.eps.find((a) => lock(a) > now());
+    const link = s.code ? url() : location.origin + location.pathname;
     const text = e
-      ? `🗡️ Trust No One reminder: Episode ${e.id} picks lock at ${time(e)}! Get your predictions in before 8pm:\n${location.origin + location.pathname}`
-      : `🗡️ Trust No One: check the latest standings and daily games:\n${location.origin + location.pathname}`;
+      ? `🗡️ Trust No One reminder: Episode ${e.id} picks lock at ${time(e)}! Get your predictions in before 8pm:\n${link}`
+      : `🗡️ Trust No One: check the latest standings and daily games:\n${link}`;
     await navigator.clipboard.writeText(text);
     return toast("Reminder copied");
   }
@@ -2277,6 +2289,69 @@ function grids() {
       }
       label.after(box);
     });
+  // Quick-tap pills for Original Traitors count (3/4/Other) and Traitors removed (3..7/Other)
+  app
+    .querySelectorAll<HTMLInputElement>(
+      "#picks input:is([name=count], [name=removed]):not([data-grid])",
+    )
+    .forEach((el) => {
+      el.dataset.grid = "1";
+      const presets =
+        el.name === "count" ? ["3", "4"] : ["3", "4", "5", "6", "7"];
+      const box = document.createElement("div");
+      box.className = "chips numPills";
+      box.setAttribute("role", "group");
+      box.setAttribute(
+        "aria-label",
+        el.closest("label")!.firstChild!.textContent!,
+      );
+      const custom = document.createElement("button");
+      custom.type = "button";
+      custom.textContent = "Other";
+      let forceCustom = false;
+      const sync = () => {
+        const isPreset = presets.includes(el.value);
+        const showInput = forceCustom || (!!el.value && !isPreset);
+        el.classList.toggle("hiddenSelect", !showInput);
+        box.querySelectorAll<HTMLButtonElement>("button[data-val]").forEach((b) =>
+          b.setAttribute("aria-pressed", String(!forceCustom && b.dataset.val === el.value)),
+        );
+        custom.setAttribute("aria-pressed", String(showInput));
+      };
+      for (const val of presets) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.val = val;
+        b.textContent = val;
+        b.onclick = () => {
+          forceCustom = false;
+          el.value = val;
+          sync();
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        box.append(b);
+      }
+      custom.onclick = () => {
+        forceCustom = true;
+        if (presets.includes(el.value)) el.value = "";
+        sync();
+        el.focus();
+      };
+      box.append(custom);
+      el.before(box);
+      el.addEventListener("input", sync);
+      el.addEventListener("invalid", (event) => {
+        if (!el.classList.contains("hiddenSelect")) return;
+        event.preventDefault();
+        if (el !== el.form?.querySelector(":invalid")) return;
+        box.scrollIntoView({ block: "center" });
+        box.querySelector("button")?.focus({ preventScroll: true });
+        toast("Please choose a number.");
+      });
+      sync();
+    });
+  syncPickHelpers();
   app
     .querySelectorAll<HTMLInputElement>(
       "#result input:not([type=number]):not([data-grid])",
@@ -2316,9 +2391,57 @@ function grids() {
       requestAnimationFrame(step);
     });
 }
+function syncPickHelpers() {
+  const form = app.querySelector<HTMLFormElement>("#picks");
+  if (!form) return;
+  // Hide 4th Traitor picker unless count === "4"
+  const countEl = form.querySelector<HTMLInputElement>("[name=count]");
+  const o3 = form.querySelector<HTMLSelectElement>("[name=o3]");
+  if (countEl && o3) {
+    const show4 = countEl.value === "4";
+    const wrap = o3.closest("label")?.parentElement;
+    if (wrap && !wrap.classList.contains("grid")) wrap.hidden = !show4;
+    if (!show4 && o3.value) {
+      o3.value = "";
+      const sum = o3.closest("label")?.nextElementSibling?.querySelector("summary");
+      if (sum) sum.textContent = "Tap to choose";
+    }
+  }
+  // Disable duplicate names within exclusive groups
+  const groups: string[][] = [
+    ["o0", "o1", "o2", "o3"],
+    ["last0", "last1"],
+  ];
+  const target = form.querySelector<HTMLSelectElement>("[name=target]")?.value;
+  if (target && form.querySelector("[name=extra]"))
+    groups.push([target, "extra"]);
+  for (const names of groups) {
+    const selects = names
+      .map((n) => form.querySelector<HTMLSelectElement>(`[name=${n}]`))
+      .filter((x): x is HTMLSelectElement => !!x);
+    for (const selEl of selects) {
+      const taken = new Set(
+        selects.filter((other) => other !== selEl && other.value).map((other) => other.value),
+      );
+      const box = selEl.closest("label")?.nextElementSibling;
+      if (box?.tagName === "DETAILS") {
+        box.querySelectorAll<HTMLButtonElement>("div button").forEach((b) => {
+          const val = b.textContent === "Clear" ? "" : b.textContent || "";
+          b.disabled = !!val && taken.has(val);
+        });
+      }
+    }
+  }
+}
+app.addEventListener("input", (ev) => {
+  if ((ev.target as HTMLElement).closest("#picks")) syncPickHelpers();
+});
+app.addEventListener("change", (ev) => {
+  if ((ev.target as HTMLElement).closest("#picks")) syncPickHelpers();
+});
 new MutationObserver(grids).observe(app, { childList: true, subtree: true });
 
-// How to play: from the header, and once for each new player
+// How to play: opened from header "?" or inline intro strip
 const help = document.querySelector<HTMLDialogElement>("#guide")!;
 function openGuide() {
   if (help.open) return;
@@ -2330,19 +2453,11 @@ const guideKey = () => "helpSeen:" + (demo ? "demo:" : "live:") + s.id;
 help.onclose = () => {
   help.classList.remove("seated");
   localStorage[guideKey()] = "1";
+  document.querySelector(".introStrip")?.remove();
 };
 help.onclick = (e) => {
   if (e.target === help) help.close();
 };
-new MutationObserver(() => {
-  if (
-    s.id &&
-    !localStorage[guideKey()] &&
-    !help.open &&
-    app.querySelector("nav")
-  )
-    openGuide();
-}).observe(app, { childList: true });
 
 // Check for a newer deployed bundle when returning to a long-open tab
 const loadedScript =
