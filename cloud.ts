@@ -1,3 +1,4 @@
+import { commitDates } from "./schedule";
 import { initializeApp } from "firebase/app";
 import {
   connectAuthEmulator,
@@ -817,3 +818,9 @@ export async function copyToday(s: any, date: string) {
   }
   return copies;
 }
+
+export const appendDates = (
+  existing: Episode[],
+  rows: Episode[],
+  manual = false,
+) => commitDates(db, existing, rows, manual);

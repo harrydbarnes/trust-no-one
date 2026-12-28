@@ -385,9 +385,7 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
       }),
     );
     // League host cannot write shared episodes, config/cast, or results
-    await assertFails(
-      setDoc(doc(hostDb, "episodes/3"), episode(120000)),
-    );
+    await assertFails(setDoc(doc(hostDb, "episodes/3"), episode(120000)));
     await assertFails(
       setDoc(doc(hostDb, "config/cast"), { names: ["Hacked"] }),
     );
@@ -449,7 +447,9 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
       id: "carol",
       code: code2,
       leagueId: league2Id,
-      leagues: { [league2Id]: { id: "carol", code: code2, name: "Beta League" } },
+      leagues: {
+        [league2Id]: { id: "carol", code: code2, name: "Beta League" },
+      },
     });
     createLeague2.set(doc(host2Db, `leagues/${league2Id}/players/carol`), {
       uid: host2Uid,
@@ -487,11 +487,15 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
 
     // Even with active leagueId == league2Id and id == "bobby", membership in leagueId ("bob") still works via map entry
     assert.equal(
-      (await assertSucceeds(getDoc(doc(recoveryDb, `leagues/${leagueId}`)))).exists(),
+      (
+        await assertSucceeds(getDoc(doc(recoveryDb, `leagues/${leagueId}`)))
+      ).exists(),
       true,
     );
     assert.equal(
-      (await assertSucceeds(getDoc(doc(recoveryDb, `leagues/${league2Id}`)))).exists(),
+      (
+        await assertSucceeds(getDoc(doc(recoveryDb, `leagues/${league2Id}`)))
+      ).exists(),
       true,
     );
     // Switching back to leagueId unlocks results/1 again (bob has seen == 1)
@@ -510,8 +514,12 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
 
     // 7. Non-admin League Host rotating invite code (oldCode -> nextCode) in one batch
     const nextCode = "RotatedInviteCode9876";
-    const aliceDoor = (await assertSucceeds(getDoc(doc(anonDb, `doors/${code}/names/alice`)))).data();
-    const bobDoor = (await assertSucceeds(getDoc(doc(anonDb, `doors/${code}/names/bob`)))).data();
+    const aliceDoor = (
+      await assertSucceeds(getDoc(doc(anonDb, `doors/${code}/names/alice`)))
+    ).data();
+    const bobDoor = (
+      await assertSucceeds(getDoc(doc(anonDb, `doors/${code}/names/bob`)))
+    ).data();
     function rotateInvite(actorDb, oldC, newC) {
       const w = writeBatch(actorDb);
       w.set(doc(actorDb, `doors/${newC}/names/alice`), aliceDoor);
@@ -534,11 +542,16 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
     // Non-admin Alpha League Host rotates successfully in a single batch
     await assertSucceeds(rotateInvite(hostDb, code, nextCode));
     assert.equal(
-      (await assertSucceeds(getDoc(doc(anonDb, `doors/${nextCode}`)))).data().leagueName,
+      (await assertSucceeds(getDoc(doc(anonDb, `doors/${nextCode}`)))).data()
+        .leagueName,
       "Alpha Renamed",
     );
     assert.equal(
-      (await assertSucceeds(getDoc(doc(anonDb, `doors/${nextCode}/names/alice`)))).data().login,
+      (
+        await assertSucceeds(
+          getDoc(doc(anonDb, `doors/${nextCode}/names/alice`)),
+        )
+      ).data().login,
       aliceDoor.login,
     );
     await assertFails(getDoc(doc(anonDb, `doors/${code}/names/alice`)));
@@ -642,11 +655,23 @@ test("legacy single-league self-service recovery rotates login/recoveryHash and 
 
     // Wrong hash fails
     await assertFails(
-      recoverLegacy("rec-1", "person", "wrong_hash", crypto.randomUUID(), rotatedHash),
+      recoverLegacy(
+        "rec-1",
+        "person",
+        "wrong_hash",
+        crypto.randomUUID(),
+        rotatedHash,
+      ),
     );
     // Unchanged recoveryHash fails
     await assertFails(
-      recoverLegacy("rec-1", "person", initialHash, crypto.randomUUID(), initialHash),
+      recoverLegacy(
+        "rec-1",
+        "person",
+        initialHash,
+        crypto.randomUUID(),
+        initialHash,
+      ),
     );
     // Unchanged login fails
     await assertFails(
@@ -679,9 +704,12 @@ test("legacy single-league self-service recovery rotates login/recoveryHash and 
     );
     // Old owner can no longer update their old player record
     await assertFails(
-      updateDoc(doc(env.authenticatedContext("old").firestore(), "players/person"), {
-        submittedEp: "3",
-      }),
+      updateDoc(
+        doc(env.authenticatedContext("old").firestore(), "players/person"),
+        {
+          submittedEp: "3",
+        },
+      ),
     );
     // Recovered account can now read legacy config and player record
     const recDb = env.authenticatedContext("rec-1").firestore();
@@ -696,4 +724,43 @@ test("legacy single-league self-service recovery rotates login/recoveryHash and 
   }
 });
 
-
+import { commitDates } from "./schedule.ts";
+test("series admin can append dates once, without overwriting a concurrent edit", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    const first = { id: "21", date: "2099-01-01", final: false, closed: false };
+    const second = { ...first, id: "22", date: "2099-01-02" };
+    const third = { ...first, id: "23", date: "2099-01-03", final: true };
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, "admins/scheduler"), { active: true });
+      await setDoc(doc(db, "episodes/21"), first);
+    });
+    const admin = env.authenticatedContext("scheduler").firestore();
+    const player = env.authenticatedContext("viewer").firestore();
+    await assertFails(commitDates(player, [first], [second]));
+    assert.equal(
+      await commitDates(admin, [{ ...first, date: "2099-01-05" }], [second]),
+      false,
+    );
+    assert.equal(await commitDates(admin, [first], [second, third]), true);
+    await updateDoc(doc(admin, "episodes/22"), { closed: true });
+    assert.equal(await commitDates(admin, [first], [second, third]), false);
+    assert.equal(
+      (await getDoc(doc(player, "episodes/22"))).data().closed,
+      true,
+    );
+    assert.equal(
+      (await getDoc(doc(player, "episodes/23")))
+        .data()
+        .lock.toDate()
+        .toISOString(),
+      "2099-01-03T20:00:00.000Z",
+    );
+  } finally {
+    await env.cleanup();
+  }
+});

@@ -1,6 +1,6 @@
 import { paint, download, weeklyRows, type Card } from "./cards";
 import { week } from "./engine";
-import { proposals, readDraft, type Feed } from "./monitor";
+import { additions, proposals, readDraft, type Feed } from "./monitor";
 import {
   chips,
   day,
@@ -553,7 +553,7 @@ function getDraft(e: Episode): Draft | undefined {
     d ??= JSON.parse(localStorage.getItem(key) || "null");
   } catch {}
   if (!d) return;
-  if (!d.fields || d.expires !== lock(e) || now() >= d.expires) {
+  if (!d.fields || now() >= lock(e) || now() >= d.expires) {
     clearDraft(e);
     return;
   }
@@ -619,7 +619,7 @@ function summary(e: Episode, p: PickRow) {
         "</strong></div>"
       : "";
   return panel(
-    '<div class="eyebrow">Episode ' +
+    '<div class="eyebrow receipt" role="status">Episode ' +
       e.id +
       " · Saved ✓</div>" +
       row("Banished", p.ban) +
@@ -648,6 +648,81 @@ function summary(e: Episode, p: PickRow) {
       btn("editPicks", "Edit picks", "primary"),
   );
 }
+
+function invalidNames(p: Partial<PickRow>) {
+  const active = remaining();
+  return [
+    ...new Set(
+      [p.ban, p.kill, p.offer, p.extra, ...(p.last || [])].filter(
+        (v): v is string => !!v && !active.includes(v),
+      ),
+    ),
+  ];
+}
+function catchUpPanel() {
+  const latest = visible().at(-1);
+  if (!latest) return "";
+  const waiting = visible().filter((e) => !s.rs[e.id]);
+  const result = s.rs[latest.id],
+    e = next(),
+    saved = e && s.ps[e.id]?.[s.id];
+  const stale = saved ? invalidNames(saved) : [];
+  const draft = e && getDraft(e)?.fields;
+  const missing = draft
+    ? invalidNames({ ...draft, last: [draft.last0, draft.last1] })
+    : [];
+  const lines = linesFor(s.id, latest);
+  const pts = lines.reduce((n, l) => n + l.value, 0);
+  const exits = result
+    ? [...result.ban, ...result.kill, ...result.departed]
+    : [];
+  const review = waiting[0];
+  return (
+    '<section class="panel catchup">' +
+    (result
+      ? '<div class="row"><strong>Episode ' +
+        latest.id +
+        " · " +
+        (pts > 0 ? "+" : "") +
+        pts +
+        " pts</strong>" +
+        btn("replay:" + latest.id, "See recap", "quiet") +
+        "</div>" +
+        (exits.length
+          ? "<small>Out of the game · " + esc(exits.join(", ")) + "</small>"
+          : "")
+      : "") +
+    (review
+      ? "<p>Awaiting results for episode " +
+        waiting.map((a) => a.id).join(", ") +
+        ". " +
+        (e ? "You can still save picks. Avoid anyone you saw leave. " : "") +
+        "Scores and available names update after confirmation.</p>" +
+        (s.isSeriesAdmin
+          ? btn(
+              "reviewEpisode:" + review.id,
+              "Review episode " + review.id,
+              "primary",
+            )
+          : "") +
+        btn("checkRound", "Check for updates", "quiet")
+      : "") +
+    (stale.length
+      ? '<p role="alert">Your saved picks include ' +
+        esc(stale.join(", ")) +
+        ". They’ve left the castle. Update your picks before the deadline.</p>" +
+        (!draft && editKey !== draftKey(e)
+          ? btn("editPicks", "Fix my picks", "primary")
+          : "")
+      : "") +
+    (missing.length
+      ? '<p role="alert">Choose replacements for ' +
+        esc(missing.join(", ")) +
+        ". Your other draft picks are still here.</p>"
+      : "") +
+    "</section>"
+  );
+}
 function picks() {
   let e = next(),
     allScores = scores(),
@@ -662,15 +737,21 @@ function picks() {
     esc(s.leagueName) +
     (hasResults ? " · #" + rank : "");
   if (!e) {
-    const seriesOver = !!s.eps.at(-1)?.final;
+    const seriesOver =
+      !!s.eps.at(-1)?.final && visible().every((a) => s.rs[a.id]);
     return (
       hero(welcomeLine, seriesOver ? "The game is over" : "Between episodes") +
+      catchUpPanel() +
       panel(
         seriesOver
           ? "<h2>Final standings & awards</h2><p>The series is complete. See who outwitted the Round Table.</p>" +
               btn("League", "See final standings & awards", "primary")
-          : "<h2>Awaiting the next air date</h2><p>The next episode schedule will appear here automatically once confirmed.</p>" +
-              btn("League", "View standings", "primary"),
+          : (s.eps.at(-1)?.final
+              ? "<h2>Final scores pending</h2>"
+              : "<h2>Awaiting the next air date</h2><p>New deadlines appear here once confirmed.</p>" +
+                (s.isSeriesAdmin
+                  ? btn("reviewDates", "Review dates", "quiet")
+                  : "")) + btn("League", "View standings", "primary"),
       )
     );
   }
@@ -705,10 +786,9 @@ function picks() {
       ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
       : "") +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}${btn("ics", "Add to calendar (.ics)", "quiet")}</details></section>` +
+    catchUpPanel() +
     (old && !d && editKey !== draftKey(e)
-      ? personal() +
-        btn("puzzles", "Play today’s trials", "primary") +
-        summary(e, old)
+      ? summary(e, old) + personal() + btn("puzzles", "Play today’s trials")
       : !cast.length
         ? panel(
             "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Add the first deadline to your calendar and we’ll be ready as soon as the names are announced.</p>" +
@@ -1199,7 +1279,7 @@ function monitorPanel() {
     (e) => !s.rs[e.id] && feed?.episodes?.[e.id],
   );
   return (
-    '<h3>Broadcast checks</h3><p>UK times · Suggestions only. The 8pm lock stays fixed.</p><small><a href="https://www.tvmaze.com/seasons/191161/the-traitors-season-5" target="_blank" rel="noreferrer">TVmaze</a> · ' +
+    '<h3>Broadcast checks</h3><p>UK times · New 8pm dates sync automatically. Check changes, uncertain finales and departures below.</p><small><a href="https://www.tvmaze.com/seasons/191161/the-traitors-season-5" target="_blank" rel="noreferrer">TVmaze</a> · ' +
     esc(stamp(feed.scheduleAt)) +
     " · Wikipedia · " +
     esc(stamp(feed.resultsAt)) +
@@ -1218,6 +1298,11 @@ function monitorPanel() {
           esc(d.date) +
           " · " +
           esc(d.time) +
+          (d.final
+            ? " · Final"
+            : !feed?.dates?.[String(+d.id + 1)]
+              ? " · Check if final"
+              : "") +
           (d.change ? " · Check change" : "") +
           "</span>" +
           (d.available
@@ -1234,19 +1319,35 @@ function monitorPanel() {
   );
 }
 async function monitor(force = false) {
-  if (demo || !s.admin || sealed() || page !== "Admin" || checking) return;
+  if (demo || !s.id || !s.isSeriesAdmin || !cloud || checking) return;
   const box = document.querySelector<HTMLElement>("#monitor");
-  if (!box) return;
   if (force || Date.now() - checkedAt > 600000) {
     checking = true;
     try {
       const res = await fetch("./broadcast.json", { cache: "no-store" });
       if (!res.ok) throw Error();
-      feed = await res.json();
+      const listings: Feed = await res.json();
+      if (!s.isSeriesAdmin || !s.id) return;
+      feed = listings;
+      const extra = additions(listings, s.eps, Date.now());
+      if (extra.length && (await cloud.appendDates(s.eps, extra))) {
+        record("Added episode dates " + extra.map((e) => e.id).join(", "));
+        pending = true;
+        if (page === "Admin") {
+          const monitorBox = document.getElementById("monitor");
+          if (monitorBox)
+            monitorBox.insertAdjacentHTML(
+              "beforebegin",
+              btn("checkRound", "Load new dates", "primary"),
+            );
+        }
+        toast("New episode dates added. Check the schedule for details.");
+      }
       checkedAt = Date.now();
     } catch {
-      box.textContent =
-        "Listings unavailable. You can still enter dates and results manually.";
+      if (box)
+        box.textContent =
+          "Listings unavailable. You can still enter dates and results manually.";
       return;
     } finally {
       checking = false;
@@ -1341,6 +1442,9 @@ function admin() {
   } else if (adminTab === "Episodes") {
     sectionBody = panel(
       "<h2>Episode schedule</h2>" +
+        (s.isSeriesAdmin && !demo
+          ? '<div id="monitor">' + monitorPanel() + "</div>"
+          : "") +
         (!s.isSeriesAdmin && !demo
           ? "<p>The episode schedule is maintained centrally for all leagues and updates automatically.</p>"
           : "") +
@@ -1616,6 +1720,7 @@ function draw() {
     if (window.requestIdleCallback) window.requestIdleCallback(warm);
     else setTimeout(warm, 3000);
   }
+  void monitor();
   if (cloud) {
     cloud.observe(
       s,
@@ -1757,8 +1862,10 @@ function draw() {
     "</div>";
   restoreForm();
   clockTick();
-  void monitor();
 }
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void monitor();
+});
 let pending = false,
   incoming: any[] | undefined;
 function clockTick() {
@@ -1973,14 +2080,32 @@ function results(e: Episode) {
               .join(""),
         )
       : panel(
-          "<p>Your picks are safe. Scores appear under League once results are confirmed.</p>",
+          "<h2>Results pending</h2><p>Scores appear automatically after confirmation. " +
+            (next() && !sealed()
+              ? "You can make the next picks now. Avoid anyone who left."
+              : "") +
+            "</p>" +
+            (s.isSeriesAdmin && !sealed()
+              ? btn(
+                  "reviewEpisode:" + e.id,
+                  "Review and publish results",
+                  "primary",
+                )
+              : ""),
         )) +
+    (!sealed() && next()
+      ? "<p>Episode " + next().id + " locks " + time(next()) + "</p>"
+      : "") +
     btn(
       "recapDone",
       sealed()
         ? "Open the next episode"
         : s.eps[s.seen]
-          ? "Make your next picks"
+          ? s.ps[next().id]?.[s.id]
+            ? "View my saved picks"
+            : getDraft(next())
+              ? "Continue my draft"
+              : "Make your next picks"
           : "See the league",
       "primary",
     )
@@ -2262,9 +2387,56 @@ async function action(a: string) {
     page = "League";
     return refresh();
   }
+  if (cmd === "replay" && !sealed()) {
+    const episode = visible().find((a) => a.id === v);
+    if (!episode || !s.rs[v]) return;
+    recap = episode;
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (
+    (cmd === "reviewEpisode" || cmd === "reviewDates") &&
+    s.isSeriesAdmin &&
+    !sealed()
+  ) {
+    recap = undefined;
+    draft =
+      cmd === "reviewDates"
+        ? s.eps.length
+        : Math.max(
+            0,
+            visible().findIndex((a) => a.id === v),
+          );
+    adminTab = cmd === "reviewDates" ? "Episodes" : "Results";
+    page = "Admin";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (cmd === "checkRound") {
+    const f = app.querySelector<HTMLFormElement>("#picks");
+    if (f && editing) remember(f);
+    pending = false;
+    try {
+      await refresh();
+    } catch (err) {
+      pending = true;
+      throw err;
+    }
+    scrollTo(0, 0);
+    toast("Latest league data loaded.");
+    return;
+  }
   if (cmd === "recapDone") {
     recap = undefined;
-    page = !sealed() && !s.eps[s.seen] ? "League" : "Picks";
+    page =
+      !sealed() &&
+      !next() &&
+      s.eps.at(-1)?.final &&
+      visible().every((a) => s.rs[a.id])
+        ? "League"
+        : "Picks";
     render();
     scrollTo(0, 0);
     return;
@@ -2309,6 +2481,10 @@ async function action(a: string) {
         "#schedule [name=date]",
       )!;
       date.value = d.date;
+      const stage = app.querySelector<HTMLSelectElement>(
+        "#schedule [name=final]",
+      );
+      if (stage && d.final) stage.value = "Final";
       date.scrollIntoView({ block: "center" });
       toast("Draft date only. Check the stage and save to confirm.");
     } else {
@@ -2660,6 +2836,37 @@ async function form(f: HTMLFormElement) {
     let e = next();
     if (!e || e.id !== f.dataset.episode || sealed())
       throw Error("The deadline has passed.");
+    if (pending && cloud) {
+      const fingerprint = () =>
+        JSON.stringify([
+          s.id,
+          s.leagueId,
+          s.seen,
+          next()?.id,
+          next()?.closed,
+          next()?.final,
+          next() && lock(next()),
+          remaining(),
+          s.rs,
+          basePicks(e),
+          s.players.includes(d.rival),
+        ]);
+      const prior = fingerprint();
+      remember(f);
+      pending = false;
+      try {
+        await refresh();
+      } catch (err) {
+        pending = true;
+        throw err;
+      }
+      if (!s.id || sealed() || prior !== fingerprint() || pending) {
+        scrollTo(0, 0);
+        return toast("League updated. Review your draft and save again.");
+      }
+      f = app.querySelector<HTMLFormElement>("#picks")!;
+      if (!f) return;
+    }
     let p: PickRow = {
       ...empty(),
       ban: d.ban,
@@ -2691,7 +2898,24 @@ async function form(f: HTMLFormElement) {
     if (e.id !== "1" && first && !s.ps["1"]?.[s.id]) p.removed = first.removed;
     if (p.original.length > 3 && p.count !== 4)
       throw Error("Only name a fourth Traitor if your count is 4.");
-    if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id], s.leagueId);
+    if (invalidNames(p).length)
+      throw Error("Someone has left. Review your picks.");
+    if (cloud) {
+      const button = f.querySelector<HTMLButtonElement>(
+        ".savebar button.primary",
+      )!;
+      const label = button.textContent;
+      button.textContent = "Saving…";
+      f.setAttribute("aria-busy", "true");
+      f.inert = true;
+      try {
+        await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id], s.leagueId);
+      } finally {
+        f.inert = false;
+        f.removeAttribute("aria-busy");
+        button.textContent = label;
+      }
+    }
     (s.ps[e.id] ??= {})[s.id] = p;
     s.submitted[s.id] = e.id;
     localStorage[guideKey()] = "1";
@@ -2699,7 +2923,7 @@ async function form(f: HTMLFormElement) {
     clearDraft(e);
     sfx("save");
     render();
-    app.querySelector(".panel")?.classList.add("justSaved");
+    app.querySelector(".receipt")?.classList.add("justSaved");
     scrollTo(0, 0);
     toast("Predictions saved ✓ You can edit until 8pm.");
     return;
@@ -2740,7 +2964,16 @@ async function form(f: HTMLFormElement) {
       e.date !== s.eps[draft].date
     )
       throw Error("A locked episode cannot be reopened.");
-    if (cloud) await cloud.schedule(e);
+    if (cloud) {
+      if (!s.eps[draft] && s.eps.length) {
+        if (!(await cloud.appendDates(s.eps, [e], true))) {
+          await refresh();
+          throw Error(
+            "The schedule changed. Check the latest dates before adding an episode.",
+          );
+        }
+      } else await cloud.schedule(e);
+    }
     record("Updated episode " + e.id + " · " + e.date);
     s.eps[draft] = e;
   }
@@ -2762,6 +2995,16 @@ async function form(f: HTMLFormElement) {
         .some((n) => !s.cast.includes(n))
     )
       throw Error("Use exact cast names.");
+    const leaving = [...r.ban, ...r.kill, ...r.departed];
+    if (new Set(leaving).size !== leaving.length)
+      throw Error(
+        "Each departure should appear only once. Check the names and categories.",
+      );
+    if (
+      new Set(r.original).size !== r.original.length ||
+      new Set(r.last).size !== r.last.length
+    )
+      throw Error("Check for repeated names in the results.");
     if (e.closed && r.kill.length) {
       r.departed = [...new Set([...r.departed, ...r.kill])];
       r.kill = [];
@@ -2788,9 +3031,24 @@ async function form(f: HTMLFormElement) {
           (r.ban.join(", ") || "nobody") +
           "\nMurdered: " +
           (r.kill.join(", ") || "nobody") +
-          (r.original.length
-            ? "\nOriginal Traitors: " + r.original.join(", ")
-            : ""),
+          "\nOther departures: " +
+          (r.departed.join(", ") || "none") +
+          "\nRecruitment offered: " +
+          (r.offer.join(", ") || "none") +
+          (e.id === "1"
+            ? "\nOriginal Traitors: " +
+              (r.original.join(", ") ||
+                "not entered · series picks will not score yet")
+            : "") +
+          (e.final
+            ? "\nWinners: " +
+              r.side +
+              " · " +
+              r.last.join(", ") +
+              "\nTraitors removed: " +
+              r.removed
+            : "") +
+          "\n\nThese results apply to all leagues.",
       ))
     )
       return;
@@ -2860,6 +3118,23 @@ setInterval(() => {
         )
           render();
       }
+    }
+    if (
+      pending &&
+      editing &&
+      page === "Picks" &&
+      !sealed() &&
+      !recap &&
+      !app.querySelector("#roundUpdate")
+    ) {
+      const note = document.createElement("div");
+      note.id = "roundUpdate";
+      note.setAttribute("role", "status");
+      note.innerHTML =
+        "League updated. Your draft is safe. " +
+        btn("checkRound", "Review changes", "quiet");
+      app.querySelector(".savebar")?.before(note);
+      toast("League updated. Review changes before saving.");
     }
     if (
       pending &&

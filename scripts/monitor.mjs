@@ -37,7 +37,13 @@ export function schedule(data) {
     )
       continue;
     if (dates[e.number]) throw Error("Duplicate episode");
-    dates[e.number] = { date: e.airdate, time: e.airtime || "TBC" };
+    dates[e.number] = {
+      date: e.airdate,
+      time: e.airtime || "TBC",
+      final:
+        ["season", "series"].includes(e.finaleType) ||
+        /^(the )?(grand )?final(e)?$/i.test(e.name || ""),
+    };
   }
   if (!dates[1]) throw Error("No numbered premiere");
   return dates;
@@ -119,7 +125,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const file = "public/broadcast.json";
-  let feed = { checked: now() };
+  let feed = { checked: "" };
   try {
     feed = JSON.parse(readFileSync(file, "utf8"));
   } catch {}
@@ -128,7 +134,7 @@ if (
       const old = fetchPublic(
         "https://harrydbarnes.github.io/trust-no-one/broadcast.json",
       );
-      if (old.checked > feed.checked && old.dates && old.episodes) feed = old;
+      if (old.checked > (feed.checked || "") && old.dates) feed = old;
     } catch {}
   }
   feed.checked = now();

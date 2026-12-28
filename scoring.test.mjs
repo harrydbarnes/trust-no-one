@@ -294,3 +294,58 @@ test("practice days cannot change a confirmed final and the last week pays once"
     assert.equal(all.b.total, 0);
   }
 });
+
+import { additions } from "./monitor.ts";
+test("only append fresh, consecutive UK evening listings with a known stage", () => {
+  const checked = "2027-01-01T22:00:00Z",
+    now = Date.parse(checked);
+  const dates = schedule(
+    [1, 2, 3].map((n) => ({
+      season: 5,
+      type: "regular",
+      number: n,
+      airdate: "2027-01-0" + n,
+      airtime: "20:00",
+      name: n === 3 ? "The Final" : "Episode " + n,
+    })),
+  );
+  const feed = { dates, checked, scheduleAt: checked },
+    existing = [{ id: "1", date: dates[1].date, final: false }];
+  assert.deepEqual(
+    additions(feed, existing, now).map((e) => [e.id, e.final]),
+    [
+      ["2", false],
+      ["3", true],
+    ],
+  );
+  assert.deepEqual(additions(feed, existing, now + 40 * 3600000), []);
+  assert.deepEqual(additions({ ...feed, scheduleAt: "" }, existing, now), []);
+  assert.deepEqual(additions(feed, [{ ...existing[0], final: true }], now), []);
+  assert.deepEqual(
+    additions(feed, [{ ...existing[0], date: "2027-01-02" }], now),
+    [],
+  );
+  dates[3].final = false;
+  assert.deepEqual(
+    additions(feed, existing, now).map((e) => e.id),
+    ["2"],
+  );
+  for (const change of [
+    { date: "2027-02-30" },
+    { date: "2027-01-01" },
+    { time: "21:00" },
+    { time: "TBC" },
+    { final: true },
+  ]) {
+    assert.deepEqual(
+      additions(
+        { ...feed, dates: { ...dates, 2: { ...dates[2], ...change } } },
+        existing,
+        now,
+      ),
+      [],
+    );
+  }
+  delete dates[2];
+  assert.deepEqual(additions(feed, existing, now), []);
+});

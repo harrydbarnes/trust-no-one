@@ -1531,3 +1531,25 @@ dialog::backdrop {
     }
   }
 }
+.catchup {
+  border-left: 3px solid var(--gold);
+}
+.catchup p {
+  margin: 0.55rem 0;
+}
+.catchup [role="alert"],
+#roundUpdate {
+  color: #ffdbad;
+  font-weight: 600;
+}
+#roundUpdate {
+  padding: 1rem;
+  background: #30251c;
+  border-radius: 12px;
+}
+.panel:has(.receipt) {
+  border-color: var(--gold);
+}
+#picks[aria-busy="true"] .savebar button.primary {
+  opacity: 0.8;
+}

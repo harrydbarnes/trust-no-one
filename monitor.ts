@@ -4,7 +4,7 @@ export type Feed = {
   newsAt?: string;
   scheduleAt?: string;
   resultsAt?: string;
-  dates?: Record<string, { date: string; time: string }>;
+  dates?: Record<string, { date: string; time: string; final?: boolean }>;
   episodes?: Record<string, string>;
 };
 export function proposals(feed: Feed, episodes: Episode[], time: number) {
@@ -67,4 +67,55 @@ export function readDraft(
   } catch {
     return null;
   }
+}
+
+// Only extend an established schedule. A truncated listing is not a finale.
+export function additions(feed: Feed, episodes: Episode[], now: number) {
+  const dates = feed.dates,
+    age = now - Date.parse(feed.scheduleAt || "");
+  const rows: Episode[] = [];
+  if (
+    !dates ||
+    !episodes.length ||
+    !(age >= 0 && age < 36 * 3600000) ||
+    feed.checked !== feed.scheduleAt
+  )
+    return rows;
+  if (
+    episodes.some(
+      (e, i) =>
+        e.final ||
+        e.id !== String(i + 1) ||
+        dates[e.id]?.date !== e.date ||
+        dates[e.id]?.final,
+    )
+  )
+    return rows;
+  const valid = (date: string) =>
+    /^2027-0[12]-\d\d$/.test(date) &&
+    Number.isFinite(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date;
+  let last = episodes[episodes.length - 1].date;
+  for (let n = episodes.length + 1; n <= 30; n++) {
+    const d = dates[n],
+      next = dates[n + 1];
+    if (
+      !d ||
+      !valid(d.date) ||
+      d.date <= last ||
+      d.time !== "20:00" ||
+      Date.parse(d.date + "T20:00Z") <= now
+    )
+      break;
+    if (
+      d.final
+        ? Object.keys(dates).some((k) => +k > n)
+        : !next || !valid(next.date) || next.date <= d.date
+    )
+      break;
+    rows.push({ id: String(n), date: d.date, closed: false, final: !!d.final });
+    last = d.date;
+    if (d.final) break;
+  }
+  return rows;
 }
