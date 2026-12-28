@@ -1379,3 +1379,38 @@ dialog::backdrop {
   color: var(--gold);
   border: 1px solid #6b5835;
 }
+
+/* A gentle entrance for the guide, with a matching exit on browsers
+   that support transitions for the top layer. */
+@media (prefers-reduced-motion: no-preference) {
+  dialog#guide[open] {
+    animation: guide-arrive 220ms ease-out both;
+  }
+  @keyframes guide-arrive {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+    dialog#guide {
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 220ms ease, transform 220ms ease,
+        display 220ms allow-discrete, overlay 220ms allow-discrete;
+    }
+    dialog#guide[open] {
+      animation: none;
+      opacity: 1;
+      transform: translateY(0);
+    }
+    dialog#guide::backdrop {
+      background-color: transparent;
+      transition: background-color 220ms ease,
+        display 220ms allow-discrete, overlay 220ms allow-discrete;
+    }
+    dialog#guide[open]::backdrop { background-color: rgba(0, 0, 0, 0.72); }
+    @starting-style {
+      dialog#guide[open] { opacity: 0; transform: translateY(8px); }
+      dialog#guide[open]::backdrop { background-color: transparent; }
+    }
+  }
+}
