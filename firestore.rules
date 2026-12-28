@@ -1,99 +1,710 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Hybrid Multi-League & Legacy Single-League Architecture:
+//
+// Shared Series Collections:
+//   - admins/{u}: Series Admin marker doc (exists == Series Admin)
+//   - config/private: { code: string } (legacy invite code)
+//   - config/cast: { names: list<string> } (series cast list)
+//   - episodes/{e}: { lock: timestamp, final: bool, closed: bool }
+//   - checks/{e}: episode verification data (readable after lock)
+//   - results/{e}: { ban: list<string>, kill: list<string>, ... } (spoiler-protected)
+//
+// Identity & Invite Doors:
+//   - accounts/{u}: { id?: string, code?: string, reset?: string, recovery?: string, leagueId?: string, leagues?: map<leagueKey, { id: string, code?: string, name?: string } | string> }
+//   - doors/{code}: { leagueId: string, leagueName: string, hostName: string } (invite lookup)
+//   - doors/{code}/names/{i}: { name: string, login: string(uuid), version?: int, recoveryHash?: string(<=128) }
+//
+// Legacy Single-League Collections:
+//   - resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
+//   - players/{i}: { uid: string, seen: int, joined: timestamp, submittedEp?: string(<=10) }
+//   - players/{i}/chips/{k}: { e: string }
+//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token }
+//   - episodes/{e}/hidden/{i}: { active: bool }
+//   - games/{date}/scores/{key}: { id: string, game: string, date: string, points: int(0..10) }
+//
+// Private League Collections (leagues/{leagueId}):
+//   - leagues/{leagueId}: { name: string(1..60), code: string(12..100), hostUid: string, hostName: string(1..20), created: timestamp }
+//   - leagues/{leagueId}/hosts/{u}: League Host marker doc
+//   - leagues/{leagueId}/resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
+//   - leagues/{leagueId}/players/{i}: { uid: string, seen: int, joined: timestamp, submittedEp?: string(<=10) }
+//   - leagues/{leagueId}/players/{i}/chips/{k}: { e: string }
+//   - leagues/{leagueId}/episodes/{e}/picks/{i}: same schema as legacy picks
+//   - leagues/{leagueId}/episodes/{e}/hidden/{i}: { active: bool }
+//   - leagues/{leagueId}/games/{date}/scores/{key}: same schema as legacy scores
+//
+// ===============================================================
+
 service cloud.firestore {
- match /databases/{db}/documents {
- function admin(){return request.auth!=null && exists(/databases/$(db)/documents/admins/$(request.auth.uid));}
- function account(){return get(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;}
- function player(i){return get(/databases/$(db)/documents/players/$(i)).data;}
- function own(i){return request.auth!=null && player(i).uid==request.auth.uid;}
- function member(){return request.auth!=null && own(account().id);}
- function valid(code){return get(/databases/$(db)/documents/config/private).data.code==code;}
- function ep(e){return get(/databases/$(db)/documents/episodes/$(e)).data;}
- function pending(e){return request.time<ep(e).lock;}
- function watched(e){return member() && !pending(e) && player(account().id).seen>=int(e);}
- function after(e,i){return getAfter(/databases/$(db)/documents/episodes/$(e)/picks/$(i)).data;}
- function secret(e,i){return getAfter(/databases/$(db)/documents/episodes/$(e)/hidden/$(i)).data.active;}
- function spent(i,k,e){return getAfter(/databases/$(db)/documents/players/$(i)/chips/$(k)).data.e==e;}
- function eligible(i,e){return own(i)&& pending(e)&& player(i).seen==int(e)-1;}
- match /admins/{u}{allow get: if request.auth.uid==u;}
- match /config/private {allow read: if member();allow write: if admin();}
- match /config/cast {allow read: if member();allow write: if admin();}
- match /accounts/{u}{
- allow get: if request.auth.uid==u;
- allow create: if request.auth.uid==u && valid(request.resource.data.code) && request.resource.data.keys().hasOnly(['id','code','reset'])
- && getAfter(/databases/$(db)/documents/players/$(request.resource.data.id)).data.uid==u;
- }
- function claim(i){let a=getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
- return !exists(/databases/$(db)/documents/accounts/$(request.auth.uid))&& a.id==i && valid(a.code)&&getAfter(/databases/$(db)/documents/players/$(i)).data.uid==request.auth.uid;}
- match /doors/{code}/names/{i}{
- allow read: if valid(code);
- allow write: if admin();
- allow create,update: if valid(code)&&claim(i)&&request.resource.data.keys().hasOnly(['name','login','version'])&&(!('version' in request.resource.data)||request.resource.data.version is int)&&request.resource.data.name==i&&request.resource.data.login.matches('[a-f0-9-]{36}');
- }
- match /resets/{i}{allow read,write: if admin();}
- function resetting(i){
- let reset=get(/databases/$(db)/documents/resets/$(i)).data;
- let acc=getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
- return resource.data.uid is string && resource.data.uid==reset.uid && reset.expires>request.time
- && reset.token==acc.reset && reset.code==acc.code && !exists(/databases/$(db)/documents/admins/$(reset.uid))
- && getAfter(/databases/$(db)/documents/doors/$(acc.code)/names/$(i)).data.login!=get(/databases/$(db)/documents/doors/$(acc.code)/names/$(i)).data.login;
- }
- match /players/{i}{
- allow read: if member();
- allow write: if admin();
- allow create: if i.matches('[a-z0-9_-]{1,20}')&&claim(i)&&request.resource.data.seen==0&&request.resource.data.joined==request.time&&request.resource.data.keys().hasOnly(['uid','seen','joined']);
- allow update: if (claim(i)&&resetting(i)&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']))||
- (own(i)&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])&&request.resource.data.seen==resource.data.seen+1&&!pending(string(request.resource.data.seen)));
- match /chips/{k}{
- allow read: if own(i);
- function free(){
- let old=resource.data.e;
- let r=get(/databases/$(db)/documents/results/$(old)).data;
- let p=get(/databases/$(db)/documents/episodes/$(old)/picks/$(i)).data;
- return (k=='S4'&&r.ban.size()+r.kill.size()==0)||
- (k!='S4'&&((r.ban.size()==0&&(p.target=='ban'||p.chip in ['Clean Sweep','Betrayal']))||
- (r.kill.size()==0&&(p.chip=='Clean Sweep'||(p.target=='kill'&&p.chip!='Betrayal')))));
- }
- function reserve(){let e=request.resource.data.e;
- return eligible(i,e)&& (k=='S4'?secret(e,i):after(e,i).token==k);}
- allow create: if reserve();
- allow update: if reserve()&&(resource.data.e==request.resource.data.e||free());
- allow delete: if eligible(i,resource.data.e)&&((k=='S4'&&!secret(resource.data.e,i))||(k!='S4'&&after(resource.data.e,i).token!=k));
- }
- }
- match /episodes/{e}{
- allow read: if member();allow write: if admin();
- match /picks/{i}{
- allow read: if own(i)||watched(e);
- function token(p){let a=int(e)<=5?'A':'B';
- return p.chip==''?p.token=='':!ep(e).final && p.token==a+{'Dagger':'0','Split Vote':'1','Clean Sweep':'2','Betrayal':'3'}[p.chip]&&spent(i,p.token,e);}
- function sane(p){
- let cast=get(/databases/$(db)/documents/config/cast).data.names;
- return p.keys().hasOnly(['ban','kill','extra','offer','chip','rival','target','original','count','removed','side','stake','last','token'])
- &&p.original is list&&p.original.size()<=4&&p.get('extra','') is string&&p.get('extra','').size()<=60&&p.get('rival','') is string&&p.get('rival','').size()<=20
- &&p.ban in cast && (ep(e).closed?p.kill=='':p.kill in cast)
- &&(p.offer==''||p.offer in cast)&&p.target in ['ban','kill']
- &&(!ep(e).closed||p.chip==''||p.chip=='Betrayal'||(p.target=='ban'&&p.chip!='Clean Sweep'))
- &&(p.chip!='Split Vote'||(p.extra in cast&&p.extra!=p[p.target]))
- &&(p.chip!='Betrayal'||(p.rival!=i&&exists(/databases/$(db)/documents/players/$(p.rival))))
- &&p.count is int&&p.count>=0&&p.count<=50&&p.removed is int&&p.removed>=0&&p.removed<=50
- &&(e!='1'||(p.original.size()>=3&&(p.original.size()==3||p.count==4)&&p.original.toSet().size()==p.original.size()&&cast.hasAll(p.original)))
- &&p.last is list&&p.last.size()<=2&&p.last.toSet().size()==p.last.size()&&cast.hasAll(p.last)
- &&p.stake is int&&p.stake>=0&&p.stake<=30&&p.side in ['Faithful','Traitors'];}
- allow create,update: if eligible(i,e)&&token(request.resource.data)&&sane(request.resource.data)&&(!secret(e,i)||request.resource.data.chip=='');
- }
- match /hidden/{i}{
- allow read: if own(i)||(watched(e)&&exists(/databases/$(db)/documents/results/$(e)));
- allow create,update: if eligible(i,e)&&request.resource.data.active is bool&&(!request.resource.data.active||(!ep(e).final&&after(e,i).chip==''&&spent(i,'S4',e)));
- }
- }
- match /checks/{e}{allow read: if member()&&!pending(e);allow write: if admin()&&!pending(e);}
- match /results/{e}{allow read: if watched(e)||admin();allow write: if admin()&&!pending(e);}
- match /games/{date}/scores/{key}{
- allow read: if member();
- allow create: if own(request.resource.data.id)&&request.resource.data.keys().hasOnly(['id','game','date','points'])&&key==request.resource.data.id+'_'+request.resource.data.game
- && request.resource.data.game in ['Cipher','Tables','Spot','Cauldron']&&request.resource.data.date==date
- &&request.resource.data.points is int&&request.resource.data.points>=0&&request.resource.data.points<=10
- && date==string(request.time.year())+'-'+(request.time.month()<10?'0':'')+string(request.time.month())+'-'+(request.time.day()<10?'0':'')+string(request.time.day());
- }
- }
+  match /databases/{db}/documents {
+
+    // ===============================================================
+    // Core & Shared Helpers
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function admin() {
+      return isAuthenticated() && exists(/databases/$(db)/documents/admins/$(request.auth.uid));
+    }
+
+    function hasAccount() {
+      return isAuthenticated() && exists(/databases/$(db)/documents/accounts/$(request.auth.uid));
+    }
+
+    function account() {
+      return get(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
+    }
+
+    function ep(e) {
+      return get(/databases/$(db)/documents/episodes/$(e)).data;
+    }
+
+    function pending(e) {
+      return request.time < ep(e).lock;
+    }
+
+    function validLeagueEntry(entry) {
+      return (entry is string && entry.size() > 0 && entry.size() <= 20)
+        || (entry is map
+          && entry.keys().hasOnly(['id', 'code', 'name'])
+          && 'id' in entry && entry.id is string && entry.id.size() > 0 && entry.id.size() <= 20
+          && (!('code' in entry) || (entry.code is string && entry.code.size() <= 100))
+          && (!('name' in entry) || (entry.name is string && entry.name.size() <= 60)));
+    }
+
+    function validAccountData(d) {
+      let lk = ('leagueId' in d && d.leagueId is string && d.leagueId.size() > 0) ? d.leagueId : 'legacy';
+      return d.keys().hasOnly(['id', 'code', 'reset', 'recovery', 'leagueId', 'leagues'])
+        && (!('id' in d) || (d.id is string && d.id.size() <= 20))
+        && (!('code' in d) || (d.code is string && d.code.size() <= 100))
+        && (!('reset' in d) || (d.reset is string && d.reset.size() <= 128))
+        && (!('recovery' in d) || (d.recovery is string && d.recovery.size() <= 128))
+        && (!('leagueId' in d) || (d.leagueId is string && d.leagueId.size() <= 40))
+        && (!('leagues' in d) || (d.leagues is map && d.leagues.size() <= 50 && (!(lk in d.leagues) || validLeagueEntry(d.leagues[lk]))));
+    }
+
+    function validDoorName(i, d) {
+      return d.keys().hasOnly(['name', 'login', 'version', 'recoveryHash'])
+        && (!('version' in d) || d.version is int)
+        && (!('recoveryHash' in d) || (d.recoveryHash is string && d.recoveryHash.size() <= 128))
+        && 'name' in d && d.name == i
+        && 'login' in d && d.login is string && d.login.matches('[a-f0-9-]{36}');
+    }
+
+    function validPlayerSelfUpdate(res, req) {
+      let diff = req.diff(res).affectedKeys();
+      let seenOk = !diff.hasAny(['seen']) || (req.seen is int && req.seen == res.seen + 1 && !pending(string(req.seen)));
+      let subOk = !diff.hasAny(['submittedEp']) || (req.submittedEp is string && req.submittedEp.size() <= 10);
+      return diff.hasOnly(['seen', 'submittedEp']) && diff.size() > 0 && seenOk && subOk;
+    }
+
+    function validScoreData(d, date, key) {
+      return d.keys().hasOnly(['id', 'game', 'date', 'points'])
+        && key == d.id + '_' + d.game
+        && d.game in ['Cipher', 'Tables', 'Spot', 'Cauldron']
+        && d.date == date
+        && d.points is int && d.points >= 0 && d.points <= 10
+        && date == string(request.time.year()) + '-'
+          + (request.time.month() < 10 ? '0' : '') + string(request.time.month()) + '-'
+          + (request.time.day() < 10 ? '0' : '') + string(request.time.day());
+    }
+
+    function validPickBase(p, e, i) {
+      let cast = get(/databases/$(db)/documents/config/cast).data.names;
+      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token'])
+        && p.original is list && p.original.size() <= 4
+        && p.get('extra', '') is string && p.get('extra', '').size() <= 60
+        && p.get('rival', '') is string && p.get('rival', '').size() <= 20
+        && p.ban in cast && (ep(e).closed ? p.kill == '' : p.kill in cast)
+        && (p.offer == '' || p.offer in cast) && p.target in ['ban', 'kill']
+        && (!ep(e).closed || p.chip == '' || p.chip == 'Betrayal' || (p.target == 'ban' && p.chip != 'Clean Sweep'))
+        && (p.chip != 'Split Vote' || (p.extra in cast && p.extra != p[p.target]))
+        && p.count is int && p.count >= 0 && p.count <= 50
+        && p.removed is int && p.removed >= 0 && p.removed <= 50
+        && (e != '1' || (p.original.size() >= 3 && (p.original.size() == 3 || p.count == 4) && p.original.toSet().size() == p.original.size() && cast.hasAll(p.original)))
+        && p.last is list && p.last.size() <= 2 && p.last.toSet().size() == p.last.size() && cast.hasAll(p.last)
+        && p.stake is int && p.stake >= 0 && p.stake <= 30
+        && p.side in ['Faithful', 'Traitors'];
+    }
+
+    function validResetDoorSwap(code, i) {
+      let doorPath = /databases/$(db)/documents/doors/$(code)/names/$(i);
+      return exists(doorPath)
+        && existsAfter(doorPath)
+        && 'login' in get(doorPath).data
+        && 'login' in getAfter(doorPath).data
+        && getAfter(doorPath).data.login != get(doorPath).data.login;
+    }
+
+    function checkResetDoc(resetPath, acc, i) {
+      let reset = get(resetPath).data;
+      return resource.data.uid == reset.uid
+        && reset.expires > request.time
+        && reset.token == acc.reset
+        && reset.code == acc.code
+        && !exists(/databases/$(db)/documents/admins/$(reset.uid))
+        && validResetDoorSwap(acc.code, i);
+    }
+
+    function checkRecoveryDoorSwap(doorPath, recoveryToken) {
+      let door = get(doorPath).data;
+      let afterDoor = getAfter(doorPath).data;
+      return 'recoveryHash' in door
+        && door.recoveryHash is string
+        && door.recoveryHash.size() > 0
+        && door.recoveryHash == recoveryToken
+        && 'login' in door && 'login' in afterDoor
+        && afterDoor.login != door.login
+        && (!('recoveryHash' in afterDoor) || afterDoor.recoveryHash != door.recoveryHash);
+    }
+
+    function validRecoveryDoorSwap(code, i, recoveryToken) {
+      let doorPath = /databases/$(db)/documents/doors/$(code)/names/$(i);
+      return exists(doorPath)
+        && existsAfter(doorPath)
+        && checkRecoveryDoorSwap(doorPath, recoveryToken);
+    }
+
+    function validResetData(d) {
+      return d.keys().hasOnly(['token', 'uid', 'code', 'expires'])
+        && d.token is string && d.token.size() >= 1 && d.token.size() <= 128
+        && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
+        && d.code is string && d.code.size() >= 1 && d.code.size() <= 100
+        && d.expires is timestamp;
+    }
+
+    // ===============================================================
+    // Legacy Single-League Helpers
+    // ===============================================================
+
+    function player(i) {
+      return get(/databases/$(db)/documents/players/$(i)).data;
+    }
+
+    function own(i) {
+      return isAuthenticated()
+        && i is string && i.size() > 0
+        && exists(/databases/$(db)/documents/players/$(i))
+        && player(i).uid == request.auth.uid;
+    }
+
+    function member() {
+      return hasAccount() && 'id' in account() && account().id is string && account().id.size() > 0 && own(account().id);
+    }
+
+    function valid(code) {
+      return code is string && code.size() > 0
+        && exists(/databases/$(db)/documents/config/private)
+        && get(/databases/$(db)/documents/config/private).data.code == code;
+    }
+
+    function watched(e) {
+      return member() && !pending(e) && player(account().id).seen >= int(e);
+    }
+
+    function after(e, i) {
+      return getAfter(/databases/$(db)/documents/episodes/$(e)/picks/$(i)).data;
+    }
+
+    function secret(e, i) {
+      return getAfter(/databases/$(db)/documents/episodes/$(e)/hidden/$(i)).data.active;
+    }
+
+    function spent(i, k, e) {
+      return getAfter(/databases/$(db)/documents/players/$(i)/chips/$(k)).data.e == e;
+    }
+
+    function eligible(i, e) {
+      return own(i) && pending(e) && player(i).seen == int(e) - 1;
+    }
+
+    function checkLegacyClaim(accPath, i) {
+      let a = getAfter(accPath).data;
+      return 'id' in a && a.id == i
+        && 'code' in a && a.code is string && a.code.size() > 0
+        && valid(a.code)
+        && existsAfter(/databases/$(db)/documents/players/$(i))
+        && getAfter(/databases/$(db)/documents/players/$(i)).data.uid == request.auth.uid;
+    }
+
+    function claim(i) {
+      let accPath = /databases/$(db)/documents/accounts/$(request.auth.uid);
+      return isAuthenticated()
+        && !exists(accPath)
+        && existsAfter(accPath)
+        && checkLegacyClaim(accPath, i);
+    }
+
+    function resetting(i) {
+      let acc = getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
+      let resetPath = /databases/$(db)/documents/resets/$(i);
+      return resource.data.uid is string
+        && 'reset' in acc && acc.reset is string && acc.reset.size() > 0
+        && 'code' in acc && acc.code is string && acc.code.size() > 0
+        && exists(resetPath)
+        && checkResetDoc(resetPath, acc, i);
+    }
+
+    function legacyRecovering(i) {
+      let acc = getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
+      return resource.data.uid is string
+        && !exists(/databases/$(db)/documents/admins/$(resource.data.uid))
+        && 'recovery' in acc && acc.recovery is string && acc.recovery.size() > 0
+        && 'code' in acc && acc.code is string && acc.code.size() > 0
+        && validRecoveryDoorSwap(acc.code, i, acc.recovery);
+    }
+
+    // ===============================================================
+    // Multi-League Helpers
+    // ===============================================================
+
+    function leagueHost(leagueId) {
+      return isAuthenticated()
+        && leagueId is string && leagueId.size() > 0
+        && exists(/databases/$(db)/documents/leagues/$(leagueId)/hosts/$(request.auth.uid));
+    }
+
+    function leaguePlayer(leagueId, i) {
+      return get(/databases/$(db)/documents/leagues/$(leagueId)/players/$(i)).data;
+    }
+
+    function leagueOwn(leagueId, i) {
+      return isAuthenticated()
+        && leagueId is string && leagueId.size() > 0
+        && i is string && i.size() > 0
+        && exists(/databases/$(db)/documents/leagues/$(leagueId)/players/$(i))
+        && leaguePlayer(leagueId, i).uid == request.auth.uid;
+    }
+
+    function leagueEntryId(entry) {
+      return entry is string
+        ? entry
+        : (entry is map && 'id' in entry && entry.id is string ? entry.id : '');
+    }
+
+    function hasLeagueEntry(a, leagueId) {
+      return 'leagues' in a
+        && a.leagues is map
+        && leagueId in a.leagues
+        && leagueEntryId(a.leagues[leagueId]).size() > 0;
+    }
+
+    function leaguePlayerId(leagueId) {
+      let a = account();
+      return hasLeagueEntry(a, leagueId)
+        ? leagueEntryId(a.leagues[leagueId])
+        : (('id' in a && a.id is string) ? a.id : '');
+    }
+
+    function leagueMember(leagueId) {
+      return hasAccount() && leagueOwn(leagueId, leaguePlayerId(leagueId));
+    }
+
+    function leagueWatchedIn(leagueId, e) {
+      return leagueMember(leagueId)
+        && !pending(e)
+        && leaguePlayer(leagueId, leaguePlayerId(leagueId)).seen >= int(e);
+    }
+
+    function anyLeagueWatched(e) {
+      return hasAccount()
+        && 'leagueId' in account() && account().leagueId is string && account().leagueId.size() > 0
+        && leagueWatchedIn(account().leagueId, e);
+    }
+
+    function validLeagueDoor(code) {
+      return code is string && code.size() > 0
+        && exists(/databases/$(db)/documents/doors/$(code))
+        && 'leagueId' in get(/databases/$(db)/documents/doors/$(code)).data
+        && get(/databases/$(db)/documents/doors/$(code)).data.leagueId is string
+        && get(/databases/$(db)/documents/doors/$(code)).data.leagueId.size() > 0
+        && exists(/databases/$(db)/documents/leagues/$(get(/databases/$(db)/documents/doors/$(code)).data.leagueId))
+        && get(/databases/$(db)/documents/leagues/$(get(/databases/$(db)/documents/doors/$(code)).data.leagueId)).data.code == code;
+    }
+
+    function validLeagueDoorAfter(code) {
+      return code is string && code.size() > 0
+        && existsAfter(/databases/$(db)/documents/doors/$(code))
+        && 'leagueId' in getAfter(/databases/$(db)/documents/doors/$(code)).data
+        && getAfter(/databases/$(db)/documents/doors/$(code)).data.leagueId is string
+        && getAfter(/databases/$(db)/documents/doors/$(code)).data.leagueId.size() > 0
+        && existsAfter(/databases/$(db)/documents/leagues/$(getAfter(/databases/$(db)/documents/doors/$(code)).data.leagueId))
+        && getAfter(/databases/$(db)/documents/leagues/$(getAfter(/databases/$(db)/documents/doors/$(code)).data.leagueId)).data.code == code;
+    }
+
+    function leagueAfter(leagueId, e, i) {
+      return getAfter(/databases/$(db)/documents/leagues/$(leagueId)/episodes/$(e)/picks/$(i)).data;
+    }
+
+    function leagueSecret(leagueId, e, i) {
+      return getAfter(/databases/$(db)/documents/leagues/$(leagueId)/episodes/$(e)/hidden/$(i)).data.active;
+    }
+
+    function leagueSpent(leagueId, i, k, e) {
+      return getAfter(/databases/$(db)/documents/leagues/$(leagueId)/players/$(i)/chips/$(k)).data.e == e;
+    }
+
+    function leagueEligible(leagueId, i, e) {
+      return leagueOwn(leagueId, i) && pending(e) && leaguePlayer(leagueId, i).seen == int(e) - 1;
+    }
+
+    function leagueClaim(leagueId, i, code) {
+      let accPath = /databases/$(db)/documents/accounts/$(request.auth.uid);
+      return isAuthenticated()
+        && existsAfter(accPath)
+        && checkLeagueClaim(accPath, leagueId, i, code);
+    }
+
+    function checkLeagueClaim(accPath, leagueId, i, code) {
+      let a = getAfter(accPath).data;
+      return 'id' in a && a.id == i
+        && 'leagueId' in a && a.leagueId == leagueId
+        && 'code' in a && a.code == code
+        && validLeagueDoorAfter(code)
+        && getAfter(/databases/$(db)/documents/doors/$(code)).data.leagueId == leagueId
+        && existsAfter(/databases/$(db)/documents/leagues/$(leagueId)/players/$(i))
+        && getAfter(/databases/$(db)/documents/leagues/$(leagueId)/players/$(i)).data.uid == request.auth.uid;
+    }
+
+    function leagueClaimSelf(leagueId, i) {
+      let accPath = /databases/$(db)/documents/accounts/$(request.auth.uid);
+      return isAuthenticated()
+        && existsAfter(accPath)
+        && 'code' in getAfter(accPath).data
+        && getAfter(accPath).data.code is string
+        && checkLeagueClaim(accPath, leagueId, i, getAfter(accPath).data.code);
+    }
+
+    function leagueResetting(leagueId, i) {
+      let acc = getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
+      let resetPath = /databases/$(db)/documents/leagues/$(leagueId)/resets/$(i);
+      return resource.data.uid is string
+        && 'reset' in acc && acc.reset is string && acc.reset.size() > 0
+        && 'code' in acc && acc.code is string && acc.code.size() > 0
+        && exists(resetPath)
+        && checkResetDoc(resetPath, acc, i);
+    }
+
+    function leagueRecovering(leagueId, i) {
+      let acc = getAfter(/databases/$(db)/documents/accounts/$(request.auth.uid)).data;
+      return resource.data.uid is string
+        && !exists(/databases/$(db)/documents/admins/$(resource.data.uid))
+        && 'recovery' in acc && acc.recovery is string && acc.recovery.size() > 0
+        && 'code' in acc && acc.code is string && acc.code.size() > 0
+        && validRecoveryDoorSwap(acc.code, i, acc.recovery);
+    }
+
+    function validLeagueData(d) {
+      return d.keys().hasOnly(['name', 'code', 'hostUid', 'hostName', 'created'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 60
+        && d.code is string && d.code.matches('[A-Za-z0-9_-]{12,100}')
+        && d.hostName is string && d.hostName.matches('[a-z0-9_-]{1,20}')
+        && d.hostUid is string && d.hostUid.size() <= 128
+        && d.created is timestamp;
+    }
+
+    function validDoorDoc(d) {
+      return d.keys().hasOnly(['leagueId', 'leagueName', 'hostName'])
+        && d.leagueId is string && d.leagueId.matches('[a-z0-9_-]{8,40}')
+        && d.leagueName is string && d.leagueName.size() >= 1 && d.leagueName.size() <= 60
+        && d.hostName is string && d.hostName.matches('[a-z0-9_-]{1,20}');
+    }
+
+    // ===============================================================
+    // Shared Series & Identity Collections
+    // ===============================================================
+
+    match /admins/{u} {
+      allow get: if isAuthenticated() && request.auth.uid == u;
+    }
+
+    match /config/private {
+      allow read: if member();
+      allow write: if admin();
+    }
+
+    match /config/cast {
+      allow read: if isAuthenticated();
+      allow write: if admin();
+    }
+
+    match /accounts/{u} {
+      allow get: if isAuthenticated() && request.auth.uid == u;
+      allow create: if isAuthenticated() && request.auth.uid == u
+        && validAccountData(request.resource.data)
+        && (
+          (
+            'code' in request.resource.data && request.resource.data.code is string && request.resource.data.code.size() > 0
+            && 'id' in request.resource.data && request.resource.data.id is string && request.resource.data.id.size() > 0
+            && valid(request.resource.data.code)
+            && existsAfter(/databases/$(db)/documents/players/$(request.resource.data.id))
+            && getAfter(/databases/$(db)/documents/players/$(request.resource.data.id)).data.uid == u
+          ) || (
+            'code' in request.resource.data && request.resource.data.code is string && request.resource.data.code.size() > 0
+            && 'id' in request.resource.data && request.resource.data.id is string && request.resource.data.id.size() > 0
+            && 'leagueId' in request.resource.data && request.resource.data.leagueId is string && request.resource.data.leagueId.size() > 0
+            && validLeagueDoorAfter(request.resource.data.code)
+            && getAfter(/databases/$(db)/documents/doors/$(request.resource.data.code)).data.leagueId == request.resource.data.leagueId
+            && existsAfter(/databases/$(db)/documents/leagues/$(request.resource.data.leagueId)/players/$(request.resource.data.id))
+            && getAfter(/databases/$(db)/documents/leagues/$(request.resource.data.leagueId)/players/$(request.resource.data.id)).data.uid == u
+          )
+        );
+      allow update: if isAuthenticated() && request.auth.uid == u
+        && validAccountData(request.resource.data);
+    }
+
+    match /doors/{code} {
+      allow get: if true;
+      allow create: if isAuthenticated()
+        && validDoorDoc(request.resource.data)
+        && existsAfter(/databases/$(db)/documents/leagues/$(request.resource.data.leagueId))
+        && getAfter(/databases/$(db)/documents/leagues/$(request.resource.data.leagueId)).data.code == code
+        && (
+          getAfter(/databases/$(db)/documents/leagues/$(request.resource.data.leagueId)).data.hostUid == request.auth.uid
+          || leagueHost(request.resource.data.leagueId)
+          || admin()
+        );
+      allow update: if (leagueHost(resource.data.leagueId) || admin())
+        && validDoorDoc(request.resource.data)
+        && request.resource.data.leagueId == resource.data.leagueId;
+      allow delete: if leagueHost(resource.data.leagueId) || admin();
+
+      match /names/{i} {
+        allow read: if valid(code) || validLeagueDoor(code);
+        allow delete: if admin()
+          || (validLeagueDoor(code) && leagueHost(get(/databases/$(db)/documents/doors/$(code)).data.leagueId))
+          || (validLeagueDoorAfter(code) && leagueHost(getAfter(/databases/$(db)/documents/doors/$(code)).data.leagueId));
+        allow create, update: if admin()
+          || (validDoorName(i, request.resource.data) && (
+            (validLeagueDoor(code) && leagueHost(get(/databases/$(db)/documents/doors/$(code)).data.leagueId))
+            || (validLeagueDoorAfter(code) && leagueHost(getAfter(/databases/$(db)/documents/doors/$(code)).data.leagueId))
+            || (valid(code) && claim(i))
+            || (validLeagueDoorAfter(code) && leagueClaim(getAfter(/databases/$(db)/documents/doors/$(code)).data.leagueId, i, code))
+          ));
+      }
+    }
+
+    // ===============================================================
+    // Legacy Single-League Collections
+    // ===============================================================
+
+    match /resets/{i} {
+      allow read, delete: if admin();
+      allow create, update: if admin() && validResetData(request.resource.data);
+    }
+
+    match /players/{i} {
+      allow read: if member();
+      allow write: if admin();
+      allow create: if i.matches('[a-z0-9_-]{1,20}')
+        && claim(i)
+        && request.resource.data.seen == 0
+        && request.resource.data.joined == request.time
+        && request.resource.data.keys().hasOnly(['uid', 'seen', 'joined']);
+      allow update: if (own(i) && validPlayerSelfUpdate(resource.data, request.resource.data))
+        || (claim(i) && (resetting(i) || legacyRecovering(i)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']));
+
+      match /chips/{k} {
+        allow read: if own(i);
+
+        function free() {
+          let old = resource.data.e;
+          let r = get(/databases/$(db)/documents/results/$(old)).data;
+          let p = get(/databases/$(db)/documents/episodes/$(old)/picks/$(i)).data;
+          return (k == 'S4' && r.ban.size() + r.kill.size() == 0)
+            || (k != 'S4' && (
+              (r.ban.size() == 0 && (p.target == 'ban' || p.chip in ['Clean Sweep', 'Betrayal']))
+              || (r.kill.size() == 0 && (p.chip == 'Clean Sweep' || (p.target == 'kill' && p.chip != 'Betrayal')))
+            ));
+        }
+
+        function reserve() {
+          let e = request.resource.data.e;
+          return request.resource.data.keys().hasOnly(['e'])
+            && e is string && e.size() > 0 && e.size() <= 10
+            && eligible(i, e) && (k == 'S4' ? secret(e, i) : after(e, i).token == k);
+        }
+
+        allow create: if reserve();
+        allow update: if reserve() && (resource.data.e == request.resource.data.e || free());
+        allow delete: if eligible(i, resource.data.e)
+          && ((k == 'S4' && !secret(resource.data.e, i)) || (k != 'S4' && after(resource.data.e, i).token != k));
+      }
+    }
+
+    match /episodes/{e} {
+      allow read: if isAuthenticated();
+      allow write: if admin();
+
+      match /picks/{i} {
+        allow read: if own(i) || watched(e);
+
+        function token(p) {
+          let a = int(e) <= 5 ? 'A' : 'B';
+          return p.chip == ''
+            ? p.token == ''
+            : !ep(e).final && p.token == a + {'Dagger': '0', 'Split Vote': '1', 'Clean Sweep': '2', 'Betrayal': '3'}[p.chip] && spent(i, p.token, e);
+        }
+
+        function sane(p) {
+          return validPickBase(p, e, i)
+            && (p.chip != 'Betrayal' || (p.rival != i && exists(/databases/$(db)/documents/players/$(p.rival))));
+        }
+
+        allow create, update: if eligible(i, e)
+          && token(request.resource.data)
+          && sane(request.resource.data)
+          && (!secret(e, i) || request.resource.data.chip == '');
+      }
+
+      match /hidden/{i} {
+        allow read: if own(i) || (watched(e) && exists(/databases/$(db)/documents/results/$(e)));
+        allow create, update: if eligible(i, e)
+          && request.resource.data.keys().hasOnly(['active'])
+          && request.resource.data.active is bool
+          && (!request.resource.data.active || (!ep(e).final && after(e, i).chip == '' && spent(i, 'S4', e)));
+      }
+    }
+
+    match /checks/{e} {
+      allow read: if isAuthenticated() && !pending(e);
+      allow write: if admin() && !pending(e);
+    }
+
+    match /results/{e} {
+      allow read: if admin() || watched(e) || anyLeagueWatched(e);
+      allow write: if admin() && !pending(e);
+    }
+
+    match /games/{date}/scores/{key} {
+      allow read: if member();
+      allow create: if own(request.resource.data.id)
+        && validScoreData(request.resource.data, date, key);
+    }
+
+    // ===============================================================
+    // Private Multi-League Collections
+    // ===============================================================
+
+    match /leagues/{leagueId} {
+      allow get: if leagueMember(leagueId) || leagueHost(leagueId) || admin();
+      allow create: if isAuthenticated()
+        && leagueId.matches('[a-z0-9_-]{8,40}')
+        && validLeagueData(request.resource.data)
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.created == request.time;
+      allow update: if (leagueHost(leagueId) || admin())
+        && validLeagueData(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'code']);
+
+      match /hosts/{u} {
+        allow read: if leagueMember(leagueId) || leagueHost(leagueId) || admin();
+        allow create: if isAuthenticated()
+          && request.resource.data.size() <= 5
+          && (
+            (request.auth.uid == u
+              && existsAfter(/databases/$(db)/documents/leagues/$(leagueId))
+              && getAfter(/databases/$(db)/documents/leagues/$(leagueId)).data.hostUid == u)
+            || leagueHost(leagueId)
+            || admin()
+          );
+        allow delete: if (leagueHost(leagueId) && u != request.auth.uid) || admin();
+      }
+
+      match /resets/{i} {
+        allow read, delete: if leagueHost(leagueId) || admin();
+        allow create, update: if (leagueHost(leagueId) || admin())
+          && validResetData(request.resource.data);
+      }
+
+      match /players/{i} {
+        allow read: if leagueMember(leagueId) || leagueHost(leagueId) || admin();
+        allow write: if leagueHost(leagueId) || admin();
+        allow create: if i.matches('[a-z0-9_-]{1,20}')
+          && leagueClaimSelf(leagueId, i)
+          && request.resource.data.seen == 0
+          && request.resource.data.joined == request.time
+          && request.resource.data.keys().hasOnly(['uid', 'seen', 'joined']);
+        allow update: if (
+            leagueOwn(leagueId, i) && validPlayerSelfUpdate(resource.data, request.resource.data)
+          ) || (
+            leagueClaimSelf(leagueId, i)
+            && (leagueResetting(leagueId, i) || leagueRecovering(leagueId, i))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid'])
+          );
+
+        match /chips/{k} {
+          allow read: if leagueOwn(leagueId, i);
+
+          function leagueFree() {
+            let old = resource.data.e;
+            let r = get(/databases/$(db)/documents/results/$(old)).data;
+            let p = get(/databases/$(db)/documents/leagues/$(leagueId)/episodes/$(old)/picks/$(i)).data;
+            return (k == 'S4' && r.ban.size() + r.kill.size() == 0)
+              || (k != 'S4' && (
+                (r.ban.size() == 0 && (p.target == 'ban' || p.chip in ['Clean Sweep', 'Betrayal']))
+                || (r.kill.size() == 0 && (p.chip == 'Clean Sweep' || (p.target == 'kill' && p.chip != 'Betrayal')))
+              ));
+          }
+
+          function leagueReserve() {
+            let e = request.resource.data.e;
+            return request.resource.data.keys().hasOnly(['e'])
+              && e is string && e.size() > 0 && e.size() <= 10
+              && leagueEligible(leagueId, i, e)
+              && (k == 'S4' ? leagueSecret(leagueId, e, i) : leagueAfter(leagueId, e, i).token == k);
+          }
+
+          allow create: if leagueReserve();
+          allow update: if leagueReserve() && (resource.data.e == request.resource.data.e || leagueFree());
+          allow delete: if leagueEligible(leagueId, i, resource.data.e)
+            && ((k == 'S4' && !leagueSecret(leagueId, resource.data.e, i)) || (k != 'S4' && leagueAfter(leagueId, resource.data.e, i).token != k));
+        }
+      }
+
+      match /episodes/{e} {
+        match /picks/{i} {
+          allow read: if leagueOwn(leagueId, i) || leagueWatchedIn(leagueId, e);
+
+          function leagueToken(p) {
+            let a = int(e) <= 5 ? 'A' : 'B';
+            return p.chip == ''
+              ? p.token == ''
+              : !ep(e).final && p.token == a + {'Dagger': '0', 'Split Vote': '1', 'Clean Sweep': '2', 'Betrayal': '3'}[p.chip] && leagueSpent(leagueId, i, p.token, e);
+          }
+
+          function leagueSane(p) {
+            return validPickBase(p, e, i)
+              && (p.chip != 'Betrayal' || (p.rival != i && exists(/databases/$(db)/documents/leagues/$(leagueId)/players/$(p.rival))));
+          }
+
+          allow create, update: if leagueEligible(leagueId, i, e)
+            && leagueToken(request.resource.data)
+            && leagueSane(request.resource.data)
+            && (!leagueSecret(leagueId, e, i) || request.resource.data.chip == '');
+        }
+
+        match /hidden/{i} {
+          allow read: if leagueOwn(leagueId, i) || (leagueWatchedIn(leagueId, e) && exists(/databases/$(db)/documents/results/$(e)));
+          allow create, update: if leagueEligible(leagueId, i, e)
+            && request.resource.data.keys().hasOnly(['active'])
+            && request.resource.data.active is bool
+            && (!request.resource.data.active || (!ep(e).final && leagueAfter(leagueId, e, i).chip == '' && leagueSpent(leagueId, i, 'S4', e)));
+        }
+      }
+
+      match /games/{date}/scores/{key} {
+        allow read: if leagueMember(leagueId) || leagueHost(leagueId) || admin();
+        allow create: if leagueOwn(leagueId, request.resource.data.id)
+          && validScoreData(request.resource.data, date, key);
+      }
+    }
+  }
 }

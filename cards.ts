@@ -33,6 +33,7 @@ export type Card = {
   sub: string;
   rows: [string, string][];
   note: string;
+  league?: string;
 };
 export async function paint(card: Card, canvas: HTMLCanvasElement) {
   const pic = new Image();
@@ -67,7 +68,12 @@ export async function paint(card: Card, canvas: HTMLCanvasElement) {
     ctx.fillText(word, x, y, max);
     ctx.shadowBlur = 0;
   }
-  label("Trust No One", 540, 92, 37);
+  label(
+    card.league ? "Trust No One · " + card.league : "Trust No One",
+    540,
+    92,
+    37,
+  );
   label(card.title, 540, 456, 70, "center", ivory);
   label(card.sub, 540, 512, 30, "center", gold, "Figtree, Arial");
   const step = Math.min(121, 675 / Math.max(1, card.rows.length));

@@ -15,10 +15,14 @@
     system-ui,
     sans-serif;
 }
+html {
+  container-type: scroll-state;
+}
 body {
   margin: 0;
   background: radial-gradient(ellipse at top, #1d3a3766, transparent 70%);
   min-height: 100vh;
+  min-height: 100dvh;
 }
 header,
 nav,
@@ -38,6 +42,7 @@ header {
   border-bottom: 1px solid #31504c;
   font: italic 500 18px var(--title);
   color: var(--gold);
+  transition: transform 0.2s ease;
 }
 main,
 footer {
@@ -46,6 +51,7 @@ footer {
 }
 main {
   min-height: 76vh;
+  min-height: 76dvh;
   padding: 18px 0;
 }
 footer {
@@ -69,15 +75,15 @@ summary {
 h1,
 h2,
 h3 {
-  font: 500 clamp(23px, 4vw, 34px)/1.25 var(--title);
+  font: 500 clamp(1.35rem, 1.05rem + 1.5vw, 2rem)/1.25 var(--title);
   margin: 12px 0;
   color: #ece7dc;
 }
 h3 {
-  font-size: 19px;
+  font-size: 1.12rem;
 }
 h1 {
-  font-size: clamp(34px, 7vw, 74px);
+  font-size: clamp(2rem, 1.15rem + 4vw, 4.35rem);
   line-height: 1.02;
   margin: 4px 0;
 }
@@ -116,7 +122,7 @@ p {
   width: min(100%, 150px);
 }
 .hero.compact h1 {
-  font-size: clamp(28px, 5vw, 48px);
+  font-size: clamp(1.75rem, 1.15rem + 2.5vw, 2.85rem);
 }
 .eyebrow {
   font:
@@ -390,6 +396,7 @@ img {
 }
 @media (prefers-reduced-motion: reduce) {
   *,
+  :before,
   :after {
     animation: none !important;
     transition: none !important;
@@ -579,6 +586,7 @@ input[name="pin"] {
 }
 .summons {
   min-height: clamp(470px, 76vh, 790px);
+  min-height: clamp(470px, 76dvh, 790px);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -593,6 +601,7 @@ input[name="pin"] {
 }
 .summons::before {
   width: min(82%, 35vh, 360px);
+  width: min(82%, 35dvh, 360px);
   margin-bottom: 0;
 }
 .mist {
@@ -689,7 +698,7 @@ input[name="pin"] {
 }
 
 /* Tab change: fade the content only, the menu stays put */
-.cloak nav ~ * {
+.cloak nav.primaryNav ~ * {
   animation: fade 0.22s ease-out;
 }
 @keyframes fade {
@@ -784,14 +793,25 @@ textarea {
   margin: 4px 0 0;
 }
 /* Menu: under the header on wide screens, fixed to the bottom on phones */
-main nav {
+main nav.primaryNav {
   position: sticky;
   top: 59px;
   z-index: 3;
   background: #0f1d1c;
 }
 @media (max-width: 799px) {
-  main nav {
+  @container scroll-state((scrolled: bottom) and (scrollable: top)) {
+    header {
+      transform: translateY(-100%);
+    }
+  }
+  header.is-hidden:not(:focus-within) {
+    transform: translateY(-100%);
+  }
+  header:focus-within {
+    transform: none;
+  }
+  main nav.primaryNav {
     position: fixed;
     top: auto;
     bottom: 0;
@@ -804,25 +824,25 @@ main nav {
     border-top: 1px solid var(--line);
     border-bottom: 0;
   }
-  body:has(main nav) {
+  body:has(main nav.primaryNav) {
     padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
-  body:has(main nav) .savebar {
+  body:has(main nav.primaryNav) .savebar {
     bottom: calc(66px + env(safe-area-inset-bottom, 0px));
   }
-  body:has(main nav) #toast:not(:empty) {
+  body:has(main nav.primaryNav) #toast:not(:empty) {
     bottom: 150px;
   }
-  main nav button {
+  main nav.primaryNav button {
     min-width: 0;
     padding-inline: 2px;
     font-size: clamp(12px, 4vw, 15px);
   }
   /* Make room for the keyboard while typing */
-  body.keyboard main nav {
+  body.keyboard main nav.primaryNav {
     display: none;
   }
-  body.keyboard:has(main nav) .savebar {
+  body.keyboard:has(main nav.primaryNav) .savebar {
     bottom: calc(6px + var(--keyboard, 0px));
   }
 }
@@ -922,6 +942,7 @@ header #help {
 dialog#guide {
   width: min(92vw, 520px);
   max-height: 86vh;
+  max-height: 86dvh;
   overflow: auto;
   background: #132523;
   color: #ece7dc;
@@ -932,8 +953,11 @@ dialog#guide {
 dialog#guide::backdrop {
   background: #050c0bd9;
 }
+#guide h1,
 #guide h2 {
   margin-top: 0;
+  font-size: clamp(1.35rem, 1.05rem + 1.5vw, 2rem);
+  line-height: 1.25;
 }
 #guide h3 {
   margin: 18px 0 4px;
@@ -1106,8 +1130,16 @@ label + details button {
   margin-top: 2px;
   line-height: 1.2;
 }
-dialog {
+dialog:modal {
   overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) {
+  border-color: #d23c45;
+  box-shadow: 0 0 0 1px #d23c45;
 }
 
 .draftNote,
@@ -1220,4 +1252,130 @@ dialog {
   opacity: 0.35;
   text-decoration: line-through;
   cursor: not-allowed;
+}
+
+/* Contextual homepage, onboarding cards, recovery box, and 4-section Admin */
+.tagline {
+  font-size: 18px;
+  color: #ece7dc;
+  margin-bottom: 18px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+.stack > button {
+  width: 100%;
+  margin: 0;
+}
+.homeLinks,
+.homeReturn,
+.joinLinks {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.playerCount {
+  color: var(--gold);
+  margin: 6px 0 12px;
+}
+.onboardCards {
+  display: grid;
+  gap: 10px;
+  text-align: left;
+  margin: 8px 0 16px;
+}
+.onboardCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #0f1d1c;
+  border: 1px solid #31504c;
+}
+.onboardCard > span {
+  font-size: 22px;
+  line-height: 1.2;
+  flex: none;
+}
+.onboardCard p {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+.recoveryBox {
+  background: #0b1615;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 14px 0;
+}
+.recoveryCode {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 20px;
+  letter-spacing: 0.14em;
+  color: #ece7dc;
+  background: #172e2b;
+  padding: 6px 12px;
+  border-radius: 8px;
+  margin: 4px 6px 4px 0;
+}
+.pinInfo {
+  text-align: left;
+  margin: 8px 0 12px;
+  padding: 6px 14px;
+}
+.pinInfo summary {
+  font-size: 14px;
+  padding: 6px 0;
+}
+.pinInfo p {
+  font-size: 14px;
+  margin: 4px 0 8px;
+}
+.checklist {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.checkItem {
+  font-size: 15px;
+  color: #a9bdb8;
+}
+.checkItem.done {
+  color: #ece7dc;
+}
+.adminTabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.adminTabs button {
+  flex: 1 1 110px;
+}
+.statusPill {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.statusPill.ready {
+  background: #1e4239;
+  color: #b7e4c7;
+  border: 1px solid #3c7a69;
+}
+.statusPill.waiting {
+  background: #2b2418;
+  color: var(--gold);
+  border: 1px solid #6b5835;
 }

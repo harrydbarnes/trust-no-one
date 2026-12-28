@@ -23,6 +23,7 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { chips, key, lock, day, type Episode, type PickRow } from "./engine";
+
 const app = initializeApp(JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG));
 const auth = getAuth(app),
   db = initializeFirestore(app, {
@@ -34,6 +35,7 @@ if (import.meta.env.DEV && import.meta.env.VITE_EMULATORS === "1") {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
 }
+
 const ref = (p: string) => doc(db, p);
 const read = async (p: string) => (await getDoc(ref(p))).data();
 async function list(p: string) {
@@ -41,12 +43,68 @@ async function list(p: string) {
     (await getDocs(collection(db, p))).docs.map((x) => [x.id, x.data()]),
   );
 }
+const scope = (leagueId: string, path: string) =>
+  leagueId ? "leagues/" + leagueId + "/" + path : path;
+
+export type InviteMeta = {
+  leagueId: string;
+  leagueName: string;
+  hostName: string;
+  playerCount: number;
+  names: Record<string, any>;
+};
+
 export const directory = (code: string) => list("doors/" + code + "/names");
+
+export async function inviteMeta(code: string): Promise<InviteMeta> {
+  const [door, names] = await Promise.all([
+    read("doors/" + code).catch(() => undefined),
+    directory(code),
+  ]);
+  return {
+    leagueId: door?.leagueId || "",
+    leagueName: door?.leagueName || "Trust No One",
+    hostName: door?.hostName || "",
+    playerCount: Object.keys(names).length,
+    names,
+  };
+}
+
 export const logout = () => signOut(auth);
+
+function generateRecoveryCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  const raw = Array.from(bytes, (b) => chars[b % chars.length]).join("");
+  return raw.slice(0, 4) + "-" + raw.slice(4);
+}
+
+async function digest(v: string) {
+  return Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(v.trim().toLowerCase()),
+      ),
+    ),
+  ).join("-");
+}
+
+export async function recoveryDigest(code: string) {
+  const normalized = code.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const buf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("tno-recovery:" + normalized),
+  );
+  return Array.from(new Uint8Array(buf), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 async function credential(pin: string, token: string) {
   if (!/^[0-9]{4,6}$/.test(pin)) throw Error("Use 4 to 6 digits.");
   const bytes = new TextEncoder();
-  const key = await crypto.subtle.importKey(
+  const k = await crypto.subtle.importKey(
     "raw",
     bytes.encode(pin),
     "PBKDF2",
@@ -60,61 +118,281 @@ async function credential(pin: string, token: string) {
       iterations: 310000,
       hash: "SHA-256",
     },
-    key,
+    k,
     256,
   );
   return btoa(String.fromCharCode(...new Uint8Array(bits)));
 }
+
+const leagueKey = (leagueId: string) => leagueId || "legacy";
+
+type LeagueEntry = { leagueId: string; id: string; code: string; name?: string };
+
+function readLeaguesMap(acc: any): Record<string, { id: string; code: string; name?: string }> {
+  const out: Record<string, { id: string; code: string; name?: string }> = {};
+  if (acc?.leagues && typeof acc.leagues === "object" && !Array.isArray(acc.leagues)) {
+    for (const [k, v] of Object.entries<any>(acc.leagues)) {
+      if (typeof v === "string") {
+        out[k] = { id: v, code: k === (acc.leagueId || "legacy") ? acc.code || "" : "" };
+      } else if (v && typeof v === "object" && typeof v.id === "string") {
+        out[k] = {
+          id: v.id,
+          code: typeof v.code === "string" ? v.code : "",
+          ...(typeof v.name === "string" && v.name ? { name: v.name } : {}),
+        };
+      }
+    }
+  } else if (Array.isArray(acc?.leagues)) {
+    for (const v of acc.leagues) {
+      if (v && typeof v.id === "string") {
+        out[leagueKey(v.leagueId || "")] = {
+          id: v.id,
+          code: typeof v.code === "string" ? v.code : "",
+          ...(typeof v.name === "string" && v.name ? { name: v.name } : {}),
+        };
+      }
+    }
+  } else if (acc?.id) {
+    out[leagueKey(acc.leagueId || "")] = {
+      id: acc.id,
+      code: acc.code || "",
+    };
+  }
+  return out;
+}
+
+function listLeaguesFromMap(acc: any): LeagueEntry[] {
+  return Object.entries(readLeaguesMap(acc)).map(([k, v]) => ({
+    leagueId: k === "legacy" ? "" : k,
+    id: v.id,
+    code: v.code,
+    ...(v.name ? { name: v.name } : {}),
+  }));
+}
+
+export const signedIn = () => !!auth.currentUser;
+
+async function existingAuthDoor(existingAccount: any): Promise<{ login: string; version: number } | null> {
+  const emailToken = auth.currentUser?.email?.split("@")[0] || "";
+  if (!emailToken || !/^[a-f0-9-]{36}$/i.test(emailToken)) return null;
+  let version = 2;
+  if (existingAccount?.code && existingAccount?.id) {
+    const door = await read("doors/" + existingAccount.code + "/names/" + existingAccount.id).catch(() => undefined);
+    if (door?.version === 1 || door?.version === 2) version = door.version;
+    else if (door && !("version" in door)) version = 1;
+  }
+  return { login: emailToken, version };
+}
+
+export async function createLeague(
+  leagueName: string,
+  playerId: string,
+  pin: string,
+) {
+  const cleanName = leagueName.trim().slice(0, 60);
+  if (!cleanName) throw Error("Enter a league name.");
+  const id = playerId.toLowerCase();
+  if (!/^[a-z0-9_-]{1,20}$/.test(id))
+    throw Error("Use letters, numbers, dash or underscore.");
+
+  const leagueId =
+    "l_" +
+    Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+  const code = crypto.randomUUID();
+  const recoveryCode = generateRecoveryCode();
+  const recoveryHash = await recoveryDigest(recoveryCode);
+
+  let uid = auth.currentUser?.uid;
+  let token: string = crypto.randomUUID();
+  let version = 2;
+  let existingAccount: any = null;
+  if (uid) {
+    existingAccount = await read("accounts/" + uid).catch(() => null);
+  }
+  if (!uid || !existingAccount) {
+    const user = (
+      await createUserWithEmailAndPassword(
+        auth,
+        token + "@trust.invalid",
+        await credential(pin, token),
+      )
+    ).user;
+    uid = user.uid;
+  } else {
+    const doorCred = await existingAuthDoor(existingAccount);
+    if (doorCred) {
+      token = doorCred.login;
+      version = doorCred.version;
+    }
+  }
+
+  const nextLeagues = readLeaguesMap(existingAccount);
+  nextLeagues[leagueKey(leagueId)] = { id, code, name: cleanName };
+
+  const w = writeBatch(db);
+  w.set(ref("leagues/" + leagueId), {
+    name: cleanName,
+    code,
+    hostUid: uid,
+    hostName: id,
+    created: serverTimestamp(),
+  });
+  w.set(ref("leagues/" + leagueId + "/hosts/" + uid), {
+    name: id,
+    added: serverTimestamp(),
+  });
+  w.set(ref("leagues/" + leagueId + "/players/" + id), {
+    uid,
+    seen: 0,
+    joined: serverTimestamp(),
+  });
+  w.set(ref("doors/" + code), {
+    leagueId,
+    leagueName: cleanName,
+    hostName: id,
+  });
+  w.set(ref("doors/" + code + "/names/" + id), {
+    login: token,
+    name: id,
+    version,
+    recoveryHash,
+  });
+  w.set(ref("accounts/" + uid), {
+    id,
+    code,
+    leagueId,
+    leagues: nextLeagues,
+  });
+  try {
+    await w.commit();
+  } catch (e) {
+    if (!existingAccount) await logout();
+    throw e;
+  }
+  return { leagueId, code, recoveryCode };
+}
+
 export async function login(
   id: string,
   pin: string,
   code: string,
   existing?: any,
   reset = "",
-) {
-  if (existing && !reset) {
+  leagueId = "",
+  recoveryCode = "",
+  leagueName = "",
+): Promise<{ recoveryCode?: string }> {
+  if (existing && !reset && !recoveryCode) {
     const email = existing.login + "@trust.invalid";
-    return signInWithEmailAndPassword(
+    await signInWithEmailAndPassword(
       auth,
       email,
       existing.version === 2 ? await credential(pin, existing.login) : pin,
     );
+    return {};
   }
-  const token = crypto.randomUUID();
-  const user = (
-    await createUserWithEmailAndPassword(
-      auth,
-      token + "@trust.invalid",
-      await credential(pin, token),
-    )
-  ).user;
-  const uid = user.uid;
+  let token: string = crypto.randomUUID();
+  let version = 2;
+  const newRecoveryCode = generateRecoveryCode();
+  const recoveryHash = await recoveryDigest(newRecoveryCode);
+  const recoveryCheck = recoveryCode
+    ? await recoveryDigest(recoveryCode)
+    : "";
+
+  let uid = auth.currentUser?.uid;
+  let existingAccount: any = null;
+  if (uid && !reset && !recoveryCheck) {
+    existingAccount = await read("accounts/" + uid).catch(() => null);
+  }
+  const reuseAuth = !!existingAccount && !reset && !recoveryCheck;
+  if (!reuseAuth) {
+    const user = (
+      await createUserWithEmailAndPassword(
+        auth,
+        token + "@trust.invalid",
+        await credential(pin, token),
+      )
+    ).user;
+    uid = user.uid;
+  } else {
+    const doorCred = await existingAuthDoor(existingAccount);
+    if (doorCred) {
+      token = doorCred.login;
+      version = doorCred.version;
+    }
+  }
+
+  const nextLeagues = readLeaguesMap(existingAccount);
+  const entryName =
+    leagueName && leagueName !== "Trust No One"
+      ? leagueName
+      : !leagueId
+        ? "Trust No One"
+        : "";
+  nextLeagues[leagueKey(leagueId)] = {
+    id,
+    code,
+    ...(entryName ? { name: entryName } : {}),
+  };
+
   const w = writeBatch(db);
-  w.set(ref("accounts/" + uid), { id, code, ...(reset ? { reset } : {}) });
+  const accData: any = {
+    id,
+    code,
+    leagueId,
+    leagues: nextLeagues,
+    ...(reset ? { reset } : {}),
+    ...(recoveryCheck ? { recovery: recoveryCheck } : {}),
+  };
+  w.set(ref("accounts/" + uid), accData);
   w.set(ref("doors/" + code + "/names/" + id), {
     login: token,
     name: id,
-    version: 2,
+    version,
+    recoveryHash,
   });
-  if (reset) w.update(ref("players/" + id), { uid });
-  else w.set(ref("players/" + id), { uid, seen: 0, joined: serverTimestamp() });
+  const playerPath = scope(leagueId, "players/" + id);
+  if (reset || recoveryCheck) w.update(ref(playerPath), { uid });
+  else w.set(ref(playerPath), { uid, seen: 0, joined: serverTimestamp() });
   try {
     await w.commit();
   } catch (e) {
-    await logout();
+    if (!reuseAuth) await logout();
     if (reset)
       throw Error(
         "Recovery link expired or already used. Ask your host for another.",
       );
+    if (recoveryCheck)
+      throw Error("Recovery code did not match. Check the code and try again.");
     throw e;
   }
+  return { recoveryCode: newRecoveryCode };
 }
-export async function recovery(code: string, id: string) {
-  const uid = (await read("players/" + id))?.uid;
+
+export async function switchLeague(leagueId: string) {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return false;
+  const acc = await read("accounts/" + uid);
+  if (!acc) return false;
+  const map = readLeaguesMap(acc);
+  const found = map[leagueKey(leagueId)];
+  if (!found) return false;
+  await updateDoc(ref("accounts/" + uid), {
+    leagueId: leagueId || "",
+    id: found.id,
+    code: found.code,
+  });
+  return true;
+}
+
+export async function recovery(code: string, id: string, leagueId = "") {
+  const uid = (await read(scope(leagueId, "players/" + id)))?.uid;
   if (!uid || uid === auth.currentUser?.uid)
     throw Error("Select an active player.");
   const token = crypto.randomUUID();
-  await put("resets/" + id, {
+  await put(scope(leagueId, "resets/" + id), {
     token,
     uid,
     code,
@@ -124,17 +402,20 @@ export async function recovery(code: string, id: string) {
     location.origin + location.pathname + "#" + code + "." + id + "." + token
   );
 }
+
 export async function load(target: any) {
   const s: any = { ...target };
   await auth.authStateReady();
   const uid = auth.currentUser?.uid;
   if (!uid) return false;
-  const id = (await read("accounts/" + uid))?.id;
+  const acc = await read("accounts/" + uid);
+  const id = acc?.id;
   if (!id) {
     await logout();
     return false;
   }
-  const mine = await read("players/" + id).catch((err) => {
+  const leagueId: string = acc?.leagueId || "";
+  const mine = await read(scope(leagueId, "players/" + id)).catch((err) => {
     if (err.code !== "permission-denied") throw err;
     return undefined;
   });
@@ -142,24 +423,45 @@ export async function load(target: any) {
     await logout();
     return false;
   }
-  const [members, eps, cast, cfg, admin] = await Promise.all([
-    list("players"),
-    list("episodes"),
-    read("config/cast"),
-    read("config/private"),
-    read("admins/" + uid),
-  ]);
+  const [members, eps, cast, cfg, seriesAdmin, leagueDoc, hostDoc] =
+    await Promise.all([
+      list(scope(leagueId, "players")),
+      list("episodes"),
+      read("config/cast"),
+      leagueId ? Promise.resolve(undefined) : read("config/private"),
+      read("admins/" + uid),
+      leagueId ? read("leagues/" + leagueId) : Promise.resolve(undefined),
+      leagueId
+        ? read("leagues/" + leagueId + "/hosts/" + uid)
+        : Promise.resolve(undefined),
+    ]);
   if (members[id]?.uid !== uid) {
     await logout();
     return false;
   }
   let seen = members[id].seen;
   answers = [];
+  const isSeriesAdmin = !!seriesAdmin;
+  const isHost = isSeriesAdmin || !!hostDoc || leagueDoc?.hostUid === uid;
+  const submitted: Record<string, string> = {};
+  for (const [pid, pdata] of Object.entries<any>(members)) {
+    if (pdata.uid !== null && pdata.submittedEp)
+      submitted[pid] = pdata.submittedEp;
+  }
+  const myLeagues = listLeaguesFromMap(acc);
+
   Object.assign(s, {
     id,
     seen,
-    admin: !!admin,
-    code: cfg?.code,
+    leagueId,
+    leagueName: leagueDoc?.name || "Trust No One",
+    hostName: leagueDoc?.hostName || "",
+    isHost,
+    isSeriesAdmin,
+    admin: isHost || isSeriesAdmin,
+    myLeagues,
+    submitted,
+    code: leagueId ? leagueDoc?.code || acc.code || "" : cfg?.code || "",
     cast: cast?.names || [],
     players: Object.keys(members).filter((i) => members[i].uid !== null),
     late: Object.keys(members).filter(
@@ -174,7 +476,7 @@ export async function load(target: any) {
   });
   await Promise.all(
     s.eps.map(async (e: Episode) => {
-      let path = "episodes/" + e.id;
+      let path = scope(leagueId, "episodes/" + e.id);
       if (+e.id <= seen) {
         let result = await read("results/" + e.id);
         let ps = await list(path + "/picks");
@@ -206,13 +508,21 @@ export async function load(target: any) {
       },
       async (_, n) => {
         const date = day(start + n * 86400000),
-          key = "archive:" + app.options.projectId + ":" + date;
-        let rows = localStorage.getItem(key);
+          cacheKey =
+            "archive:" +
+            app.options.projectId +
+            ":" +
+            (leagueId || "default") +
+            ":" +
+            date;
+        let rows = localStorage.getItem(cacheKey);
         if (!rows) {
           rows = JSON.stringify(
-            Object.values(await list("games/" + date + "/scores")),
+            Object.values(
+              await list(scope(leagueId, "games/" + date + "/scores")),
+            ),
           );
-          if (date < day(Date.now())) localStorage.setItem(key, rows);
+          if (date < day(Date.now())) localStorage.setItem(cacheKey, rows);
         }
         s.games.push(...JSON.parse(rows));
       },
@@ -221,11 +531,18 @@ export async function load(target: any) {
   Object.assign(target, s);
   return true;
 }
-export async function save(e: Episode, i: string, p: PickRow, old?: PickRow) {
+
+export async function save(
+  e: Episode,
+  i: string,
+  p: PickRow,
+  old?: PickRow,
+  leagueId = "",
+) {
   let w = writeBatch(db),
-    prefix = "episodes/" + e.id,
+    prefix = scope(leagueId, "episodes/" + e.id),
     hidden = p.chip === chips[4],
-    ledger = "players/" + i + "/chips/";
+    ledger = scope(leagueId, "players/" + i + "/chips/");
   let token = p.chip && !hidden ? key(e, p.chip) : "";
   w.set(ref(prefix + "/picks/" + i), {
     ...p,
@@ -233,43 +550,60 @@ export async function save(e: Episode, i: string, p: PickRow, old?: PickRow) {
     token,
   });
   w.set(ref(prefix + "/hidden/" + i), { active: hidden });
+  w.update(ref(scope(leagueId, "players/" + i)), { submittedEp: e.id });
   if (old?.chip && old.chip !== p.chip)
     w.delete(ref(ledger + key(e, old.chip)));
   if (p.chip) w.set(ref(ledger + key(e, p.chip)), { e: e.id });
   await w.commit();
 }
-export const seen = (id: string, n: number) =>
-  updateDoc(ref("players/" + id), { seen: n });
+
+export const seen = (id: string, n: number, leagueId = "") =>
+  updateDoc(ref(scope(leagueId, "players/" + id)), { seen: n });
+
 export const put = (path: string, data: any) => setDoc(ref(path), data);
+
+export const saveGameScore = (
+  date: string,
+  id: string,
+  game: string,
+  row: any,
+  leagueId = "",
+) => put(scope(leagueId, "games/" + date + "/scores/" + id + "_" + game), row);
+
 export const schedule = (e: Episode) =>
   put("episodes/" + e.id, { ...e, lock: Timestamp.fromMillis(lock(e)) });
-export async function rotate(code: string, next: string) {
+
+export async function rotate(
+  code: string,
+  nextCode: string,
+  leagueId = "",
+  leagueName = "",
+  hostName = "",
+) {
   let w = writeBatch(db),
     names = await directory(code);
   for (let i in names) {
-    w.set(ref("doors/" + next + "/names/" + i), names[i]);
+    w.set(ref("doors/" + nextCode + "/names/" + i), names[i]);
     w.delete(ref("doors/" + code + "/names/" + i));
   }
-  w.set(ref("config/private"), { code: next });
+  if (leagueId) {
+    w.update(ref("leagues/" + leagueId), { code: nextCode });
+    w.set(ref("doors/" + nextCode), { leagueId, leagueName, hostName });
+    w.delete(ref("doors/" + code));
+  } else {
+    w.set(ref("config/private"), { code: nextCode });
+  }
   await w.commit();
 }
-export async function removePlayer(code: string, id: string) {
+
+export async function removePlayer(code: string, id: string, leagueId = "") {
   let w = writeBatch(db);
-  w.update(ref("players/" + id), { uid: null });
+  w.update(ref(scope(leagueId, "players/" + id)), { uid: null });
   let r = ref("doors/" + code + "/names/" + id);
   w.delete(r);
   await w.commit();
 }
-async function digest(v: string) {
-  return Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(v.trim().toLowerCase()),
-      ),
-    ),
-  ).join("-");
-}
+
 let answers: string[] = [];
 export function challenge() {
   return answers.length > 0;
@@ -298,7 +632,8 @@ export function observe(
   offline: () => void,
 ) {
   const today = day(Date.now());
-  const next = [s.id, s.seen, today, s.eps.length].join(":");
+  const leagueId: string = s.leagueId || "";
+  const next = [s.id, leagueId, s.seen, today, s.eps.length].join(":");
   if (signature === next) return;
   stops.forEach((stop) => stop());
   stops = [];
@@ -332,7 +667,7 @@ export function observe(
   );
   stops.push(
     onSnapshot(
-      collection(db, "players"),
+      collection(db, scope(leagueId, "players")),
       options,
       (x) => {
         if (!x.metadata.fromCache && !x.metadata.hasPendingWrites)
@@ -346,15 +681,16 @@ export function observe(
       offline,
     ),
   );
-  for (const name of [
+  const watchedPaths = [
     "config/cast",
-    "config/private",
+    leagueId ? "leagues/" + leagueId : "config/private",
     ...s.eps.slice(0, s.seen).map((e: Episode) => "results/" + e.id),
-  ]) {
-    const check = compare(
+  ];
+  for (const name of watchedPaths) {
+    const checkVal = compare(
       name === "config/cast"
         ? s.cast
-        : name === "config/private"
+        : name === "config/private" || name === "leagues/" + leagueId
           ? s.code
           : s.rs[name.split("/")[1]],
     );
@@ -364,10 +700,10 @@ export function observe(
         options,
         (x) => {
           if (!x.metadata.fromCache && !x.metadata.hasPendingWrites)
-            check(
+            checkVal(
               name === "config/cast"
                 ? x.data()?.names || []
-                : name === "config/private"
+                : name === "config/private" || name === "leagues/" + leagueId
                   ? x.data()?.code
                   : x.data(),
             );
@@ -378,7 +714,7 @@ export function observe(
   }
   stops.push(
     onSnapshot(
-      collection(db, "games/" + today + "/scores"),
+      collection(db, scope(leagueId, "games/" + today + "/scores")),
       options,
       (x) => {
         if (!x.metadata.hasPendingWrites && !x.metadata.fromCache)

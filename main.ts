@@ -17,6 +17,13 @@ import { sfx } from "./music";
 type State = {
   id: string;
   admin: boolean;
+  isHost: boolean;
+  isSeriesAdmin: boolean;
+  leagueId: string;
+  leagueName: string;
+  hostName: string;
+  myLeagues: Array<{ leagueId: string; id: string; code: string; name?: string }>;
+  submitted: Record<string, string>;
   seen: number;
   code: string;
   eps: Episode[];
@@ -41,6 +48,13 @@ const fake =
 const blank = (): State => ({
   id: "",
   admin: false,
+  isHost: false,
+  isSeriesAdmin: false,
+  leagueId: "",
+  leagueName: "Trust No One",
+  hostName: "",
+  myLeagues: [],
+  submitted: {},
   seen: 0,
   code: "",
   eps: [],
@@ -58,6 +72,9 @@ let s: State = demo
   ? JSON.parse(localStorage.rehearsal || "null") || {
       ...blank(),
       admin: true,
+      isHost: true,
+      isSeriesAdmin: true,
+      leagueName: "Rehearsal Round Table",
       eps: [
         ...seed,
         { date: "2027-01-09", id: "6", closed: false, final: false },
@@ -69,11 +86,12 @@ let s: State = demo
   : blank();
 let cloud: typeof import("./cloud") | undefined;
 let page = "Picks",
+  adminTab: "League" | "Episodes" | "Results" | "Advanced" = "League",
   attempts = 0,
   entry = "",
   directory: Record<string, any> = {},
   busy = false;
-const [code, resetName, resetSecret] = (
+let [code, resetName, resetSecret] = (
   location.hash.slice(1) ||
   localStorage.invite ||
   ""
@@ -86,6 +104,32 @@ let recovering = !!(
 if (recovering) entry = resetName;
 let recoveryLink = "",
   recoveryName = "";
+let inviteInfo = {
+  leagueId: "",
+  leagueName: "Trust No One",
+  hostName: "",
+  playerCount: 0,
+};
+type FlowStep =
+  | "home"
+  | "create1"
+  | "create2"
+  | "create3"
+  | "joinCode"
+  | "invite1"
+  | "invite2"
+  | "invite3"
+  | "invite4";
+let flow: FlowStep = "home";
+let signInMode = false;
+let selfRecoverMode = false;
+let newLeagueName = "";
+let justJoined: {
+  name: string;
+  leagueName: string;
+  recoveryCode: string;
+  isHost: boolean;
+} | null = null;
 const app = document.querySelector<HTMLElement>("#app")!;
 const now = () => (demo ? s.clock : Date.now());
 const aired = () => s.eps.filter((e) => lock(e) <= now()).length;
@@ -98,19 +142,25 @@ const esc = (v: any) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-const btn = (action: string, title: string, cls = "") =>
-  `<button type="button" data-act="${esc(action)}" class="${cls}">${esc(title)}</button>`;
+const btn = (action: string, title: string, cls = "", ariaLabel = "") =>
+  `<button type="button" data-act="${esc(action)}" class="${cls}"${ariaLabel ? ` aria-label="${esc(ariaLabel)}"` : ""}>${esc(title)}</button>`;
 const submit = (title: string) => `<button class="primary">${title}</button>`;
-const input = (name: string, title: string, value: any = "", opts = "") =>
-  `<label>${esc(title)}<input name="${name}" value="${esc(value)}" ${opts}></label>`;
+const fieldId = (name: string) =>
+  "field-" + name.replace(/[^a-zA-Z0-9_-]/g, "");
+const input = (name: string, title: string, value: any = "", opts = "") => {
+  const id = fieldId(name);
+  return `<label for="${id}">${esc(title)}<input id="${id}" name="${name}" value="${esc(value)}" ${opts}></label>`;
+};
 const sel = (
   name: string,
   title: string,
   options: string[],
   value = "",
   required = false,
-) =>
-  `<label>${esc(title)}<select name="${name}" ${required ? "required" : ""}><option value="">${required ? "Choose…" : "None"}</option>${options.map((x) => `<option ${x === value ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>`;
+) => {
+  const id = fieldId(name);
+  return `<label for="${id}">${esc(title)}<select id="${id}" name="${name}" ${required ? "required" : ""}><option value="">${required ? "Choose…" : "None"}</option>${options.map((x) => `<option ${x === value ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>`;
+};
 const panel = (body: string) => '<section class="panel">' + body + "</section>";
 const hero = (label: string, title: string, compact = true) =>
   `<div class="hero ${compact ? "compact" : ""}"><div class="eyebrow">${label}</div><h1>${title}</h1></div>`;
@@ -163,38 +213,213 @@ async function run(fn: () => Promise<any>) {
   }
 }
 let opened = demo || recovering || !!localStorage.castleOpened;
-function join() {
-  if (!opened && cloud && localStorage.invite) {
-    return `<section class="summons"><div class="mist"></div><div class="letterbox"><div class="eyebrow">The Traitors UK · Series 5</div><h1>Trust No One</h1><p>Join our predictions league. Watch the new series on BBC One and guess who gets banished or murdered each episode.</p><button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button><div class="eyebrow">Break the seal</div></div></section>
- <div class="join">${btn("openGate", "Open invitation", "quiet")} ${btn("demo", "Try a rehearsal", "quiet")}</div>`;
-  }
+function formatLockCountdown(ms: number) {
+  const diff = Math.max(0, ms - now());
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  if (days > 0) return `${days} day${days === 1 ? "" : "s"}, ${hours} hour${hours === 1 ? "" : "s"}`;
+  if (hours > 0) return `${hours} hour${hours === 1 ? "" : "s"}, ${mins} min${mins === 1 ? "" : "s"}`;
+  return `${Math.max(1, mins)} min${mins === 1 ? "" : "s"}`;
+}
 
-  let returning = !recovering && directory[entry]?.login;
+function join() {
   const inApp =
     !demo &&
     /FBAN|FBAV|Instagram|WhatsApp|Messenger|Line\//i.test(navigator.userAgent);
+  const inAppBanner = inApp
+    ? '<div class="inAppNote"><strong>Opened inside an app?</strong> Tap the menu (⋯) and choose <strong>Open in Safari or Chrome</strong> so you stay signed in. Your invitation link stays in the address bar.</div>'
+    : "";
+
+  // Rehearsal quick-entry
+  if (demo) {
+    return (
+      hero("Rehearsal · fictional cast", "Trust No One", false) +
+      `<div class="join">${panel(
+        `<h2>Enter the rehearsal castle</h2><p>Practice making predictions, playing chips, and revealing results with a fictional cast.</p>
+        <form id="join" method="post">${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username"')}${submit("Enter rehearsal")}</form>`,
+      )}${btn("exit", "Leave rehearsal", "quiet")}</div>`
+    );
+  }
+
+  // Screen 4: Successful entry (both league creation step 3 & invitation join step 4)
+  if (justJoined && (flow === "create3" || flow === "invite4")) {
+    const firstEp = s.eps[0];
+    const hasCast = remaining().length > 0;
+    const isHostFlow = flow === "create3";
+    return (
+      hero(
+        isHostFlow ? "League created" : "Welcome to the castle",
+        isHostFlow ? "Your Round Table awaits" : "You’re in, " + esc(cap(justJoined.name)) + ".",
+        true,
+      ) +
+      `<div class="join">${panel(
+        `<div class="eyebrow">${esc(justJoined.leagueName)}</div>
+        <p>${
+          isHostFlow
+            ? `${s.players.length} player${s.players.length === 1 ? "" : "s"} · You’re the host`
+            : `You’ve joined <strong>${esc(justJoined.leagueName)}</strong>.`
+        }</p>
+        ${
+          firstEp && lock(firstEp) > now()
+            ? `<p>Your first predictions lock in <strong>${formatLockCountdown(lock(firstEp))}</strong>.</p>`
+            : ""
+        }
+        ${
+          justJoined.recoveryCode
+            ? `<div class="recoveryBox"><div class="eyebrow">Your recovery code</div><p>Save this code in case you forget your PIN or switch devices.</p><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code> ${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}</div>`
+            : ""
+        }
+        ${
+          isHostFlow
+            ? `<div class="stack">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("enterGame", hasCast ? "Make my predictions" : "Enter your league", "quiet")}</div>`
+            : hasCast
+              ? btn("enterGame", "Make my predictions", "primary")
+              : `<div class="stack">${btn("ics", "Add deadline to calendar", "primary")}${btn("enterGame", "Enter the castle")}${btn("demo", "Try a rehearsal", "quiet")}</div>`
+        }`,
+      )}</div>`
+    );
+  }
+
+  // Step 1: Name your league
+  if (flow === "create1") {
+    return (
+      hero("Create a private league · Step 1 of 2", "Gather your Faithful", true) +
+      `<div class="join">${panel(
+        `<p>Give your private league a name. You’ll get a private invite link to share with friends immediately.</p>
+        <form id="createStep1" method="post">${input("leagueName", "League name", newLeagueName, 'required maxlength="60" placeholder="The Barnes Round Table"')}${submit("Continue")}</form>
+        ${btn("flow:home", "← Back", "quiet")}`,
+      )}</div>`
+    );
+  }
+
+  // Step 2: Create your player (host)
+  if (flow === "create2") {
+    return (
+      hero("Create a private league · Step 2 of 2", esc(newLeagueName), true) +
+      `<div class="join">${panel(
+        `<h2>Create your player</h2>
+        <p>You’ll automatically become the host of <strong>${esc(newLeagueName)}</strong> so you can invite friends and manage members. Cast, schedule and official results update automatically.</p>
+        ${cloud?.signedIn() ? `<p class="draftNote"><small>You’re already signed in on this device. Enter your existing PIN so it stays in sync across devices.</small></p>` : ""}
+        <form id="createStep2" method="post">
+        ${input("id", "Your display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" placeholder="e.g. Harry"')}
+        ${input("pin", cloud?.signedIn() ? "Your existing PIN · 4 to 6 digits" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (cloud?.signedIn() ? "current-password" : "new-password") + '"')}
+        <details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Your PIN lets you sign back in on any device. It’s converted into a secure password on your device before signing in, so nobody else can see it. You’ll also get a personal recovery code.</p></details>
+        ${submit("Create league")}</form>
+        ${btn("flow:create1", "← Back", "quiet")}`,
+      )}</div>`
+    );
+  }
+
+  // Join by invite code / Returning player lookup
+  if (flow === "joinCode") {
+    return (
+      hero("The Traitors · Series 5", signInMode ? "Return to your league" : "Join a league", true) +
+      `<div class="join">${panel(
+        `<p>${signInMode ? "Paste your league’s invitation link or code to sign back in." : "Paste the invitation link or code your host shared with you."}</p>
+        <form id="enterCode" method="post">${input("code", "Invitation link or code", "", 'required placeholder="Paste link or code…"')}${submit("Continue")}</form>
+        ${btn("flow:home", "← Back", "quiet")}`,
+      )}</div>`
+    );
+  }
+
+  // Invitation Screen 1: Personalised invitation with wax seal
+  if (flow === "invite1" && code) {
+    const count = inviteInfo.playerCount || Object.keys(directory).length;
+    const hostLine = inviteInfo.hostName
+      ? `${esc(cap(inviteInfo.hostName))} has invited you to join a private prediction league for The Traitors.`
+      : `You’ve been invited to join a private prediction league for The Traitors.`;
+    return (
+      `${inAppBanner}<section class="summons"><div class="mist"></div><div class="letterbox">
+        <div class="eyebrow">You’re faithfully invited</div>
+        <h1>${esc(inviteInfo.leagueName)}</h1>
+        <p>${hostLine}</p>
+        ${count > 0 ? `<p class="playerCount"><strong>${count}</strong> player${count === 1 ? " has" : "s have"} already joined.</p>` : ""}
+        <button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button>
+        <div class="eyebrow">Break the seal</div>
+      </div></section>
+      <div class="join">${btn("openGate", "Break the seal", "quiet")} ${btn("signInDirect", "Already playing? Sign in", "quiet")}</div>`
+    );
+  }
+
+  // Invitation Screen 2: How it works (skippable)
+  if (flow === "invite2" && code) {
+    return (
+      hero(esc(inviteInfo.leagueName), "How it works", true) +
+      `<div class="join">${panel(
+        `<div class="onboardCards">
+          <div class="onboardCard"><span>🔮</span><div><strong>Make your predictions</strong><p>Before each episode, predict who will be murdered and banished.</p></div></div>
+          <div class="onboardCard"><span>📺</span><div><strong>Watch the show</strong><p>Your predictions lock at 8pm. Watch live or catch up whenever you like.</p></div></div>
+          <div class="onboardCard"><span>🕯️</span><div><strong>Reveal your fate</strong><p>Once you’ve watched, break the seal to reveal your points and see how your friends performed.</p></div></div>
+          <div class="onboardCard"><span>🏆</span><div><strong>Win the league</strong><p>Earn points throughout the series. Whoever finishes with the most wins.</p></div></div>
+        </div>
+        ${btn("flow:invite3", "Take my seat", "primary")}
+        ${btn("signInDirect", "Already playing? Sign in", "quiet")}`,
+      )}</div>`
+    );
+  }
+
+  // Invitation Screen 3: Join the league / Sign in / Self-service recovery
+  if (flow === "invite3" && code) {
+    const returning = !recovering && (signInMode || !!directory[entry]?.login);
+    const leagueLabel = inviteInfo.leagueName || "the league";
+    return (
+      hero(esc(leagueLabel), recovering || selfRecoverMode ? "Reset your PIN" : returning ? "Welcome back" : "Take your seat", true) +
+      `<div class="join">${panel(
+        `${inAppBanner}
+        ${
+          returning && !recovering && !selfRecoverMode
+            ? `<p>Tap your name below and enter your PIN.</p>
+               <div class="chips">${Object.keys(directory)
+                 .map((i) => btn("name:" + i, cap(i), entry === i ? "active" : ""))
+                 .join("")}</div>`
+            : !recovering && !selfRecoverMode
+              ? `<p>What should we call you?</p>`
+              : `<p>${selfRecoverMode ? "Enter your name, your saved recovery code, and a new PIN." : "Choose a new PIN to regain access to your seat."}</p>`
+        }
+        <form id="join" method="post">
+          ${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" ' + (recovering || (returning && entry) ? "readonly" : ""))}
+          ${selfRecoverMode ? input("recoveryCode", "Recovery code", "", 'required placeholder="XXXX-XXXX" autocomplete="off"') : ""}
+          ${input("pin", returning && !selfRecoverMode && !recovering ? "Your game PIN" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (returning && !selfRecoverMode && !recovering ? "current-password" : "new-password") + '"')}
+          <details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Use a PIN you don’t use anywhere else. It’s converted into a secure password on your device before signing in via Firebase Authentication, so your host and other players can’t see it. This browser keeps you signed in.</p></details>
+          ${submit(
+            recovering || selfRecoverMode
+              ? "Save new PIN"
+              : returning
+                ? "Sign in"
+                : "Join " + esc(leagueLabel),
+          )}
+        </form>
+        <div class="joinLinks">
+          ${
+            !recovering
+              ? returning
+                ? btn("toggleSignIn", "New player? Join the league", "quiet") +
+                  " " +
+                  btn("toggleSelfRecover", selfRecoverMode ? "Use PIN instead" : "Forgot PIN? Use recovery code", "quiet")
+                : btn("toggleSignIn", "Already playing? Sign in", "quiet")
+              : ""
+          }
+        </div>`,
+      )}
+      ${btn("flow:home", "← All options", "quiet")}</div>`
+    );
+  }
+
+  // Default: Contextual Homepage (when visiting without an invite)
   return (
-    hero(
-      demo ? "Rehearsal · fictional cast" : "The Traitors UK · Series 5",
-      "Trust No One",
-      false,
-    ) +
+    hero("The Traitors · Series 5", "Trust No One", false) +
     `<div class="join">${panel(
-      !demo &&
-        (!cloud ||
-          (!localStorage.invite && !Object.keys(directory).length && !s.id))
-        ? "<h2>The gates are closed</h2><p>Open your private invitation to join the predictions league for the new series on BBC One.</p>"
-        : `${inApp ? '<div class="inAppNote"><strong>Opened inside an app?</strong> Tap the menu (⋯) and choose <strong>Open in Safari or Chrome</strong> so you stay signed in.</div>' : ""}<h2>${recovering ? "Reset your PIN" : returning ? "Welcome back" : "Enter the castle"}</h2><p>${returning ? "Your seat is waiting." : "Watch along on BBC One and predict what happens each episode. Bragging rights only."}</p>
- ${!recovering && !returning ? btn("help", "How does it work?", "quiet") : ""}
- <div class="chips">${(recovering ? [] : Object.keys(directory))
-   .map((i) => btn("name:" + i, i, entry === i ? "active" : ""))
-   .join("")}</div>
- <form id="join" method="post">${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" ' + (entry ? "readonly" : ""))}
- ${demo ? "" : input("pin", returning ? "Your game PIN" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (returning ? "current-password" : "new-password") + '"')}
- ${demo ? "" : '<small class="privacy">Use a PIN you don’t use anywhere else. Six digits are safer. Firebase Authentication checks your sign-in across devices. New PINs are converted into a password on your device first. Your host and other players can’t see your PIN. This browser keeps you signed in.</small>'}
- ${submit(recovering ? "Save new PIN" : returning ? "Return to the castle" : "Take my seat")}${entry && !recovering ? btn("name:", "Use another name", "quiet") : ""}</form>${demo ? "" : "<small>Forgotten your PIN? Ask the host for a private reset link. Opened from WhatsApp or Messenger? Open in Safari or Chrome to stay signed in.</small>"}`,
-    )}
- ${demo ? btn("exit", "Leave rehearsal", "quiet") : btn("demo", "Try a rehearsal →", "quiet")}</div>`
+      `<p class="tagline">Predict the banishments. Spot the Traitors. Outwit your friends.</p>
+      <div class="stack">
+        ${cloud ? btn("flow:create1", "Create a league", "primary") : ""}
+        ${cloud ? btn("flow:joinCode", "Join a league") : ""}
+      </div>
+      <div class="homeLinks">
+        ${btn("help", "How to play", "quiet")} · ${btn("demo", "Try a rehearsal", "quiet")}
+      </div>
+      ${cloud ? `<div class="homeReturn">${btn("returnLeague", "Already playing? Return to your league", "quiet")}</div>` : ""}`,
+    )}</div>`
   );
 }
 const visible = () => s.eps.slice(0, s.seen);
@@ -353,13 +578,31 @@ function summary(e: Episode, p: PickRow) {
 }
 function picks() {
   let e = next(),
-    points = scores()[s.id].total;
-  if (!e)
-    return panel(
-      s.eps.at(-1)?.final
-        ? "<h2>The game is over</h2>" + btn("League", "See the ceremony")
-        : "<h2>Awaiting the next air date</h2>",
+    allScores = scores(),
+    points = allScores[s.id].total,
+    rank =
+      1 +
+      Object.values(allScores).filter((row) => row.total > points).length,
+    hasResults = visible().some((ep) => !!s.rs[ep.id]);
+  const welcomeLine =
+    "Welcome back, " +
+    esc(cap(s.id)) +
+    " · " +
+    esc(s.leagueName) +
+    (hasResults ? " · #" + rank : "");
+  if (!e) {
+    const seriesOver = !!s.eps.at(-1)?.final;
+    return (
+      hero(welcomeLine, seriesOver ? "The game is over" : "Between episodes") +
+      panel(
+        seriesOver
+          ? "<h2>Final standings & awards</h2><p>The series is complete. See who outwitted the Round Table.</p>" +
+              btn("League", "See final standings & awards", "primary")
+          : "<h2>Awaiting the next air date</h2><p>The next episode schedule will appear here automatically once confirmed.</p>" +
+              btn("League", "View standings", "primary"),
+      )
     );
+  }
   let old = s.ps[e.id]?.[s.id],
     d = getDraft(e),
     p = old || empty(),
@@ -372,30 +615,34 @@ function picks() {
     .map((a) => key(a, s.ps[a.id][s.id].chip));
   return (
     hero(
-      "Episode " +
+      welcomeLine +
+        " · Episode " +
         e.id +
-        "　◆　" +
+        " · " +
         (e.final ? "Final" : +e.id <= 5 ? "Round I" : "Round II"),
       d
-        ? "Unsubmitted draft"
+        ? "Continue your predictions"
         : old
           ? editKey === draftKey(e)
-            ? "Edit your picks"
-            : "Your picks are in"
+            ? "Edit your predictions"
+            : "Your predictions are locked in ✓"
           : cast.length
-            ? "Make your picks"
+            ? "Make your predictions"
             : "The castle awaits",
     ) +
     (!localStorage[guideKey()]
-      ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet")}</div></div>`
+      ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
       : "") +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}${btn("ics", "Add to calendar (.ics)", "quiet")}</details></section>` +
     (old && !d && editKey !== draftKey(e)
       ? summary(e, old)
       : !cast.length
         ? panel(
-            "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced.</p>" +
-              "<small>Your first deadline is shown above.</small>",
+            "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Add the first deadline to your calendar and we’ll be ready as soon as the names are announced.</p>" +
+              '<div class="stack">' +
+              btn("ics", "Add deadline to calendar", "primary") +
+              (demo ? "" : btn("demo", "Try a rehearsal while you wait")) +
+              "</div>",
           )
         : `
  <form id="picks">
@@ -862,10 +1109,15 @@ function invite() {
   );
 }
 const url = () => location.origin + location.pathname + "?series=5#" + s.code;
-const message = () =>
-  now() < lock(seed[0])
-    ? "🗡️ I’ve set up a predictions league for the new series of The Traitors UK on BBC One. As we watch, we’ll predict who gets banished or murdered each episode. Reckon you can spot the Traitors? Get your first picks in before 8pm on 1 January."
-    : "🗡️ Join our predictions league for the new series of The Traitors UK on BBC One. Watch along and predict who gets banished or murdered each episode. Bragging rights only.";
+const message = () => {
+  const name =
+    s.leagueName && s.leagueName !== "Trust No One"
+      ? `“${s.leagueName}” — our `
+      : "our ";
+  return now() < lock(seed[0])
+    ? `🗡️ Join ${name}predictions league for the new series of The Traitors UK on BBC One. As we watch, we’ll predict who gets banished or murdered each episode. Reckon you can spot the Traitors? Get your first picks in before 8pm on 1 January.`
+    : `🗡️ Join ${name}predictions league for the new series of The Traitors UK on BBC One. Watch along and predict who gets banished or murdered each episode. Bragging rights only.`;
+};
 let feed: Feed | undefined,
   checkedAt = 0,
   checking = false;
@@ -949,125 +1201,245 @@ let draft = 0;
 function admin() {
   let e = s.eps[draft],
     r = e && s.rs[e.id];
-  return (
-    panel(
-      "<h1>Castle keeper</h1>" +
-        '<div class="chips">' +
-        btn("remind", "Copy 7pm reminder", "quiet") +
-        btn("backup", "Export backup JSON", "quiet") +
-        "</div>" +
-        (demo ? "" : '<div id="monitor">' + monitorPanel() + "</div>") +
-        (!s.eps.length ? btn("seed", "Install the first five dates") : "") +
-        '<form id="cast"><label>Cast · paste names separated by commas or lines<textarea required name="cast">' +
-        esc(s.cast.join(", ")) +
-        "</textarea></label>" +
-        btn("wiki", "Fetch from Wikipedia") +
-        submit("Confirm cast") +
-        "</form>",
-    ) +
-    panel(
-      "<h2>Air dates</h2>" +
+  const nextEp = next();
+  const hasSchedule = s.eps.length > 0;
+  const hasCast = s.cast.length > 0;
+  const hasFirstPicks = !!(s.eps[0] && (s.ps[s.eps[0].id]?.[s.id] || s.submitted[s.id]));
+  const checklistDone = hasSchedule && hasCast && hasFirstPicks && !!s.code;
+
+  const checklist = !checklistDone
+    ? panel(
+        `<div class="eyebrow">Host setup checklist</div>
+        <div class="checklist">
+          <div class="checkItem done">✅ League created · <strong>${esc(s.leagueName)}</strong></div>
+          <div class="checkItem ${hasSchedule ? "done" : ""}">${hasSchedule ? "✅ Episode schedule available" : "⏳ Awaiting episode schedule" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Episodes", "Install dates →", "quiet") : "")}</div>
+          <div class="checkItem ${s.code ? "done" : ""}">${s.code ? "✅" : "⏳"} Invitation ready</div>
+          <div class="checkItem ${hasCast ? "done" : ""}">${hasCast ? "✅ Cast announced" : "⏳ Awaiting cast announcement" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Advanced", "Enter cast →", "quiet") : "")}</div>
+          <div class="checkItem ${hasFirstPicks ? "done" : ""}">${hasFirstPicks ? "✅ First predictions submitted" : "☐ Make your first predictions" + (hasCast ? " " + btn("Picks", "Make picks →", "quiet") : "")}</div>
+        </div>`,
+      )
+    : "";
+
+  const tabs: Array<"League" | "Episodes" | "Results" | "Advanced"> = [
+    "League",
+    "Episodes",
+    "Results",
+    "Advanced",
+  ];
+  const subNav =
+    '<nav class="adminTabs" aria-label="Admin sections">' +
+    tabs
+      .map(
+        (t) =>
+          `<button type="button" data-act="${esc("adminTab:" + t)}" class="${adminTab === t ? "active" : ""}"${adminTab === t ? ' aria-current="page"' : ""}>${esc(t)}</button>`,
+      )
+      .join("") +
+    "</nav>";
+
+  let sectionBody = "";
+  if (adminTab === "League") {
+    const submittedCount = nextEp
+      ? s.players.filter((p) => s.submitted[p] === nextEp.id || s.ps[nextEp.id]?.[p]).length
+      : 0;
+    sectionBody =
+      panel(
+        `<h2>${esc(s.leagueName)}</h2>
+        <p>${s.players.length} member${s.players.length === 1 ? "" : "s"}${nextEp ? ` · <strong>${submittedCount} of ${s.players.length}</strong> submitted for Episode ${nextEp.id}` : ""}</p>
+        <div class="chips">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("remind", "Copy 7pm reminder", "quiet")}</div>` +
+          s.players
+            .map((i) => {
+              const ready = nextEp
+                ? s.submitted[i] === nextEp.id || !!s.ps[nextEp.id]?.[i]
+                : false;
+              const isMe = i === s.id;
+              return (
+                '<div class="row line"><span>' +
+                badge(i) +
+                (isMe ? " <small>(You)</small>" : "") +
+                (nextEp
+                  ? ' <span class="statusPill ' +
+                    (ready ? "ready" : "waiting") +
+                    '">' +
+                    (ready ? "Submitted ✓" : "Pending") +
+                    "</span>"
+                  : "") +
+                "</span><span>" +
+                (!isMe ? btn("remove:" + i, "Remove", "quiet", "Remove " + cap(i)) : "") +
+                "</span></div>"
+              );
+            })
+            .join(""),
+      );
+  } else if (adminTab === "Episodes") {
+    sectionBody = panel(
+      "<h2>Episode schedule</h2>" +
+        (!s.isSeriesAdmin && !demo
+          ? "<p>The episode schedule is maintained centrally for all leagues and updates automatically.</p>"
+          : "") +
+        (!s.eps.length && (s.isSeriesAdmin || demo)
+          ? btn("seed", "Install the first five dates", "primary")
+          : "") +
         s.eps
           .map(
             (a, i) =>
-              '<div class="row">Ep ' +
+              '<div class="row line"><span>Ep ' +
               a.id +
               " · " +
               time(a) +
               (a.final ? " · Final" : "") +
               (a.closed ? " · Murder closed" : "") +
-              btn("edit:" + i, "Manage") +
+              "</span>" +
+              (s.isSeriesAdmin || demo ? btn("edit:" + i, "Manage", "", "Manage Episode " + a.id) : "") +
               "</div>",
           )
           .join("") +
-        btn("edit:" + s.eps.length, "Add episode") +
-        '<form id="schedule"><h3>Episode ' +
-        (draft + 1) +
-        "</h3>" +
-        input(
-          "date",
-          "Air date",
-          e?.date,
-          'type="date" required ' + (e && lock(e) <= now() ? "readonly" : ""),
-        ) +
-        sel(
-          "closed",
-          "Murder pick",
-          ["Open", "Closed"],
-          e?.closed ? "Closed" : "Open",
-          true,
-        ) +
-        sel(
-          "final",
-          "Stage",
-          ["Regular", "Final"],
-          e?.final ? "Final" : "Regular",
-          true,
-        ) +
-        submit("Save schedule") +
-        "</form>",
-    ) +
-    (e && +e.id <= s.seen
-      ? panel(
-          '<form id="result"><h2>Episode ' +
-            e.id +
-            " results</h2><p>Comma-separated names. Leave void events blank.</p>" +
-            input("ban", "Banished", r?.ban) +
-            input("kill", "Murdered", r?.kill) +
-            input("offer", "Recruitment offered", r?.offer) +
-            input("departed", "Other departures", r?.departed) +
-            (e.id === "1"
-              ? input(
-                  "original",
-                  "Original Traitors, including secret",
-                  r?.original,
+        (s.isSeriesAdmin || demo
+          ? btn("edit:" + s.eps.length, "Add episode") +
+            '<form id="schedule"><h3>Episode ' +
+            (draft + 1) +
+            "</h3>" +
+            input(
+              "date",
+              "Air date",
+              e?.date,
+              'type="date" required ' +
+                (e && lock(e) <= now() ? "readonly" : ""),
+            ) +
+            sel(
+              "closed",
+              "Murder pick",
+              ["Open", "Closed"],
+              e?.closed ? "Closed" : "Open",
+              true,
+            ) +
+            sel(
+              "final",
+              "Stage",
+              ["Regular", "Final"],
+              e?.final ? "Final" : "Regular",
+              true,
+            ) +
+            submit("Save schedule") +
+            "</form>"
+          : ""),
+    );
+  } else if (adminTab === "Results") {
+    const watchedEps = s.eps.filter((a) => +a.id <= s.seen);
+    const epPicker = watchedEps.length
+      ? '<div class="chips">' +
+        watchedEps
+          .map((a) =>
+            btn(
+              "edit:" + (Number(a.id) - 1),
+              "Ep " + a.id + (s.rs[a.id] ? " ✓" : ""),
+              draft === Number(a.id) - 1 ? "active" : "",
+            ),
+          )
+          .join("") +
+        "</div>"
+      : "";
+    sectionBody =
+      (!s.isSeriesAdmin && !demo
+        ? panel(
+            "<h2>Official results</h2><p>Official episode results are published centrally by the Series Administrator and flow into your league automatically.</p>",
+          )
+        : (demo ? "" : panel('<div id="monitor">' + monitorPanel() + "</div>")) +
+          (e && +e.id <= s.seen
+            ? panel(
+                epPicker +
+                  '<form id="result"><h2>Episode ' +
+                  e.id +
+                  " results</h2><p>Comma-separated names. Leave void events blank.</p>" +
+                  input("ban", "Banished", r?.ban) +
+                  input("kill", "Murdered", r?.kill) +
+                  input("offer", "Recruitment offered", r?.offer) +
+                  input("departed", "Other departures", r?.departed) +
+                  (e.id === "1"
+                    ? input(
+                        "original",
+                        "Original Traitors, including secret",
+                        r?.original,
+                      )
+                    : "") +
+                  (e.final
+                    ? input(
+                        "removed",
+                        "Total Traitors removed",
+                        r?.removed,
+                        'type="number" min="0" required',
+                      ) +
+                      sel(
+                        "side",
+                        "Winners",
+                        ["Faithful", "Traitors"],
+                        r?.side,
+                        true,
+                      ) +
+                      input("last", "Prize winners", r?.last, "required")
+                    : "") +
+                  "<p>Check cliffhangers and recruitment offers against the broadcast. Only confirmed results affect points.</p>" +
+                  btn("wikiResults", "Fetch from Wikipedia") +
+                  submit("Confirm & publish results") +
+                  "</form>",
+              )
+            : panel(
+                "<h2>Results</h2><p>Watch and unlock an episode first, or select an episode under Episodes to enter results.</p>",
+              )));
+  } else {
+    sectionBody =
+      (s.isSeriesAdmin || demo
+        ? panel(
+            '<h2>Series cast</h2><form id="cast"><label for="field-cast">Cast · paste names separated by commas or lines<textarea id="field-cast" required name="cast">' +
+              esc(s.cast.join(", ")) +
+              "</textarea></label>" +
+              btn("wiki", "Fetch from Wikipedia") +
+              submit("Confirm cast") +
+              "</form>",
+          )
+        : "") +
+      panel(
+        "<h2>Recovery & invitations</h2>" +
+          (recoveryLink
+            ? '<div class="panel">Send privately to ' +
+              esc(recoveryName) +
+              " only. Expires in 30 minutes. The old PIN works until this link is used." +
+              input("recovery", "One-use link", recoveryLink, "readonly") +
+              btn("copyReset", "Copy private link") +
+              "</div>"
+            : "") +
+          (demo
+            ? ""
+            : s.players
+                .filter((i) => i !== s.id)
+                .map(
+                  (i) =>
+                    '<div class="row line">' +
+                    badge(i) +
+                    btn(
+                      "release:" + i,
+                      "Generate PIN reset link",
+                      "",
+                      "Generate PIN reset link for " + cap(i),
+                    ) +
+                    "</div>",
                 )
-              : "") +
-            (e.final
-              ? input(
-                  "removed",
-                  "Total Traitors removed",
-                  r?.removed,
-                  'type="number" min="0" required',
-                ) +
-                sel(
-                  "side",
-                  "Winners",
-                  ["Faithful", "Traitors"],
-                  r?.side,
-                  true,
-                ) +
-                input("last", "Prize winners", r?.last, "required")
-              : "") +
-            "<p>Check cliffhangers and recruitment offers against the broadcast. Only confirmed results affect points.</p>" +
-            btn("wikiResults", "Fetch from Wikipedia") +
-            submit("Confirm & publish results") +
-            "</form>",
-        )
-      : "") +
-    panel(
-      "<h2>Players</h2>" +
-        (recoveryLink
-          ? '<div class="panel">Send privately to ' +
-            esc(recoveryName) +
-            " only. Expires in 30 minutes. The old PIN works until this link is used." +
-            input("recovery", "One-use link", recoveryLink, "readonly") +
-            btn("copyReset", "Copy private link") +
-            "</div>"
-          : "") +
-        s.players
-          .filter((i) => i !== s.id)
-          .map(
-            (i) =>
-              '<div class="row">' +
-              badge(i) +
-              (demo ? "" : btn("release:" + i, "Reset PIN")) +
-              btn("remove:" + i, "Remove") +
-              "</div>",
-          )
-          .join("") +
-        (demo ? "" : btn("rotate", "Replace invite link")),
-    )
+                .join("")) +
+          '<div class="chips">' +
+          (demo ? "" : btn("rotate", "Replace invite link")) +
+          btn("backup", "Export backup JSON", "quiet") +
+          "</div>",
+      );
+  }
+
+  return (
+    hero(
+      s.isSeriesAdmin ? "Series Administrator · League Host" : "League Host",
+      "Castle keeper",
+      true,
+    ) +
+    checklist +
+    subNav +
+    sectionBody
   );
 }
 async function wiki(results: boolean) {
@@ -1138,6 +1510,10 @@ function render() {
     if (here === lastPage && open.includes(x.textContent))
       (x.parentElement as HTMLDetailsElement).open = true;
   });
+  app.querySelectorAll("input, select, textarea").forEach((el) => {
+    if (!el.hasAttribute("aria-invalid"))
+      el.setAttribute("aria-invalid", "false");
+  });
   lastPage = here;
 }
 function draw() {
@@ -1147,6 +1523,12 @@ function draw() {
   if (!s.id) {
     recap = undefined;
     signedOut = true;
+    document.title =
+      flow === "create1" || flow === "create2"
+        ? "Create a league · Trust No One"
+        : flow === "invite1" || flow === "invite2" || flow === "invite3"
+          ? `${inviteInfo.leagueName || "Invitation"} · Trust No One`
+          : "Trust No One · The Traitors UK Series 5 predictions";
     app.innerHTML = join();
     return;
   }
@@ -1171,6 +1553,7 @@ function draw() {
   }
   for (const e of s.eps) if (lock(e) <= now()) clearDraft(e);
   if (recap) {
+    document.title = `Episode ${recap.id} reveal · Trust No One`;
     app.innerHTML = results(recap);
     return;
   }
@@ -1178,6 +1561,7 @@ function draw() {
     editing = false;
     if (page !== "Games") page = "Picks";
   }
+  document.title = `${page} · ${s.leagueName && s.leagueName !== "Trust No One" ? s.leagueName + " · " : ""}Trust No One`;
   let tabs = sealed()
     ? ["Picks", "Games"]
     : [
@@ -1217,8 +1601,13 @@ function draw() {
         btn("exit", "Exit") +
         "</div>"
       : "") +
-    "<nav>" +
-    tabs.map((t) => btn(t, t, page === t ? "active" : "")).join("") +
+    '<nav class="primaryNav" aria-label="Primary">' +
+    tabs
+      .map(
+        (t) =>
+          `<button type="button" data-act="${esc(t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${esc(t)}</button>`,
+      )
+      .join("") +
     "</nav>" +
     body +
     (page === "Picks"
@@ -1232,6 +1621,19 @@ function draw() {
       : "") +
     '<div class="row">' +
     badge(s.id) +
+    (s.myLeagues.length > 1
+      ? '<div class="chips">' +
+        s.myLeagues
+          .map((l) =>
+            btn(
+              "switchLeague:" + (l.leagueId || ""),
+              l.leagueId === s.leagueId ? s.leagueName : l.name || "League",
+              l.leagueId === s.leagueId ? "active" : "quiet",
+            ),
+          )
+          .join("") +
+        "</div>"
+      : "") +
     btn("reload", "Refresh", "quiet") +
     btn("logout", "Sign out", "quiet") +
     "</div>";
@@ -1302,7 +1704,7 @@ async function unlock() {
   const opened = next();
   toast("");
   sfx("reveal");
-  if (cloud) await cloud.seen(s.id, s.seen + 1);
+  if (cloud) await cloud.seen(s.id, s.seen + 1, s.leagueId);
   s.seen++;
   attempts = 0;
   editing = false;
@@ -1581,6 +1983,67 @@ async function action(a: string) {
     await navigator.clipboard.writeText(text);
     return toast("Reminder copied");
   }
+  if (cmd === "flow") {
+    flow = v as FlowStep;
+    if (v === "home") {
+      signInMode = false;
+      selfRecoverMode = false;
+    }
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (cmd === "returnLeague") {
+    signInMode = true;
+    selfRecoverMode = false;
+    flow = code ? "invite3" : "joinCode";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (cmd === "signInDirect") {
+    signInMode = true;
+    selfRecoverMode = false;
+    flow = "invite3";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (cmd === "toggleSignIn") {
+    signInMode = !signInMode;
+    selfRecoverMode = false;
+    entry = "";
+    render();
+    return;
+  }
+  if (cmd === "toggleSelfRecover") {
+    selfRecoverMode = !selfRecoverMode;
+    render();
+    return;
+  }
+  if (cmd === "enterGame") {
+    justJoined = null;
+    page = "Picks";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (cmd === "copyRecovery") {
+    await navigator.clipboard.writeText(v);
+    return toast("Recovery code copied");
+  }
+  if (cmd === "adminTab") {
+    adminTab = v as typeof adminTab;
+    render();
+    return;
+  }
+  if (cmd === "switchLeague" && cloud) {
+    if (await cloud.switchLeague(v)) {
+      await refresh();
+      toast("Switched to " + s.leagueName);
+    }
+    return;
+  }
   if (cmd === "openGate") {
     sfx("seal");
     opened = true;
@@ -1589,10 +2052,9 @@ async function action(a: string) {
       app.querySelector(".summons")?.classList.add("revealing");
       await new Promise((resolve) => setTimeout(resolve, 450));
     }
+    flow = "invite2";
     render();
-    app
-      .querySelector<HTMLInputElement>("[name=id]")
-      ?.focus({ preventScroll: true });
+    scrollTo(0, 0);
     return;
   }
   if (cmd === "exit" && location.protocol === "file:")
@@ -1632,7 +2094,7 @@ async function action(a: string) {
   if (cmd === "catchup") {
     if (!confirm("Reveal every result so far?")) return;
     while (sealed()) {
-      if (cloud) await cloud.seen(s.id, s.seen + 1);
+      if (cloud) await cloud.seen(s.id, s.seen + 1, s.leagueId);
       s.seen++;
     }
     page = "League";
@@ -1678,6 +2140,7 @@ async function action(a: string) {
       );
       if (!d) return;
       draft = +v - 1;
+      adminTab = "Episodes";
       render();
       const date = app.querySelector<HTMLInputElement>(
         "#schedule [name=date]",
@@ -1689,6 +2152,7 @@ async function action(a: string) {
       const data = readDraft(feed, v, s.seen, s.cast);
       if (!data || s.rs[v]) return;
       draft = +v - 1;
+      adminTab = "Results";
       render();
       const f = app.querySelector<HTMLFormElement>("#result")!;
       for (const k of ["ban", "kill"] as const)
@@ -1761,7 +2225,7 @@ async function action(a: string) {
       )
     )
       return;
-    recoveryLink = await cloud.recovery(s.code, v);
+    recoveryLink = await cloud.recovery(s.code, v, s.leagueId);
     recoveryName = v;
     render();
     const el = app.querySelector<HTMLInputElement>("[name=recovery]")!;
@@ -1779,8 +2243,15 @@ async function action(a: string) {
       )
     )
       return;
-    if (cmd === "rotate") await cloud!.rotate(s.code, crypto.randomUUID());
-    else if (cloud) await cloud.removePlayer(s.code, v);
+    if (cmd === "rotate")
+      await cloud!.rotate(
+        s.code,
+        crypto.randomUUID(),
+        s.leagueId,
+        s.leagueName,
+        s.hostName,
+      );
+    else if (cloud) await cloud.removePlayer(s.code, v, s.leagueId);
     else if (cmd === "remove") s.players = s.players.filter((i) => i !== v);
     await refresh();
     localStorage.invite = s.code;
@@ -1812,7 +2283,7 @@ async function gameAction(v: string) {
   await play(v, async (game, date, points) => {
     let row = { game, date, points, id: s.id };
     if (cloud)
-      await cloud.put("games/" + date + "/scores/" + s.id + "_" + game, row);
+      await cloud.saveGameScore(date, s.id, game, row, s.leagueId);
     s.games = s.games.filter(
       (g) => g.id !== s.id || g.game !== game || g.date !== date,
     );
@@ -1829,6 +2300,59 @@ async function gameAction(v: string) {
 }
 async function form(f: HTMLFormElement) {
   let d = Object.fromEntries(new FormData(f)) as Record<string, string>;
+  if (f.getAttribute("id") === "createStep1") {
+    const name = (d.leagueName || "").trim();
+    if (!name) throw Error("Enter a name for your league.");
+    newLeagueName = name.slice(0, 60);
+    flow = "create2";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (f.getAttribute("id") === "createStep2") {
+    let i = d.id.toLowerCase();
+    if (!/^[a-z0-9_-]{1,20}$/.test(i) || i in Object.prototype)
+      throw Error(
+        "Use a different name with letters, numbers, dash or underscore.",
+      );
+    if (!/^[0-9]{4,6}$/.test(d.pin)) throw Error("Use 4 to 6 digits.");
+    const res = await cloud!.createLeague(newLeagueName, i, d.pin);
+    code = res.code;
+    localStorage.invite = res.code;
+    history.replaceState(null, "", location.pathname);
+    justJoined = {
+      name: i,
+      leagueName: newLeagueName,
+      recoveryCode: res.recoveryCode,
+      isHost: true,
+    };
+    flow = "create3";
+    await refresh();
+    if (s.id) help.classList.add("seated");
+    return;
+  }
+  if (f.getAttribute("id") === "enterCode") {
+    const raw = (d.code || "").trim();
+    const extracted = raw.includes("#")
+      ? raw.split("#").pop()!.split(".")[0]
+      : raw.split(".")[0];
+    if (!/^[\w-]{12,100}$/.test(extracted))
+      throw Error("That doesn’t look like a valid invitation link or code.");
+    const meta = await cloud!.inviteMeta(extracted);
+    code = extracted;
+    inviteInfo = {
+      leagueId: meta.leagueId,
+      leagueName: meta.leagueName,
+      hostName: meta.hostName,
+      playerCount: meta.playerCount,
+    };
+    directory = meta.names;
+    localStorage.invite = code;
+    flow = signInMode ? "invite3" : "invite1";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
   if (f.getAttribute("id") === "join") {
     let i = d.id.toLowerCase();
     if (!/^[a-z0-9_-]{1,20}$/.test(i) || i in Object.prototype)
@@ -1841,17 +2365,32 @@ async function form(f: HTMLFormElement) {
       if (aired()) s.late.push(i);
       s.id = i;
     } else {
-      await cloud!.login(
+      const isNew = !directory[i] && !recovering && !selfRecoverMode;
+      const res = await cloud!.login(
         i,
         d.pin,
         code,
         directory[i],
         recovering ? resetSecret : "",
+        inviteInfo.leagueId,
+        selfRecoverMode ? d.recoveryCode : "",
+        inviteInfo.leagueName,
       );
       recovering = false;
+      selfRecoverMode = false;
+      signInMode = false;
       entry = "";
       history.replaceState(null, "", location.pathname);
       localStorage.invite = code;
+      if (isNew || res.recoveryCode) {
+        justJoined = {
+          name: i,
+          leagueName: inviteInfo.leagueName || "Trust No One",
+          recoveryCode: res.recoveryCode || "",
+          isHost: false,
+        };
+        flow = "invite4";
+      }
     }
     await refresh();
     if (s.id) help.classList.add("seated");
@@ -1907,15 +2446,16 @@ async function form(f: HTMLFormElement) {
     if (e.id !== "1" && first && !s.ps["1"]?.[s.id]) p.removed = first.removed;
     if (p.original.length > 3 && p.count !== 4)
       throw Error("Only name a fourth Traitor if your count is 4.");
-    if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id]);
+    if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id], s.leagueId);
     (s.ps[e.id] ??= {})[s.id] = p;
+    s.submitted[s.id] = e.id;
     editing = false;
     clearDraft(e);
     sfx("save");
     render();
     app.querySelector(".panel")?.classList.add("justSaved");
     scrollTo(0, 0);
-    toast("Saved. You can edit until 8pm.");
+    toast("Predictions saved ✓ You can edit until 8pm.");
     return;
   }
   if (f.getAttribute("id") === "cast") {
@@ -2089,18 +2629,56 @@ setInterval(() => {
 async function start() {
   if (!demo && import.meta.env.VITE_FIREBASE_CONFIG) {
     cloud = await import("./cloud");
+    const hashCode = location.hash.slice(1).split(".")[0];
     if (!recovering && (await cloud.load(s))) {
+      if (
+        hashCode &&
+        /^[\w-]{12,100}$/.test(hashCode) &&
+        hashCode !== s.code
+      ) {
+        const existing = s.myLeagues.find((l) => l.code === hashCode);
+        if (existing) {
+          await cloud.switchLeague(existing.leagueId || "");
+          await cloud.load(s);
+          history.replaceState(null, "", location.pathname);
+          toast("Switched to " + s.leagueName);
+          return render();
+        }
+        const meta = await cloud.inviteMeta(hashCode);
+        code = hashCode;
+        inviteInfo = {
+          leagueId: meta.leagueId,
+          leagueName: meta.leagueName,
+          hostName: meta.hostName,
+          playerCount: meta.playerCount,
+        };
+        directory = meta.names;
+        s.id = "";
+        flow = "invite1";
+        return render();
+      }
       localStorage.invite = s.code;
       history.replaceState(null, "", location.pathname);
       return render();
     }
     if (code && /^[\w-]{12,100}$/.test(code)) {
       localStorage.removeItem("invite");
-      directory = await cloud.directory(code);
+      const meta = await cloud.inviteMeta(code);
+      inviteInfo = {
+        leagueId: meta.leagueId,
+        leagueName: meta.leagueName,
+        hostName: meta.hostName,
+        playerCount: meta.playerCount,
+      };
+      directory = meta.names;
       if (recovering && !directory[entry])
         throw Error("Reset link no longer valid.");
       localStorage.invite = code;
-      history.replaceState(null, "", location.pathname);
+      // Keep #code in the URL until the player signs in so switching from
+      // WhatsApp/in-app browsers to Safari or Chrome preserves the invite.
+      flow = recovering ? "invite3" : "invite1";
+    } else {
+      flow = "home";
     }
   }
   render();
@@ -2455,9 +3033,86 @@ help.onclose = () => {
   localStorage[guideKey()] = "1";
   document.querySelector(".introStrip")?.remove();
 };
-help.onclick = (e) => {
-  if (e.target === help) help.close();
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  const outside = (e: PointerEvent, dialog: HTMLDialogElement) => {
+    const r = dialog.getBoundingClientRect();
+    return (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    );
+  };
+  let pressedOutside = false;
+  help.addEventListener("pointerdown", (e) => {
+    pressedOutside = outside(e, help);
+  });
+  help.addEventListener("pointerup", (e) => {
+    if (pressedOutside && outside(e, help)) help.close();
+  });
+}
+
+// Sync aria-invalid with :user-invalid (with WeakMap fallback for older browsers)
+const hasUserInvalid = CSS.supports?.("selector(:user-invalid)") ?? false;
+const dirtyFields = new WeakMap<
+  Element,
+  { interacted: boolean; blurred: boolean }
+>();
+const syncFieldAria = (target: EventTarget | null, showAfterBlur = false) => {
+  const el = target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  if (!el?.matches?.("input, select, textarea")) return;
+  if (hasUserInvalid) {
+    const invalid = el.matches(":user-invalid");
+    el.setAttribute("aria-invalid", invalid ? "true" : "false");
+    return;
+  }
+  const st = dirtyFields.get(el) || { interacted: false, blurred: false };
+  if (showAfterBlur) st.blurred = true;
+  else st.interacted = true;
+  dirtyFields.set(el, st);
+  if (st.interacted && st.blurred) {
+    const invalid = !el.validity.valid;
+    el.classList.toggle("user-invalid-fallback", invalid);
+    el.setAttribute("aria-invalid", invalid ? "true" : "false");
+  }
 };
+app.addEventListener("blur", (e) => syncFieldAria(e.target, true), true);
+app.addEventListener("input", (e) => syncFieldAria(e.target, false));
+app.addEventListener("change", (e) => syncFieldAria(e.target, true), true);
+app.addEventListener(
+  "invalid",
+  (e) => {
+    const el = e.target as HTMLInputElement;
+    dirtyFields.set(el, { interacted: true, blurred: true });
+    if (!hasUserInvalid) el.classList.add("user-invalid-fallback");
+    el.setAttribute?.("aria-invalid", "true");
+  },
+  true,
+);
+
+// Hide mobile sticky header while scrolling down when scroll-state queries aren't supported
+if (!CSS.supports?.("container-type", "scroll-state")) {
+  const headerBar = document.querySelector("header");
+  let lastY = scrollY;
+  addEventListener(
+    "scroll",
+    () => {
+      const y = Math.max(
+        0,
+        Math.min(scrollY, document.documentElement.scrollHeight - innerHeight),
+      );
+      if (y === lastY) return;
+      headerBar?.classList.toggle(
+        "is-hidden",
+        matchMedia("(max-width: 799px)").matches &&
+          y > lastY &&
+          y > (headerBar?.offsetHeight || 56),
+      );
+      lastY = y;
+    },
+    { passive: true },
+  );
+}
 
 // Check for a newer deployed bundle when returning to a long-open tab
 const loadedScript =

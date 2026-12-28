@@ -8,6 +8,7 @@ import {
   setDoc,
   getDoc,
   updateDoc,
+  deleteDoc,
   writeBatch,
   serverTimestamp,
 } from "firebase/firestore";
@@ -193,3 +194,506 @@ test("only a current, private, one-use reset can transfer a player record", asyn
     await env.cleanup();
   }
 });
+
+test("multi-league creation, join, picks, spoiler protection, role separation, and self-service recovery", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    const hostUid = "host-user";
+    const guestUid = "guest-user";
+    const recoveryUid = "recovery-user";
+    const hostDb = env.authenticatedContext(hostUid).firestore();
+    const guestDb = env.authenticatedContext(guestUid).firestore();
+    const recoveryDb = env.authenticatedContext(recoveryUid).firestore();
+    const anonDb = env.unauthenticatedContext().firestore();
+
+    const seed = async (rows) =>
+      env.withSecurityRulesDisabled(async (c) => {
+        const d = c.firestore();
+        for (let [path, data] of Object.entries(rows))
+          await setDoc(doc(d, path), data);
+      });
+
+    const episode = (offset) => ({
+      lock: new Date(Date.now() + offset),
+      final: false,
+      closed: false,
+    });
+
+    await seed({
+      "config/cast": { names: ["A", "B", "C", "D", "E"] },
+      "episodes/1": episode(60000),
+      "episodes/2": episode(90000),
+    });
+
+    // 1. Self-service league creation + automatic host assignment + doors/{code} lookup
+    const leagueId = "league_alpha_1";
+    const code = "SecretInviteCode1234";
+    const createBatch = writeBatch(hostDb);
+    createBatch.set(doc(hostDb, `leagues/${leagueId}`), {
+      name: "Alpha League",
+      code,
+      hostUid,
+      hostName: "alice",
+      created: serverTimestamp(),
+    });
+    createBatch.set(doc(hostDb, `leagues/${leagueId}/hosts/${hostUid}`), {
+      role: "host",
+    });
+    createBatch.set(doc(hostDb, `doors/${code}`), {
+      leagueId,
+      leagueName: "Alpha League",
+      hostName: "alice",
+    });
+    createBatch.set(doc(hostDb, `accounts/${hostUid}`), {
+      id: "alice",
+      code,
+      leagueId,
+      leagues: { [leagueId]: { id: "alice", code, name: "Alpha League" } },
+    });
+    createBatch.set(doc(hostDb, `leagues/${leagueId}/players/alice`), {
+      uid: hostUid,
+      seen: 0,
+      joined: serverTimestamp(),
+    });
+    createBatch.set(doc(hostDb, `doors/${code}/names/alice`), {
+      name: "alice",
+      login: crypto.randomUUID(),
+    });
+    await assertSucceeds(createBatch.commit());
+
+    // Invalid accounts.leagues shapes are rejected
+    await assertFails(
+      updateDoc(doc(hostDb, `accounts/${hostUid}`), {
+        leagues: [{ leagueId, id: "alice", code }],
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(hostDb, `accounts/${hostUid}`), {
+        leagues: { [leagueId]: { id: "alice", code: 12345 } },
+      }),
+    );
+
+    // Unauthenticated user can get doors/{code} for personalised invitation screen
+    const doorSnap = await assertSucceeds(getDoc(doc(anonDb, `doors/${code}`)));
+    assert.equal(doorSnap.data().leagueName, "Alpha League");
+
+    // 2. Joining a private league with optional recoveryHash
+    const recoveryHash = "sha256_secret_recovery_hash_value_123456";
+    const joinBatch = writeBatch(guestDb);
+    joinBatch.set(doc(guestDb, `accounts/${guestUid}`), {
+      id: "bob",
+      code,
+      leagueId,
+      leagues: { [leagueId]: { id: "bob", code, name: "Alpha League" } },
+    });
+    joinBatch.set(doc(guestDb, `leagues/${leagueId}/players/bob`), {
+      uid: guestUid,
+      seen: 0,
+      joined: serverTimestamp(),
+    });
+    joinBatch.set(doc(guestDb, `doors/${code}/names/bob`), {
+      name: "bob",
+      login: crypto.randomUUID(),
+      recoveryHash,
+    });
+    await assertSucceeds(joinBatch.commit());
+
+    // Non-host cannot overwrite an existing player's door entry
+    await assertFails(
+      setDoc(doc(guestDb, `doors/${code}/names/alice`), {
+        name: "alice",
+        login: crypto.randomUUID(),
+        version: 2,
+      }),
+    );
+
+    // Making picks + updating submittedEp in private league
+    const pickBatch = writeBatch(guestDb);
+    pickBatch.set(doc(guestDb, `leagues/${leagueId}/episodes/1/picks/bob`), {
+      ban: "A",
+      kill: "B",
+      offer: "",
+      original: ["A", "B", "C"],
+      removed: 3,
+      count: 3,
+      chip: "Dagger",
+      target: "ban",
+      token: "A0",
+      last: [],
+      stake: 0,
+      side: "Faithful",
+    });
+    pickBatch.set(doc(guestDb, `leagues/${leagueId}/episodes/1/hidden/bob`), {
+      active: false,
+    });
+    pickBatch.set(doc(guestDb, `leagues/${leagueId}/players/bob/chips/A0`), {
+      e: "1",
+    });
+    pickBatch.update(doc(guestDb, `leagues/${leagueId}/players/bob`), {
+      submittedEp: "1",
+    });
+    await assertSucceeds(pickBatch.commit());
+
+    // Invalid submittedEp (>10 chars) is rejected
+    await assertFails(
+      updateDoc(doc(guestDb, `leagues/${leagueId}/players/bob`), {
+        submittedEp: "way-too-long-ep",
+      }),
+    );
+
+    // 3. Spoiler protection on shared results/{e}
+    await seed({
+      "episodes/1": episode(-1000),
+      "results/1": { ban: ["A"], kill: ["B"] },
+    });
+    // Blocked while seen == 0
+    await assertFails(getDoc(doc(guestDb, "results/1")));
+    // Advance seen to 1, then allowed
+    await assertSucceeds(
+      updateDoc(doc(guestDb, `leagues/${leagueId}/players/bob`), { seen: 1 }),
+    );
+    const resSnap = await assertSucceeds(getDoc(doc(guestDb, "results/1")));
+    assert.deepEqual(resSnap.data().ban, ["A"]);
+
+    // Spoofing accounts.leagues[leagueId].id to another player with higher seen cannot bypass spoiler guard
+    await assertSucceeds(
+      updateDoc(doc(hostDb, `accounts/${hostUid}`), {
+        leagues: { [leagueId]: { id: "bob", code, name: "Alpha League" } },
+      }),
+    );
+    await assertFails(getDoc(doc(hostDb, "results/1")));
+    await assertSucceeds(
+      updateDoc(doc(hostDb, `accounts/${hostUid}`), {
+        leagues: { [leagueId]: { id: "alice", code, name: "Alpha League" } },
+      }),
+    );
+
+    // 4. Role separation: league host can manage own league, cannot write shared series data
+    await assertSucceeds(
+      updateDoc(doc(hostDb, `leagues/${leagueId}`), { name: "Alpha Renamed" }),
+    );
+    await assertSucceeds(
+      setDoc(doc(hostDb, `leagues/${leagueId}/resets/bob`), {
+        token: "tok",
+        uid: guestUid,
+        code,
+        expires: new Date(Date.now() + 60000),
+      }),
+    );
+    // League host cannot write shared episodes, config/cast, or results
+    await assertFails(
+      setDoc(doc(hostDb, "episodes/3"), episode(120000)),
+    );
+    await assertFails(
+      setDoc(doc(hostDb, "config/cast"), { names: ["Hacked"] }),
+    );
+    await assertFails(
+      setDoc(doc(hostDb, "results/1"), { ban: ["C"], kill: [] }),
+    );
+
+    // 5. Self-service recovery using recoveryHash (must rotate login + recoveryHash; single-use)
+    const nextRecoveryHash = "sha256_rotated_recovery_hash_value_654321";
+    function recover(uid, rec, storedHash = nextRecoveryHash) {
+      const d = env.authenticatedContext(uid).firestore();
+      const w = writeBatch(d);
+      w.set(doc(d, `accounts/${uid}`), {
+        id: "bob",
+        code,
+        leagueId,
+        recovery: rec,
+        leagues: { [leagueId]: { id: "bob", code, name: "Alpha Renamed" } },
+      });
+      w.set(doc(d, `doors/${code}/names/bob`), {
+        name: "bob",
+        login: crypto.randomUUID(),
+        version: 2,
+        recoveryHash: storedHash,
+      });
+      w.update(doc(d, `leagues/${leagueId}/players/bob`), { uid });
+      return w.commit();
+    }
+    await assertFails(recover(recoveryUid, "wrong_recovery_hash"));
+    await assertFails(recover(recoveryUid, recoveryHash, recoveryHash));
+    await assertSucceeds(recover(recoveryUid, recoveryHash, nextRecoveryHash));
+    await assertFails(
+      recover("replay-user", recoveryHash, "sha256_third_hash_value_999999"),
+    );
+
+    // 6. Joining a second league reusing the same authenticated uid and keeping both entries in accounts.leagues
+    const league2Id = "league_beta_2";
+    const code2 = "BetaSecretInvite5678";
+    const host2Uid = "host2-user";
+    const host2Db = env.authenticatedContext(host2Uid).firestore();
+    const createLeague2 = writeBatch(host2Db);
+    createLeague2.set(doc(host2Db, `leagues/${league2Id}`), {
+      name: "Beta League",
+      code: code2,
+      hostUid: host2Uid,
+      hostName: "carol",
+      created: serverTimestamp(),
+    });
+    createLeague2.set(doc(host2Db, `leagues/${league2Id}/hosts/${host2Uid}`), {
+      name: "carol",
+      added: serverTimestamp(),
+    });
+    createLeague2.set(doc(host2Db, `doors/${code2}`), {
+      leagueId: league2Id,
+      leagueName: "Beta League",
+      hostName: "carol",
+    });
+    createLeague2.set(doc(host2Db, `accounts/${host2Uid}`), {
+      id: "carol",
+      code: code2,
+      leagueId: league2Id,
+      leagues: { [league2Id]: { id: "carol", code: code2, name: "Beta League" } },
+    });
+    createLeague2.set(doc(host2Db, `leagues/${league2Id}/players/carol`), {
+      uid: host2Uid,
+      seen: 0,
+      joined: serverTimestamp(),
+    });
+    createLeague2.set(doc(host2Db, `doors/${code2}/names/carol`), {
+      name: "carol",
+      login: crypto.randomUUID(),
+    });
+    await assertSucceeds(createLeague2.commit());
+
+    const joinSecond = writeBatch(recoveryDb);
+    joinSecond.set(doc(recoveryDb, `accounts/${recoveryUid}`), {
+      id: "bobby",
+      code: code2,
+      leagueId: league2Id,
+      leagues: {
+        [leagueId]: { id: "bob", code, name: "Alpha Renamed" },
+        [league2Id]: { id: "bobby", code: code2, name: "Beta League" },
+      },
+    });
+    joinSecond.set(doc(recoveryDb, `leagues/${league2Id}/players/bobby`), {
+      uid: recoveryUid,
+      seen: 0,
+      joined: serverTimestamp(),
+    });
+    joinSecond.set(doc(recoveryDb, `doors/${code2}/names/bobby`), {
+      name: "bobby",
+      login: crypto.randomUUID(),
+      version: 2,
+      recoveryHash: "sha256_bobby_recovery_hash_112233",
+    });
+    await assertSucceeds(joinSecond.commit());
+
+    // Even with active leagueId == league2Id and id == "bobby", membership in leagueId ("bob") still works via map entry
+    assert.equal(
+      (await assertSucceeds(getDoc(doc(recoveryDb, `leagues/${leagueId}`)))).exists(),
+      true,
+    );
+    assert.equal(
+      (await assertSucceeds(getDoc(doc(recoveryDb, `leagues/${league2Id}`)))).exists(),
+      true,
+    );
+    // Switching back to leagueId unlocks results/1 again (bob has seen == 1)
+    await assertFails(getDoc(doc(recoveryDb, "results/1")));
+    await assertSucceeds(
+      updateDoc(doc(recoveryDb, `accounts/${recoveryUid}`), {
+        leagueId,
+        id: "bob",
+        code,
+      }),
+    );
+    assert.deepEqual(
+      (await assertSucceeds(getDoc(doc(recoveryDb, "results/1")))).data().ban,
+      ["A"],
+    );
+
+    // 7. Non-admin League Host rotating invite code (oldCode -> nextCode) in one batch
+    const nextCode = "RotatedInviteCode9876";
+    const aliceDoor = (await assertSucceeds(getDoc(doc(anonDb, `doors/${code}/names/alice`)))).data();
+    const bobDoor = (await assertSucceeds(getDoc(doc(anonDb, `doors/${code}/names/bob`)))).data();
+    function rotateInvite(actorDb, oldC, newC) {
+      const w = writeBatch(actorDb);
+      w.set(doc(actorDb, `doors/${newC}/names/alice`), aliceDoor);
+      w.delete(doc(actorDb, `doors/${oldC}/names/alice`));
+      w.set(doc(actorDb, `doors/${newC}/names/bob`), bobDoor);
+      w.delete(doc(actorDb, `doors/${oldC}/names/bob`));
+      w.update(doc(actorDb, `leagues/${leagueId}`), { code: newC });
+      w.set(doc(actorDb, `doors/${newC}`), {
+        leagueId,
+        leagueName: "Alpha Renamed",
+        hostName: "alice",
+      });
+      w.delete(doc(actorDb, `doors/${oldC}`));
+      return w.commit();
+    }
+    // Non-host cannot rotate
+    await assertFails(rotateInvite(recoveryDb, code, nextCode));
+    // Non-admin host of another league cannot rotate Alpha League
+    await assertFails(rotateInvite(host2Db, code, nextCode));
+    // Non-admin Alpha League Host rotates successfully in a single batch
+    await assertSucceeds(rotateInvite(hostDb, code, nextCode));
+    assert.equal(
+      (await assertSucceeds(getDoc(doc(anonDb, `doors/${nextCode}`)))).data().leagueName,
+      "Alpha Renamed",
+    );
+    assert.equal(
+      (await assertSucceeds(getDoc(doc(anonDb, `doors/${nextCode}/names/alice`)))).data().login,
+      aliceDoor.login,
+    );
+    await assertFails(getDoc(doc(anonDb, `doors/${code}/names/alice`)));
+    // Host cannot write schema-polluting door name entries
+    await assertFails(
+      setDoc(doc(hostDb, `doors/${nextCode}/names/evil`), {
+        name: "evil",
+        login: crypto.randomUUID(),
+        bloat: "nope",
+      }),
+    );
+    // New player joins via rotated code (and fails via old code)
+    const lateDb = env.authenticatedContext("late-user").firestore();
+    function joinAlphaWith(c) {
+      const w = writeBatch(lateDb);
+      w.set(doc(lateDb, "accounts/late-user"), {
+        id: "dana",
+        code: c,
+        leagueId,
+        leagues: { [leagueId]: { id: "dana", code: c, name: "Alpha Renamed" } },
+      });
+      w.set(doc(lateDb, `leagues/${leagueId}/players/dana`), {
+        uid: "late-user",
+        seen: 0,
+        joined: serverTimestamp(),
+      });
+      w.set(doc(lateDb, `doors/${c}/names/dana`), {
+        name: "dana",
+        login: crypto.randomUUID(),
+      });
+      return w.commit();
+    }
+    await assertFails(joinAlphaWith(code));
+    await assertSucceeds(joinAlphaWith(nextCode));
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test("legacy single-league self-service recovery rotates login/recoveryHash and blocks replay and admins", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    const initialLogin = crypto.randomUUID();
+    const bossLogin = crypto.randomUUID();
+    const initialHash = "sha256_legacy_recovery_hash_111111";
+    const rotatedHash = "sha256_legacy_recovery_hash_222222";
+    const bossHash = "sha256_admin_recovery_hash_333333";
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      for (const [path, value] of Object.entries({
+        "config/private": { code: "sample" },
+        "players/person": { uid: "old", seen: 2 },
+        "accounts/old": {
+          id: "person",
+          code: "sample",
+          leagueId: "",
+          leagues: { legacy: { id: "person", code: "sample" } },
+        },
+        "doors/sample/names/person": {
+          name: "person",
+          login: initialLogin,
+          version: 2,
+          recoveryHash: initialHash,
+        },
+        "players/boss": { uid: "boss-uid", seen: 2 },
+        "admins/boss-uid": { role: "admin" },
+        "doors/sample/names/boss": {
+          name: "boss",
+          login: bossLogin,
+          version: 2,
+          recoveryHash: bossHash,
+        },
+      })) {
+        await setDoc(doc(db, path), value);
+      }
+    });
+
+    function recoverLegacy(uid, targetId, rec, nextLogin, nextHash) {
+      const d = env.authenticatedContext(uid).firestore();
+      const w = writeBatch(d);
+      w.set(doc(d, `accounts/${uid}`), {
+        id: targetId,
+        code: "sample",
+        leagueId: "",
+        recovery: rec,
+        leagues: { legacy: { id: targetId, code: "sample" } },
+      });
+      w.set(doc(d, `doors/sample/names/${targetId}`), {
+        name: targetId,
+        login: nextLogin,
+        version: 2,
+        recoveryHash: nextHash,
+      });
+      w.update(doc(d, `players/${targetId}`), { uid });
+      return w.commit();
+    }
+
+    // Wrong hash fails
+    await assertFails(
+      recoverLegacy("rec-1", "person", "wrong_hash", crypto.randomUUID(), rotatedHash),
+    );
+    // Unchanged recoveryHash fails
+    await assertFails(
+      recoverLegacy("rec-1", "person", initialHash, crypto.randomUUID(), initialHash),
+    );
+    // Unchanged login fails
+    await assertFails(
+      recoverLegacy("rec-1", "person", initialHash, initialLogin, rotatedHash),
+    );
+    // Admin account recovery fails even with matching recoveryHash
+    await assertFails(
+      recoverLegacy(
+        "attacker",
+        "boss",
+        bossHash,
+        crypto.randomUUID(),
+        "sha256_attacker_hash",
+      ),
+    );
+    // Correct hash rotating login + recoveryHash succeeds
+    const rotatedLogin = crypto.randomUUID();
+    await assertSucceeds(
+      recoverLegacy("rec-1", "person", initialHash, rotatedLogin, rotatedHash),
+    );
+    // Replay of old recoveryHash fails
+    await assertFails(
+      recoverLegacy(
+        "rec-2",
+        "person",
+        initialHash,
+        crypto.randomUUID(),
+        "sha256_legacy_recovery_hash_444444",
+      ),
+    );
+    // Old owner can no longer update their old player record
+    await assertFails(
+      updateDoc(doc(env.authenticatedContext("old").firestore(), "players/person"), {
+        submittedEp: "3",
+      }),
+    );
+    // Recovered account can now read legacy config and player record
+    const recDb = env.authenticatedContext("rec-1").firestore();
+    assert.equal(
+      (await assertSucceeds(getDoc(doc(recDb, "config/private")))).data().code,
+      "sample",
+    );
+    // Unauthenticated/unauthorized delete on door entry fails
+    await assertFails(deleteDoc(doc(recDb, "doors/sample/names/person")));
+  } finally {
+    await env.cleanup();
+  }
+});
+
+
