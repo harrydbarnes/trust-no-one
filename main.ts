@@ -244,9 +244,12 @@ function join() {
 
   // Screen 4: Successful entry (both league creation step 3 & invitation join step 4)
   if (justJoined && (flow === "create3" || flow === "invite4")) {
-    const firstEp = s.eps[0];
+    const upcoming = s.eps.find(e => lock(e) > now());
+    const catchingUp = sealed();
     const hasCast = remaining().length > 0;
     const isHostFlow = flow === "create3";
+    const nextAction = catchingUp ? "Catch up on episodes"
+      : hasCast && upcoming ? "Make my predictions" : "Enter your league";
     return (
       hero(
         isHostFlow ? "League created" : "Welcome to the castle",
@@ -261,8 +264,10 @@ function join() {
             : `You’ve joined <strong>${esc(justJoined.leagueName)}</strong>.`
         }</p>
         ${
-          firstEp && lock(firstEp) > now()
-            ? `<p>Your first predictions lock in <strong>${formatLockCountdown(lock(firstEp))}</strong>.</p>`
+          catchingUp
+            ? "<p>Break the seal only after watching. You can play daily games while you catch up.</p>"
+            : upcoming
+            ? `<p>Episode ${esc(upcoming.id)} predictions lock in <strong>${formatLockCountdown(lock(upcoming))}</strong>.</p>`
             : ""
         }
         ${
@@ -272,9 +277,9 @@ function join() {
         }
         ${
           isHostFlow
-            ? `<div class="stack">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("enterGame", hasCast ? "Make my predictions" : "Enter your league", "quiet")}</div>`
-            : hasCast
-              ? btn("enterGame", "Make my predictions", "primary")
+            ? `<div class="stack">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("enterGame", nextAction, "quiet")}</div>`
+            : catchingUp || hasCast || !upcoming
+              ? btn("enterGame", nextAction, "primary")
               : `<div class="stack">${btn("ics", "Add deadline to calendar", "primary")}${btn("enterGame", "Enter the castle")}${btn("demo", "Try a rehearsal", "quiet")}</div>`
         }`,
       )}</div>`
@@ -300,11 +305,11 @@ function join() {
       `<div class="join">${panel(
         `<h2>Create your player</h2>
         <p>You’ll automatically become the host of <strong>${esc(newLeagueName)}</strong> so you can invite friends and manage members. Cast, schedule and official results update automatically.</p>
-        ${cloud?.signedIn() ? `<p class="draftNote"><small>You’re already signed in on this device. Enter your existing PIN so it stays in sync across devices.</small></p>` : ""}
+        ${cloud?.signedIn() ? `<p class="draftNote"><small>You’re already signed in on this device. Your existing PIN works for this league too.</small></p>` : ""}
         <form id="createStep2" method="post">
         ${input("id", "Your display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" placeholder="e.g. Harry"')}
-        ${input("pin", cloud?.signedIn() ? "Your existing PIN · 4 to 6 digits" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (cloud?.signedIn() ? "current-password" : "new-password") + '"')}
-        <details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Your PIN lets you sign back in on any device. It’s converted into a secure password on your device before signing in, so nobody else can see it. You’ll also get a personal recovery code.</p></details>
+        ${cloud?.signedIn() ? "" : input("pin", "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="new-password"')}
+        ${cloud?.signedIn() ? "" : `<details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Your PIN lets you sign back in on any device. It’s converted into a secure password on your device before signing in, so nobody else can see it. You’ll also get a personal recovery code.</p></details>`}
         ${submit("Create league")}</form>
         ${btn("flow:create1", "← Back", "quiet")}`,
       )}</div>`
@@ -348,7 +353,7 @@ function join() {
       hero(esc(inviteInfo.leagueName), "How it works", true) +
       `<div class="join">${panel(
         `<div class="onboardCards">
-          <div class="onboardCard"><span>🔮</span><div><strong>Make your predictions</strong><p>Before each episode, predict who will be murdered and banished.</p></div></div>
+          <div class="onboardCard"><span>🔮</span><div><strong>Make your predictions</strong><p>Before episode one, guess the original Traitors. Each episode, predict who gets banished or murdered.</p></div></div>
           <div class="onboardCard"><span>📺</span><div><strong>Watch the show</strong><p>Your predictions lock at 8pm. Watch live or catch up whenever you like.</p></div></div>
           <div class="onboardCard"><span>🕯️</span><div><strong>Reveal your fate</strong><p>Once you’ve watched, break the seal to reveal your points and see how your friends performed.</p></div></div>
           <div class="onboardCard"><span>🏆</span><div><strong>Win the league</strong><p>Earn points throughout the series. Whoever finishes with the most wins.</p></div></div>
@@ -362,6 +367,7 @@ function join() {
   // Invitation Screen 3: Join the league / Sign in / Self-service recovery
   if (flow === "invite3" && code) {
     const returning = !recovering && (signInMode || !!directory[entry]?.login);
+    const reusePin = cloud?.signedIn() && !returning && !recovering && !selfRecoverMode;
     const leagueLabel = inviteInfo.leagueName || "the league";
     return (
       hero(esc(leagueLabel), recovering || selfRecoverMode ? "Reset your PIN" : returning ? "Welcome back" : "Take your seat", true) +
@@ -380,8 +386,8 @@ function join() {
         <form id="join" method="post">
           ${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" ' + (recovering || (returning && entry) ? "readonly" : ""))}
           ${selfRecoverMode ? input("recoveryCode", "Recovery code", "", 'required placeholder="XXXX-XXXX" autocomplete="off"') : ""}
-          ${input("pin", returning && !selfRecoverMode && !recovering ? "Your game PIN" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (returning && !selfRecoverMode && !recovering ? "current-password" : "new-password") + '"')}
-          <details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Use a PIN you don’t use anywhere else. It’s converted into a secure password on your device before signing in via Firebase Authentication, so your host and other players can’t see it. This browser keeps you signed in.</p></details>
+          ${reusePin ? "<p>Your existing PIN works for this league too.</p>" : input("pin", returning && !selfRecoverMode && !recovering ? "Your game PIN" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (returning && !selfRecoverMode && !recovering ? "current-password" : "new-password") + '"')}
+          ${reusePin ? "" : `<details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Use a PIN you don’t use anywhere else. It’s converted into a secure password on your device before signing in via Firebase Authentication, so your host and other players can’t see it. This browser keeps you signed in.</p></details>`}
           ${submit(
             recovering || selfRecoverMode
               ? "Save new PIN"
@@ -410,7 +416,7 @@ function join() {
   return (
     hero("The Traitors · Series 5", "Trust No One", false) +
     `<div class="join">${panel(
-      `<p class="tagline">Predict the banishments. Spot the Traitors. Outwit your friends.</p>
+      `<p class="tagline">Predict banishments and murders. Outwit your friends.</p>
       <div class="stack">
         ${cloud ? btn("flow:create1", "Create a league", "primary") : ""}
         ${cloud ? btn("flow:joinCode", "Join a league") : ""}
@@ -464,7 +470,7 @@ type Draft = {
 };
 let editKey = "";
 const draftKey = (e: Episode) =>
-  "picks:" + (demo ? "demo:" : "live:") + s.id + ":" + e.id;
+  "picks:" + (demo ? "demo" : s.leagueId || "legacy") + ":" + s.id + ":" + e.id;
 const drafts = new Map<string, Draft>();
 function clearDraft(e: Episode) {
   const key = draftKey(e);
@@ -625,12 +631,12 @@ function picks() {
         : old
           ? editKey === draftKey(e)
             ? "Edit your predictions"
-            : "Your predictions are locked in ✓"
+            : "Your predictions are in ✓"
           : cast.length
             ? "Make your predictions"
             : "The castle awaits",
     ) +
-    (!localStorage[guideKey()]
+    (!old && !s.submitted[s.id] && !localStorage[guideKey()]
       ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
       : "") +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}${btn("ics", "Add to calendar (.ics)", "quiet")}</details></section>` +
@@ -1097,26 +1103,23 @@ function invite() {
 
   return panel(
     '<h2>Invite friends to predict</h2><div class="grid"><img class="invite-card" width="2400" height="1260" src="./faithfully-invited-s5-v2.png" alt="You’re faithfully invited to The Traitors Series 5 prediction league, starting 1 January on BBC One. A hooded figure signals for silence inside a circle of seats, one red."><div><p>' +
-      message() +
+      esc(message()) +
       "</p>" +
       input("url", "Private invitation", url(), "readonly") +
       btn("share", "Share") +
       " " +
-      btn("copy", "Copy") +
+      btn("copy", "Copy invite link") +
       btn("saveInvite", "Save image", "quiet") +
-      "<p><small>If WhatsApp drops the link, use Copy and paste it beneath the image.</small></p>" +
+      "<p><small>Share sends the invitation and link. Save the image separately if you’d like to include it.</small></p>" +
       "</div></div>",
   );
 }
 const url = () => location.origin + location.pathname + "?series=5#" + s.code;
 const message = () => {
-  const name =
-    s.leagueName && s.leagueName !== "Trust No One"
-      ? `“${s.leagueName}” — our `
-      : "our ";
-  return now() < lock(seed[0])
-    ? `🗡️ Join ${name}predictions league for the new series of The Traitors UK on BBC One. As we watch, we’ll predict who gets banished or murdered each episode. Reckon you can spot the Traitors? Get your first picks in before 8pm on 1 January.`
-    : `🗡️ Join ${name}predictions league for the new series of The Traitors UK on BBC One. Watch along and predict who gets banished or murdered each episode. Bragging rights only.`;
+  const name = s.leagueName || "Trust No One";
+  const upcoming = s.eps.find(e => lock(e) > now()) || (!s.eps.length && now() < lock(seed[0]) ? seed[0] : undefined);
+  const deadline = upcoming ? `\n\nEpisode ${upcoming.id} picks close ${time(upcoming)}.` : "";
+  return `🗡️ You’re faithfully invited to ${name}, our prediction league for The Traitors UK.\n\nWho’s getting banished? Who’ll be murdered? Make your picks before each episode and watch at your own pace.${deadline}`;
 };
 let feed: Feed | undefined,
   checkedAt = 0,
@@ -1520,7 +1523,7 @@ function draw() {
   app.classList.remove("cloak");
   if (document.querySelector("#preview:not([hidden])")) cardFile = undefined;
   if (demo) localStorage.rehearsal = JSON.stringify(s);
-  if (!s.id) {
+  if (!s.id || justJoined) {
     recap = undefined;
     signedOut = true;
     document.title =
@@ -1576,7 +1579,7 @@ function draw() {
   ).length;
   let body =
     page === "Games"
-      ? games(day(now()), s.id, s.games, demo) +
+      ? games(day(now()), s.id, s.games, demo, s.leagueId) +
         '<div class="grid">' +
         ranking("daily", "Today") +
         ranking("weekly", "This week") +
@@ -1610,7 +1613,7 @@ function draw() {
       .join("") +
     "</nav>" +
     body +
-    (page === "Picks"
+    (page === "Picks" && !sealed()
       ? '<aside class="trail"><div><small>Daily games · ' +
         scores()[s.id].daily +
         " / 40</small><br>" +
@@ -1928,13 +1931,15 @@ async function action(a: string) {
     return;
   }
   if (cmd === "ics") {
+    const upcoming = s.eps.filter(e => lock(e) > now());
+    if (!upcoming.length) return toast("No upcoming deadlines yet.");
     const fmt = (ms: number) =>
       new Date(ms).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
       "PRODID:-//Trust No One//Traitors UK S5//EN",
-      ...s.eps.flatMap((e) => {
+      ...upcoming.flatMap((e) => {
         const start = lock(e);
         return [
           "BEGIN:VEVENT",
@@ -2039,6 +2044,11 @@ async function action(a: string) {
   }
   if (cmd === "switchLeague" && cloud) {
     if (await cloud.switchLeague(v)) {
+      editKey = "";
+      editing = false;
+      incoming = undefined;
+      attempts = 0;
+      page = "Picks";
       await refresh();
       toast("Switched to " + s.leagueName);
     }
@@ -2198,16 +2208,15 @@ async function action(a: string) {
   if (cmd === "copy" || cmd === "share") {
     if (cmd === "share" && navigator.share) {
       try {
-        const files = invitationFile ? [invitationFile] : [];
-        if (files.length && navigator.canShare?.({ files })) {
-          await navigator.share({ files, text: message(), url: url() });
-          return;
-        }
         await navigator.share({ text: message(), url: url() });
         return;
       } catch (err: any) {
         if (err.name === "AbortError") return;
       }
+    }
+    if (cmd === "copy") {
+      await navigator.clipboard.writeText(url());
+      return toast("Invite link copied");
     }
     await navigator.clipboard.writeText(message() + "\n" + url());
     return toast("Invitation copied");
@@ -2315,8 +2324,8 @@ async function form(f: HTMLFormElement) {
       throw Error(
         "Use a different name with letters, numbers, dash or underscore.",
       );
-    if (!/^[0-9]{4,6}$/.test(d.pin)) throw Error("Use 4 to 6 digits.");
-    const res = await cloud!.createLeague(newLeagueName, i, d.pin);
+    if (!cloud?.signedIn() && !/^[0-9]{4,6}$/.test(d.pin)) throw Error("Use 4 to 6 digits.");
+    const res = await cloud!.createLeague(newLeagueName, i, d.pin || "");
     code = res.code;
     localStorage.invite = res.code;
     history.replaceState(null, "", location.pathname);
@@ -2359,7 +2368,17 @@ async function form(f: HTMLFormElement) {
       throw Error(
         "Use a different name with letters, numbers, dash or underscore.",
       );
-    if (!demo && !/^[0-9]{4,6}$/.test(d.pin)) throw Error("Use 4 to 6 digits.");
+    if (!demo && !recovering && !selfRecoverMode) {
+      if (!signInMode && !entry && directory[i]?.login) {
+        entry = i;
+        signInMode = true;
+        render();
+        return toast("That name is taken. Sign in or choose another name.");
+      }
+      if (signInMode && !directory[i]) throw Error("Choose your name from the list.");
+    }
+    if (!demo && (directory[i]?.login || !cloud?.signedIn() || recovering || selfRecoverMode)
+      && !/^[0-9]{4,6}$/.test(d.pin)) throw Error("Use 4 to 6 digits.");
     if (demo) {
       if (!s.players.includes(i)) s.players.push(i);
       if (aired()) s.late.push(i);
@@ -2368,7 +2387,7 @@ async function form(f: HTMLFormElement) {
       const isNew = !directory[i] && !recovering && !selfRecoverMode;
       const res = await cloud!.login(
         i,
-        d.pin,
+        d.pin || "",
         code,
         directory[i],
         recovering ? resetSecret : "",
@@ -2449,6 +2468,7 @@ async function form(f: HTMLFormElement) {
     if (cloud) await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id], s.leagueId);
     (s.ps[e.id] ??= {})[s.id] = p;
     s.submitted[s.id] = e.id;
+    localStorage[guideKey()] = "1";
     editing = false;
     clearDraft(e);
     sfx("save");
@@ -2613,6 +2633,7 @@ setInterval(() => {
   if (
     s.id &&
     !busy &&
+    !justJoined &&
     (today !== day(now()) ||
       (!recap &&
         sealed() &&

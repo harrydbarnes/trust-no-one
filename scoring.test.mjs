@@ -97,11 +97,13 @@ import data from "./puzzles.json" with { type: "json" };
 test("sixty valid puzzle sets with unique logic solutions", () => {
   const [words, tables, pots] = JSON.parse(atob(data));
   assert.equal(new Set(words).size, 60);
+  const perSeat = [0, 0, 0, 0, 0];
   for (let i = 0; i < 60; i++) {
     assert.equal(words[i].length, 5);
     assert.equal(new Set(tables[i].flatMap((g) => g[1])).size, 16);
     assert.ok(pots[i][1].length >= 10);
     const { clues, liar } = mystery(i);
+    perSeat[liar]++;
     assert.deepEqual(
       [0, 1, 2, 3, 4].filter((k) =>
         clues.every((c, j) => ((c.other === k) === c.accuse) === (j !== k)),
@@ -109,6 +111,7 @@ test("sixty valid puzzle sets with unique logic solutions", () => {
       [liar],
     );
   }
+  assert.deepEqual(perSeat, [12, 12, 12, 12, 12]);
 });
 test("every point reconciles including the player losing a transfer", () => {
   for (const chip of [

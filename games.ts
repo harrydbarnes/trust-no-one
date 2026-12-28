@@ -35,7 +35,7 @@ export function streak(d: string, rows: { date: string; game: string }[]) {
   };
 }
 
-export function mystery(seed: number) {
+function originalMystery(seed: number) {
   let n = seed + 372;
   const roll = (m: number) => {
     n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
@@ -59,6 +59,31 @@ export function mystery(seed: number) {
     )
       return { liar, clues };
   }
+}
+// Twelve turns per seat in each 60-puzzle cycle. Keep the six published
+// puzzles (23–28 December, seeds 20–25) intact for players mid-game.
+const seats = Array.from({ length: 60 }, (_, i) => i % 5);
+let shuffleSeed = 5713;
+for (let i = seats.length - 1; i > 0; i--) {
+  shuffleSeed = (Math.imul(1664525, shuffleSeed) + 1013904223) >>> 0;
+  const j = Math.floor((shuffleSeed / 4294967296) * (i + 1));
+  [seats[i], seats[j]] = [seats[j], seats[i]];
+}
+for (let i = 20; i <= 25; i++) {
+  const seat = originalMystery(i).liar;
+  const j = seats.findIndex((v, k) => v === seat && (k < 20 || k >= i));
+  [seats[i], seats[j]] = [seats[j], seats[i]];
+}
+export function mystery(seed: number) {
+  const original = originalMystery(seed);
+  const liar = seats[seed % seats.length];
+  // Rotate speakers and the people they refer to together.
+  const shift = (liar - original.liar + 5) % 5;
+  const clues = original.clues.map((_, i) => {
+    const clue = original.clues[(i + 5 - shift) % 5];
+    return { ...clue, other: (clue.other + shift) % 5 };
+  });
+  return { liar, clues };
 }
 const labels: Record<string, string> = {
   Cipher: "Cipher",
@@ -157,12 +182,13 @@ export function trialStats(
   }
   return { others: peers.size, best };
 }
-export function games(d: string, i: string, rows: any[], demo: boolean) {
-  if (date !== d || id !== i) mode = "";
+export function games(d: string, i: string, rows: any[], demo: boolean, leagueId = "") {
+  const storage = demo ? "practice" + i + d : "live:" + (leagueId || "legacy") + ":" + i + ":" + d + ":";
+  if (prefix !== storage) mode = "";
   date = d;
   id = i;
   practice = demo;
-  prefix = (demo ? "practice" : "live") + i + d;
+  prefix = storage;
   idx =
     ((((Date.parse(d) - Date.UTC(2026, 11, 23)) / 86400000) % 60) + 60) % 60;
   done = rows.filter((g) => g.id === i && g.date === d);
