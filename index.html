@@ -43,6 +43,41 @@
       href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;1,6..96,500&family=Figtree:wght@400;500;600;700&display=swap"
     />
     <link rel="stylesheet" href="./style.css" />
+    <style>
+      .opening-screen {
+        min-height: 60vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.2rem;
+        padding: 2rem 1rem;
+        text-align: center;
+        color: #ece7dc;
+      }
+      .opening-screen__ring {
+        width: 52px;
+        height: 52px;
+        border: 2px solid #55716c;
+        border-top-color: #d9c59c;
+        border-radius: 50%;
+        animation: opening-spin 1s linear infinite;
+      }
+      .opening-screen__title {
+        margin: 0;
+        font: 500 clamp(2rem, 7vw, 3rem) "Bodoni Moda", Georgia, serif;
+      }
+      .opening-screen__message {
+        margin: 0;
+        color: #a9bdb8;
+        font: 500 0.85rem Figtree, sans-serif;
+        letter-spacing: 0.08em;
+      }
+      @keyframes opening-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .opening-screen__ring { animation: none; }
+      }
+    </style>
   </head>
   <body>
     <header>
@@ -50,7 +85,13 @@
       ><button id="help" aria-label="How to play">?</button>
       <button id="sound" aria-label="Toggle music">♫ Music</button>
     </header>
-    <main id="app">Opening the gates…</main>
+    <main id="app">
+      <div class="opening-screen" role="status" aria-live="polite">
+        <div class="opening-screen__ring" aria-hidden="true"></div>
+        <p class="opening-screen__title">Trust No One</p>
+        <p class="opening-screen__message">Opening the gates</p>
+      </div>
+    </main>
     <div role="status" id="toast"></div>
     <dialog id="guide" aria-labelledby="guideTitle" closedby="any">
       <h1 id="guideTitle">How the game works</h1>
