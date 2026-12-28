@@ -230,13 +230,30 @@ test("news corroboration requires matching date, source, name and event", () => 
 });
 test("four original Traitors score four hits, the full set and the count", () => {
   const original = ["A", "B", "C", "D"];
-  const score = tally(["a"], [{id:"1"}], {1:{a:{...miss, original, count:4}}}, {1:{...r, original}}, [], "2027-01-02");
+  const score = tally(
+    ["a"],
+    [{ id: "1" }],
+    { 1: { a: { ...miss, original, count: 4 } } },
+    { 1: { ...r, original } },
+    [],
+    "2027-01-02",
+  );
   assert.equal(score.a.pre, 90);
 });
 test("late arrivals keep their first removal estimate at half value", () => {
-  const scores = tally(["a","b"], [{id:"2"}, {id:"3",final:true}], {2:{a:{...miss,removed:5},b:miss},3:{a:{...miss,removed:0}}}, {2:r,3:r}, [], "2027-01-12");
-  assert.equal(scores.a.pre,20);
-  assert.equal(scores.b.pre,10);
+  const scores = tally(
+    ["a", "b"],
+    [{ id: "2" }, { id: "3", final: true }],
+    {
+      2: { a: { ...miss, removed: 5 }, b: miss },
+      3: { a: { ...miss, removed: 0 } },
+    },
+    { 2: r, 3: r },
+    [],
+    "2027-01-12",
+  );
+  assert.equal(scores.a.pre, 20);
+  assert.equal(scores.b.pre, 10);
 });
 
 test("trial cards count distinct opponents today and the player's own best through today", () => {
@@ -253,6 +270,27 @@ test("trial cards count distinct opponents today and the player's own best throu
     { ...row, game: "Tables", points: 8 },
   ];
   assert.deepEqual(trialStats(rows, game, "me", today), { others: 1, best: 6 });
-  assert.deepEqual(trialStats([row], game, "me", today), { others: 0, best: 0 });
-  assert.deepEqual(trialStats(rows, "Spot", "me", today), { others: 0, best: null });
+  assert.deepEqual(trialStats([row], game, "me", today), {
+    others: 0,
+    best: 0,
+  });
+  assert.deepEqual(trialStats(rows, "Spot", "me", today), {
+    others: 0,
+    best: null,
+  });
+});
+
+test("practice days cannot change a confirmed final and the last week pays once", () => {
+  const ep = [{ id: "8", date: "2027-01-08", final: true }];
+  const rows = ["2026-12-30", "2027-01-07", "2027-01-09", "2027-01-20"].map(
+    (date, i) => ({ id: i === 1 ? "a" : "b", date, points: 10 }),
+  );
+  const run = (date, results) =>
+    tally(["a", "b"], ep, { 8: {} }, results, rows, date);
+  assert.equal(run("2027-01-08", {}).a.total, 0);
+  for (const day of ["2027-01-08", "2027-02-01"]) {
+    const all = run(day, { 8: r });
+    assert.equal(all.a.total, 10);
+    assert.equal(all.b.total, 0);
+  }
 });

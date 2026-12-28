@@ -1,3 +1,4 @@
+import { ask, trials } from "./experience.ts";
 import data from "./puzzles.json" with { type: "json" };
 import dictionary from "./words5.json" with { type: "json" };
 const real = new Set(dictionary.split(" "));
@@ -154,6 +155,36 @@ function tiles(): string[] {
   return list;
 }
 function answer(k: string) {
+  if (k === "Spot") {
+    const { liar, clues } = mystery(mysterySeed()),
+      names = rosters[idx % 4];
+    const witnesses = clues.flatMap((c, j) =>
+      c.other === liar && c.accuse ? [names[j]] : [],
+    );
+    return (
+      "<p>" +
+      names[liar] +
+      " lied. " +
+      witnesses.join(" and ") +
+      " correctly accused " +
+      names[liar] +
+      ", who falsely accused " +
+      names[clues[liar].other] +
+      ". Every other statement fits.</p>"
+    );
+  }
+  if (k === "Cauldron") {
+    const found =
+      JSON.parse(localStorage.getItem(prefix + k) || "{}").guesses || [];
+    return (
+      "<details><summary>More possible words</summary>" +
+      pots[idx][1]
+        .filter((w: string) => !found.includes(w))
+        .slice(0, 16)
+        .join(", ") +
+      "</details>"
+    );
+  }
   const text =
     k === "Cipher"
       ? "The word was " + words[idx].toUpperCase()
@@ -161,10 +192,7 @@ function answer(k: string) {
         ? tables[idx]
             .map((g: any) => g[0] + ": " + g[1].join(", "))
             .join("<br>")
-        : k === "Spot"
-          ? "The liar was " +
-            rosters[idx % rosters.length][mystery(mysterySeed()).liar]
-          : "";
+        : "";
   return text && "<p>" + text + "</p>";
 }
 export function trialStats(
@@ -182,9 +210,21 @@ export function trialStats(
   }
   return { others: peers.size, best };
 }
-export function games(d: string, i: string, rows: any[], demo: boolean, leagueId = "") {
-  const storage = demo ? "practice" + i + d : "live:" + (leagueId || "legacy") + ":" + i + ":" + d + ":";
-  if (prefix !== storage) mode = "";
+let finished = "";
+export const inRoom = () => !!mode;
+export function games(
+  d: string,
+  i: string,
+  rows: any[],
+  demo: boolean,
+  leagueId = "",
+  now = Date.now(),
+  closed = false,
+) {
+  const storage = demo
+    ? "practice" + i + d
+    : "live:" + (leagueId || i) + ":" + d + ":";
+  if (prefix !== storage) mode = finished = "";
   date = d;
   id = i;
   practice = demo;
@@ -214,10 +254,27 @@ export function games(d: string, i: string, rows: any[], demo: boolean, leagueId
  <progress max="40" value="${total}" aria-label="Daily points"></progress>
  <div class="streak"><div><strong>${history.current}</strong>Day streak</div><div><strong>${history.best}</strong>Best streak</div><div><strong>${history.full}</strong>Full days</div></div>
  <small>${done.length === 4 ? "All four sealed. Come back tomorrow." : done.length ? "Streak secured. Finish all four for a full day." : "Finish any trial today to keep your streak."}</small>
- <p>Each Monday, last week’s leaders earn 10 league points each. New trials at midnight UK.</p></div>`;
+ <p>Game points are separate. Weekly leaders earn 10 league points each on Monday. The last week ends at the final deadline.</p></div>`;
   if (!mode || done.some((g) => g.game === mode))
     return (
+      (finished && done.some((g) => g.game === finished)
+        ? `<section class="panel finish"><div class="eyebrow">${labels[finished]}</div><h2>${done.find((g) => g.game === finished).points}/10 game points</h2>${answer(finished)}${
+            done.length < 4
+              ? button(
+                  Object.keys(labels).find(
+                    (k) => !done.some((g) => g.game === k),
+                  )!,
+                  "Next trial",
+                  "primary",
+                )
+              : "<strong>All four rooms complete ✓</strong>"
+          }${button("back", "Show all games")}</section>`
+        : "") +
       top +
+      (done.length === 4
+        ? '<button class="primary" data-act="dailyCard">Save spoiler-free results card</button>'
+        : "") +
+      trials(rows, i, now, closed) +
       '<div class="rooms">' +
       Object.keys(labels)
         .map((k) => {
@@ -268,7 +325,36 @@ export function games(d: string, i: string, rows: any[], demo: boolean, leagueId
             .toUpperCase() +
           "</p>"
         : "") +
-      field(5);
+      field(5) +
+      '<div class="cipherKeys">' +
+      ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+        .map(
+          (row) =>
+            "<div>" +
+            [...row]
+              .map((c) => {
+                const used = x.guesses.some((w: string) => w.includes(c)),
+                  exact = x.guesses.some((w: string) =>
+                    [...w].some((l, i) => l === c && words[idx][i] === l),
+                  );
+                return button(
+                  "key" + c,
+                  c.toUpperCase(),
+                  exact
+                    ? "right"
+                    : used
+                      ? words[idx].includes(c)
+                        ? "near"
+                        : "absent"
+                      : "",
+                );
+              })
+              .join("") +
+            "</div>",
+        )
+        .join("") +
+      button("erase", "Delete") +
+      "</div>";
   if (mode === "Spot")
     html +=
       "<p>Exactly one liar. Everyone else tells the truth. Choose the liar. " +
@@ -301,7 +387,9 @@ export function games(d: string, i: string, rows: any[], demo: boolean, leagueId
       x.solved
         .map(
           (k: number) =>
-            "<p>" +
+            '<p class="solved group' +
+            k +
+            '">' +
             tables[idx][k][0] +
             " · " +
             tables[idx][k][1].join(", ") +
@@ -354,14 +442,24 @@ export async function play(
   save: (g: string, date: string, points: number) => Promise<void>,
 ) {
   if (Object.hasOwn(labels, v)) {
+    finished = "";
     mode = v;
     return;
   }
   if (v === "back") {
+    finished = "";
     mode = "";
     return;
   }
   if (!mode) return;
+  if (mode === "Cipher" && (v.startsWith("key") || v === "erase")) {
+    const input = document.querySelector<HTMLInputElement>("[name=word]")!;
+    input.value =
+      v === "erase"
+        ? input.value.slice(0, -1)
+        : (input.value + v.slice(3)).slice(0, 5);
+    return;
+  }
   if (mode === "Cauldron" && (v.startsWith("letter") || v === "erase")) {
     const input = document.querySelector<HTMLInputElement>("[name=word]")!;
     input.value =
@@ -389,7 +487,7 @@ export async function play(
       if (x.guesses.length === 10) x.points = 10;
     }
   }
-  if (v === "finish" && confirm("Finish today’s Cauldron?"))
+  if (v === "finish" && (await ask("Finish today’s Cauldron?")))
     x.points = x.guesses.length;
   if (v.startsWith("suspect")) {
     if (+v.slice(7) === mystery(mysterySeed()).liar)
@@ -437,6 +535,7 @@ export async function play(
   persist();
   if (x.points != null) {
     await save(mode, date, x.points);
+    finished = mode;
     mode = "";
   }
 }

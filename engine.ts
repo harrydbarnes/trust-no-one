@@ -52,8 +52,11 @@ export function refund(p: PickRow, r: Result) {
   if (p.chip === chips[2]) return !r.ban.length || !r.kill.length;
   return !(p.chip === chips[3] || p.target === "ban" ? r.ban : r.kill).length;
 }
-export const day = (time: number) =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/London" }).format(time);
+const calendar = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/London",
+});
+export const day = (time: number) => calendar.format(time);
+export const opening = "2027-01-01";
 export function week(d: string) {
   let t = new Date(d);
   return new Date(+t - ((t.getUTCDay() + 6) % 7) * 86400000)
@@ -91,18 +94,24 @@ export function tally(
     ]),
   );
   const weeks: Record<string, Record<string, number>> = {};
+  const final = episodes.find((e) => e.final);
+  const currentWeek = week(today);
   for (const g of games) {
     let s = scores[g.id];
     if (!s || g.date > today) continue;
+    if (g.date === today) s.daily += g.points;
+    if (g.date < opening || (final && g.date > final.date)) continue;
     let w = week(g.date),
       row = (weeks[w] ??= {});
     row[g.id] = (row[g.id] || 0) + g.points;
     s.games += g.points;
-    if (g.date === today) s.daily += g.points;
-    if (w === week(today)) s.weekly += g.points;
+    if (w === currentWeek) s.weekly += g.points;
   }
   for (let [w, row] of Object.entries(weeks))
-    if (w < week(today))
+    if (
+      w < currentWeek ||
+      (final && results[final.id] && w === week(final.date))
+    )
       for (let i in row)
         if (row[i] > 0 && row[i] === Math.max(...Object.values(row))) {
           scores[i].bonus += 10;
@@ -224,8 +233,7 @@ export function tally(
         }
         s.pre += delta;
         s.total += delta;
-      }
-      else if (e.final) {
+      } else if (e.final) {
         // Late joiners: only the removed count is still unknown, at half value
         const first = episodes.map((a) => picks[a.id]?.[i]).find(Boolean);
         if (first?.removed != null) {

@@ -1,7 +1,7 @@
 const b = document.getElementById("sound")!;
 let ctx: AudioContext,
   gain: GainNode,
-  muted = localStorage.mute === "yes",
+  muted = localStorage.mute !== "no",
   started = false;
 function sync() {
   b.textContent = muted ? "♫ Off" : "♫ On";

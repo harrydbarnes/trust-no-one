@@ -1,0 +1,92 @@
+import { day, week, opening } from "./engine.ts";
+export function ask(message: string): Promise<boolean> {
+  const d = document.createElement("dialog");
+  d.className = "decision";
+  d.setAttribute("aria-label", "Confirm decision");
+  d.innerHTML =
+    '<form method="dialog"><h2>Are you sure?</h2><p></p><div class="row"><button autofocus value="cancel">Cancel</button><button class="primary" value="yes">Confirm</button></div></form>';
+  d.querySelector("p")!.textContent = message;
+  document.body.append(d);
+  return new Promise((resolve) => {
+    d.onclose = () => {
+      d.remove();
+      resolve(d.returnValue === "yes");
+    };
+    d.showModal();
+  });
+}
+export function trials(rows: any[], id: string, now: number, closed: boolean) {
+  const today = day(now),
+    start = week(today),
+    yesterday = day(now - 86400000);
+  const periods: Record<string, Record<string, number>> = {};
+  const mine: Record<string, number> = {};
+  for (const g of rows) {
+    if (g.id === id) mine[g.date] = (mine[g.date] || 0) + g.points;
+    for (const period of [
+      "day" + g.date,
+      ...(g.date >= opening ? [week(g.date)] : []),
+    ]) {
+      const board = (periods[period] ??= Object.create(null));
+      board[g.id] = (board[g.id] || 0) + g.points;
+    }
+  }
+  const leaders = (key: string, label: string) => {
+    const board = periods[key] || {},
+      best = Math.max(0, ...Object.values<number>(board));
+    const winners = Object.keys(board).filter(
+      (k) => board[k] === best && /^[a-z0-9_-]+$/i.test(k),
+    );
+    return best && winners.length
+      ? "<p>" + label + " · " + winners.join(", ") + " (" + best + ")</p>"
+      : "";
+  };
+  const board = periods[start] || {},
+    values = Object.values<number>(board),
+    points = board[id] || 0;
+  const gap = Math.max(0, ...values) - points;
+  const prior = week(day(Date.parse(start) - 86400000));
+  return (
+    '<section class="panel trials"><strong>' +
+    (today < opening || closed
+      ? "Practice · no league points"
+      : "This week · #" +
+        (1 + values.filter((v) => v > points).length) +
+        (gap ? " · " + gap + " behind" : " · " + points + " game points")) +
+    "</strong>" +
+    "<p>Best day · " +
+    Math.max(0, ...Object.values(mine)) +
+    '/40 · New games in <span id="midnight"></span></p>' +
+    leaders("day" + yesterday, "Yesterday") +
+    leaders(prior, "Last week · +10 each") +
+    "</section>"
+  );
+}
+export async function saveCard(
+  title: string,
+  lines: string[],
+  filename: string,
+) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1080;
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#0f1d1c";
+  c.fillRect(0, 0, 1080, 1080);
+  c.strokeStyle = "#d9c59c";
+  c.lineWidth = 2;
+  c.strokeRect(45, 45, 990, 990);
+  c.textAlign = "center";
+  c.fillStyle = "#d9c59c";
+  c.font = "italic 55px Georgia";
+  c.fillText("Trust No One", 540, 190);
+  c.fillStyle = "#ece7dc";
+  c.font = "68px Georgia";
+  c.fillText(title, 540, 320, 920);
+  c.font = "42px sans-serif";
+  lines.forEach((line, i) => c.fillText(line, 540, 450 + i * 86, 910));
+  const a = document.createElement("a");
+  a.download = filename + ".png";
+  a.href = canvas.toDataURL();
+  a.click();
+}

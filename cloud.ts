@@ -126,14 +126,28 @@ async function credential(pin: string, token: string) {
 
 const leagueKey = (leagueId: string) => leagueId || "legacy";
 
-type LeagueEntry = { leagueId: string; id: string; code: string; name?: string };
+type LeagueEntry = {
+  leagueId: string;
+  id: string;
+  code: string;
+  name?: string;
+};
 
-function readLeaguesMap(acc: any): Record<string, { id: string; code: string; name?: string }> {
+function readLeaguesMap(
+  acc: any,
+): Record<string, { id: string; code: string; name?: string }> {
   const out: Record<string, { id: string; code: string; name?: string }> = {};
-  if (acc?.leagues && typeof acc.leagues === "object" && !Array.isArray(acc.leagues)) {
+  if (
+    acc?.leagues &&
+    typeof acc.leagues === "object" &&
+    !Array.isArray(acc.leagues)
+  ) {
     for (const [k, v] of Object.entries<any>(acc.leagues)) {
       if (typeof v === "string") {
-        out[k] = { id: v, code: k === (acc.leagueId || "legacy") ? acc.code || "" : "" };
+        out[k] = {
+          id: v,
+          code: k === (acc.leagueId || "legacy") ? acc.code || "" : "",
+        };
       } else if (v && typeof v === "object" && typeof v.id === "string") {
         out[k] = {
           id: v.id,
@@ -170,14 +184,20 @@ function listLeaguesFromMap(acc: any): LeagueEntry[] {
   }));
 }
 
+export const playerKey = () => auth.currentUser?.uid || "";
+const rounds = new Map<string, any>();
 export const signedIn = () => !!auth.currentUser;
 
-async function existingAuthDoor(existingAccount: any): Promise<{ login: string; version: number } | null> {
+async function existingAuthDoor(
+  existingAccount: any,
+): Promise<{ login: string; version: number } | null> {
   const emailToken = auth.currentUser?.email?.split("@")[0] || "";
   if (!emailToken || !/^[a-f0-9-]{36}$/i.test(emailToken)) return null;
   let version = 2;
   if (existingAccount?.code && existingAccount?.id) {
-    const door = await read("doors/" + existingAccount.code + "/names/" + existingAccount.id).catch(() => undefined);
+    const door = await read(
+      "doors/" + existingAccount.code + "/names/" + existingAccount.id,
+    ).catch(() => undefined);
     if (door?.version === 1 || door?.version === 2) version = door.version;
     else if (door && !("version" in door)) version = 1;
   }
@@ -297,9 +317,7 @@ export async function login(
   let version = 2;
   const newRecoveryCode = generateRecoveryCode();
   const recoveryHash = await recoveryDigest(newRecoveryCode);
-  const recoveryCheck = recoveryCode
-    ? await recoveryDigest(recoveryCode)
-    : "";
+  const recoveryCheck = recoveryCode ? await recoveryDigest(recoveryCode) : "";
 
   let uid = auth.currentUser?.uid;
   let existingAccount: any = null;
@@ -478,11 +496,20 @@ export async function load(target: any) {
     s.eps.map(async (e: Episode) => {
       let path = scope(leagueId, "episodes/" + e.id);
       if (+e.id <= seen) {
-        let result = await read("results/" + e.id);
-        let ps = await list(path + "/picks");
+        const cache = [uid, leagueId, e.id].join(":");
+        const [result, ps] = await Promise.all([
+          read("results/" + e.id),
+          rounds.has(cache)
+            ? structuredClone(rounds.get(cache))
+            : list(path + "/picks"),
+        ]);
+        if (!rounds.has(cache)) rounds.set(cache, structuredClone(ps));
         if (result) {
           s.rs[e.id] = result;
-          let hidden = await list(path + "/hidden");
+          const secretKey = cache + ":hidden";
+          const hidden =
+            rounds.get(secretKey) || (await list(path + "/hidden"));
+          rounds.set(secretKey, hidden);
           for (let i in ps) if (hidden[i]?.active) ps[i].chip = chips[4];
         }
         s.ps[e.id] = ps;
@@ -497,7 +524,8 @@ export async function load(target: any) {
       }
     }),
   );
-  const start = Date.UTC(2026, 11, 23);
+  // Never wait for pre-season history to render a player's picks.
+  const start = Math.min(Date.now(), Date.UTC(2026, 11, 23));
   await Promise.all(
     Array.from(
       {
@@ -515,6 +543,7 @@ export async function load(target: any) {
             (leagueId || "default") +
             ":" +
             date;
+        if (date > (s.eps.find((e: Episode) => e.final)?.date || date)) return;
         let rows = localStorage.getItem(cacheKey);
         if (!rows) {
           rows = JSON.stringify(
@@ -522,7 +551,13 @@ export async function load(target: any) {
               await list(scope(leagueId, "games/" + date + "/scores")),
             ),
           );
-          if (date < day(Date.now())) localStorage.setItem(cacheKey, rows);
+          if (date < day(Date.now())) {
+            try {
+              localStorage.setItem(cacheKey, rows);
+            } catch {
+              /* optional cache */
+            }
+          }
         }
         s.games.push(...JSON.parse(rows));
       },
@@ -630,6 +665,7 @@ export function observe(
   changed: () => void,
   scores: (rows: any[]) => void,
   offline: () => void,
+  roster: (submitted: Record<string, string>, players: string[]) => void,
 ) {
   const today = day(Date.now());
   const leagueId: string = s.leagueId || "";
@@ -653,7 +689,7 @@ export function observe(
   const sorted = (eps: any[]) =>
     eps.map(({ id, date, final, closed }) => [id, date, final, closed]).sort();
   const dates = compare(sorted(s.eps)),
-    people = compare(s.players.toSorted());
+    people = compare(s.players.slice().sort());
   stops.push(
     onSnapshot(
       collection(db, "episodes"),
@@ -670,13 +706,21 @@ export function observe(
       collection(db, scope(leagueId, "players")),
       options,
       (x) => {
-        if (!x.metadata.fromCache && !x.metadata.hasPendingWrites)
+        if (!x.metadata.fromCache && !x.metadata.hasPendingWrites) {
+          const active = x.docs.filter((d) => d.data().uid !== null);
+          roster(
+            Object.fromEntries(
+              active.map((d) => [d.id, d.data().submittedEp || ""]),
+            ),
+            active.map((d) => d.id),
+          );
           people(
             x.docs
               .filter((d) => d.data().uid !== null)
               .map((d) => d.id)
               .sort(),
           );
+        }
       },
       offline,
     ),
@@ -723,4 +767,53 @@ export function observe(
       offline,
     ),
   );
+}
+
+// Scores are immutable. Fill missing copies only for the same signed-in account.
+export async function shareResult(s: any, row: any) {
+  const others = s.myLeagues.filter(
+    (l: LeagueEntry) => l.leagueId !== s.leagueId,
+  );
+  const writes = await Promise.allSettled(
+    others.map(async (l: LeagueEntry) => {
+      const path = scope(
+        l.leagueId,
+        "games/" + row.date + "/scores/" + l.id + "_" + row.game,
+      );
+      if (!(await read(path))) await put(path, { ...row, id: l.id });
+    }),
+  );
+  return writes.every((w) => w.status === "fulfilled");
+}
+
+// A league joined later in the day inherits completed trials for this account.
+export async function copyToday(s: any, date: string) {
+  const missing = ["Cipher", "Tables", "Spot", "Cauldron"].filter(
+    (game) =>
+      !s.games.some(
+        (r: any) => r.id === s.id && r.date === date && r.game === game,
+      ),
+  );
+  const copies: any[] = [];
+  if (!missing.length) return copies;
+  for (const league of s.myLeagues as LeagueEntry[]) {
+    if (league.leagueId === s.leagueId) continue;
+    await Promise.all(
+      missing
+        .filter((game) => !copies.some((r) => r.game === game))
+        .map(async (game) => {
+          const score = await read(
+            scope(
+              league.leagueId,
+              "games/" + date + "/scores/" + league.id + "_" + game,
+            ),
+          );
+          if (!score) return;
+          const row = { id: s.id, game, date, points: score.points };
+          await saveGameScore(date, s.id, game, row, s.leagueId);
+          copies.push(row);
+        }),
+    );
+  }
+  return copies;
 }

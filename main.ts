@@ -12,7 +12,26 @@ import {
   type PickRow,
   type Result,
 } from "./engine";
-import { games, play } from "./games";
+import { ask, saveCard } from "./experience";
+let rooms: typeof import("./games") | undefined;
+async function loadRooms() {
+  return (rooms ??= await import("./games"));
+}
+let synced = "",
+  prefetched = false;
+const syncedGames = new Set<string>();
+const closedGames = () => s.eps.some((e) => e.final && now() >= lock(e));
+const activityKey = () => "activity:" + (s.leagueId || "original") + ":" + s.id;
+function record(event: string) {
+  try {
+    localStorage[activityKey()] = JSON.stringify(
+      [
+        new Date().toLocaleString("en-GB") + " · " + event,
+        ...JSON.parse(localStorage[activityKey()] || "[]"),
+      ].slice(0, 12),
+    );
+  } catch {}
+}
 import { sfx } from "./music";
 type State = {
   id: string;
@@ -22,7 +41,12 @@ type State = {
   leagueId: string;
   leagueName: string;
   hostName: string;
-  myLeagues: Array<{ leagueId: string; id: string; code: string; name?: string }>;
+  myLeagues: Array<{
+    leagueId: string;
+    id: string;
+    code: string;
+    name?: string;
+  }>;
   submitted: Record<string, string>;
   seen: number;
   code: string;
@@ -218,8 +242,10 @@ function formatLockCountdown(ms: number) {
   const days = Math.floor(diff / 86400000);
   const hours = Math.floor((diff % 86400000) / 3600000);
   const mins = Math.floor((diff % 3600000) / 60000);
-  if (days > 0) return `${days} day${days === 1 ? "" : "s"}, ${hours} hour${hours === 1 ? "" : "s"}`;
-  if (hours > 0) return `${hours} hour${hours === 1 ? "" : "s"}, ${mins} min${mins === 1 ? "" : "s"}`;
+  if (days > 0)
+    return `${days} day${days === 1 ? "" : "s"}, ${hours} hour${hours === 1 ? "" : "s"}`;
+  if (hours > 0)
+    return `${hours} hour${hours === 1 ? "" : "s"}, ${mins} min${mins === 1 ? "" : "s"}`;
   return `${Math.max(1, mins)} min${mins === 1 ? "" : "s"}`;
 }
 
@@ -244,16 +270,21 @@ function join() {
 
   // Screen 4: Successful entry (both league creation step 3 & invitation join step 4)
   if (justJoined && (flow === "create3" || flow === "invite4")) {
-    const upcoming = s.eps.find(e => lock(e) > now());
+    const upcoming = s.eps.find((e) => lock(e) > now());
     const catchingUp = sealed();
     const hasCast = remaining().length > 0;
     const isHostFlow = flow === "create3";
-    const nextAction = catchingUp ? "Catch up on episodes"
-      : hasCast && upcoming ? "Make my predictions" : "Enter your league";
+    const nextAction = catchingUp
+      ? "Catch up on episodes"
+      : hasCast && upcoming
+        ? "Make my predictions"
+        : "Enter your league";
     return (
       hero(
-        isHostFlow ? "League created" : "Welcome to the castle",
-        isHostFlow ? "Your Round Table awaits" : "You’re in, " + esc(cap(justJoined.name)) + ".",
+        isHostFlow ? "League created" : "Step 4 of 4 · Welcome to the castle",
+        isHostFlow
+          ? "Your Round Table awaits"
+          : "You’re in, " + esc(cap(justJoined.name)) + ".",
         true,
       ) +
       `<div class="join">${panel(
@@ -267,12 +298,12 @@ function join() {
           catchingUp
             ? "<p>Break the seal only after watching. You can play daily games while you catch up.</p>"
             : upcoming
-            ? `<p>Episode ${esc(upcoming.id)} predictions lock in <strong>${formatLockCountdown(lock(upcoming))}</strong>.</p>`
-            : ""
+              ? `<p>Episode ${esc(upcoming.id)} predictions lock in <strong>${formatLockCountdown(lock(upcoming))}</strong>.</p>`
+              : ""
         }
         ${
           justJoined.recoveryCode
-            ? `<div class="recoveryBox"><div class="eyebrow">Your recovery code</div><p>Save this code in case you forget your PIN or switch devices.</p><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code> ${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}</div>`
+            ? `<div class="recoveryBox"><div class="eyebrow">Your recovery code</div><p>Save this code in case you forget your PIN or switch devices.</p><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code> ${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save private card", "quiet")}</div>`
             : ""
         }
         ${
@@ -289,7 +320,11 @@ function join() {
   // Step 1: Name your league
   if (flow === "create1") {
     return (
-      hero("Create a private league · Step 1 of 2", "Gather your Faithful", true) +
+      hero(
+        "Create a private league · Step 1 of 2",
+        "Gather your Faithful",
+        true,
+      ) +
       `<div class="join">${panel(
         `<p>Give your private league a name. You’ll get a private invite link to share with friends immediately.</p>
         <form id="createStep1" method="post">${input("leagueName", "League name", newLeagueName, 'required maxlength="60" placeholder="The Barnes Round Table"')}${submit("Continue")}</form>
@@ -319,7 +354,11 @@ function join() {
   // Join by invite code / Returning player lookup
   if (flow === "joinCode") {
     return (
-      hero("The Traitors · Series 5", signInMode ? "Return to your league" : "Join a league", true) +
+      hero(
+        "The Traitors · Series 5",
+        signInMode ? "Return to your league" : "Join a league",
+        true,
+      ) +
       `<div class="join">${panel(
         `<p>${signInMode ? "Paste your league’s invitation link or code to sign back in." : "Paste the invitation link or code your host shared with you."}</p>
         <form id="enterCode" method="post">${input("code", "Invitation link or code", "", 'required placeholder="Paste link or code…"')}${submit("Continue")}</form>
@@ -334,17 +373,15 @@ function join() {
     const hostLine = inviteInfo.hostName
       ? `${esc(cap(inviteInfo.hostName))} has invited you to join a private prediction league for The Traitors.`
       : `You’ve been invited to join a private prediction league for The Traitors.`;
-    return (
-      `${inAppBanner}<section class="summons"><div class="mist"></div><div class="letterbox">
-        <div class="eyebrow">You’re faithfully invited</div>
+    return `${inAppBanner}<section class="summons"><div class="mist"></div><div class="letterbox">
+        <div class="eyebrow">You’re faithfully invited</div><small>Step 1 of 4 · Invitation</small>
         <h1>${esc(inviteInfo.leagueName)}</h1>
         <p>${hostLine}</p>
         ${count > 0 ? `<p class="playerCount"><strong>${count}</strong> player${count === 1 ? " has" : "s have"} already joined.</p>` : ""}
         <button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button>
         <div class="eyebrow">Break the seal</div>
       </div></section>
-      <div class="join">${btn("openGate", "Break the seal", "quiet")} ${btn("signInDirect", "Already playing? Sign in", "quiet")}</div>`
-    );
+      <div class="join">${btn("signInDirect", "Already playing? Sign in", "quiet")}</div>`;
   }
 
   // Invitation Screen 2: How it works (skippable)
@@ -352,11 +389,11 @@ function join() {
     return (
       hero(esc(inviteInfo.leagueName), "How it works", true) +
       `<div class="join">${panel(
-        `<div class="onboardCards">
-          <div class="onboardCard"><span>🔮</span><div><strong>Make your predictions</strong><p>Before episode one, guess the original Traitors. Each episode, predict who gets banished or murdered.</p></div></div>
-          <div class="onboardCard"><span>📺</span><div><strong>Watch the show</strong><p>Your predictions lock at 8pm. Watch live or catch up whenever you like.</p></div></div>
-          <div class="onboardCard"><span>🕯️</span><div><strong>Reveal your fate</strong><p>Once you’ve watched, break the seal to reveal your points and see how your friends performed.</p></div></div>
-          <div class="onboardCard"><span>🏆</span><div><strong>Win the league</strong><p>Earn points throughout the series. Whoever finishes with the most wins.</p></div></div>
+        `<small>Step 2 of 4 · How to play</small><p>Allow two minutes per episode. Daily games are optional.</p><div class="onboardCards">
+          <div class="onboardCard"><span>◇</span><div><strong>Make your predictions</strong><p>Before episode one, guess the original Traitors. Each episode, predict who gets banished or murdered.</p></div></div>
+          <div class="onboardCard"><span>◷</span><div><strong>Watch the show</strong><p>Your predictions lock at 8pm. Watch live or catch up whenever you like.</p></div></div>
+          <div class="onboardCard"><span>✧</span><div><strong>Reveal your fate</strong><p>Once you’ve watched, break the seal to reveal your points and see how your friends performed.</p></div></div>
+          <div class="onboardCard"><span>♜</span><div><strong>Win the league</strong><p>Earn points throughout the series. Whoever finishes with the most wins.</p></div></div>
         </div>
         ${btn("flow:invite3", "Take my seat", "primary")}
         ${btn("signInDirect", "Already playing? Sign in", "quiet")}`,
@@ -367,17 +404,28 @@ function join() {
   // Invitation Screen 3: Join the league / Sign in / Self-service recovery
   if (flow === "invite3" && code) {
     const returning = !recovering && (signInMode || !!directory[entry]?.login);
-    const reusePin = cloud?.signedIn() && !returning && !recovering && !selfRecoverMode;
+    const reusePin =
+      cloud?.signedIn() && !returning && !recovering && !selfRecoverMode;
     const leagueLabel = inviteInfo.leagueName || "the league";
     return (
-      hero(esc(leagueLabel), recovering || selfRecoverMode ? "Reset your PIN" : returning ? "Welcome back" : "Take your seat", true) +
+      hero(
+        esc(leagueLabel),
+        recovering || selfRecoverMode
+          ? "Reset your PIN"
+          : returning
+            ? "Welcome back"
+            : "Take your seat",
+        true,
+      ) +
       `<div class="join">${panel(
-        `${inAppBanner}
+        `${inAppBanner}${!returning && !recovering && !selfRecoverMode ? "<small>Step 3 of 4 · Your player</small>" : ""}
         ${
           returning && !recovering && !selfRecoverMode
             ? `<p>Tap your name below and enter your PIN.</p>
                <div class="chips">${Object.keys(directory)
-                 .map((i) => btn("name:" + i, cap(i), entry === i ? "active" : ""))
+                 .map((i) =>
+                   btn("name:" + i, cap(i), entry === i ? "active" : ""),
+                 )
                  .join("")}</div>`
             : !recovering && !selfRecoverMode
               ? `<p>What should we call you?</p>`
@@ -402,7 +450,13 @@ function join() {
               ? returning
                 ? btn("toggleSignIn", "New player? Join the league", "quiet") +
                   " " +
-                  btn("toggleSelfRecover", selfRecoverMode ? "Use PIN instead" : "Forgot PIN? Use recovery code", "quiet")
+                  btn(
+                    "toggleSelfRecover",
+                    selfRecoverMode
+                      ? "Use PIN instead"
+                      : "Forgot PIN? Use recovery code",
+                    "quiet",
+                  )
                 : btn("toggleSignIn", "Already playing? Sign in", "quiet")
               : ""
           }
@@ -429,8 +483,20 @@ function join() {
   );
 }
 const visible = () => s.eps.slice(0, s.seen);
+let cached: ReturnType<typeof tally> | undefined;
 const scores = () =>
-  tally(s.players, visible(), s.ps, s.rs, s.games, day(now()));
+  (cached ??= tally(s.players, visible(), s.ps, s.rs, s.games, day(now())));
+function personal() {
+  const all = scores(),
+    me = all[s.id],
+    sorted = Object.keys(all).sort((a, b) => all[b].total - all[a].total);
+  const rival = sorted[sorted.indexOf(s.id) - 1] || sorted[1];
+  if (!me || !visible().length) return "";
+  const gap = rival ? all[rival].total - me.total : 0;
+  return panel(
+    `<div class="eyebrow">Your league</div><h2>#${1 + sorted.filter((i) => all[i].total > me.total).length} · ${me.total} pts</h2>${rival ? `<p>${gap ? Math.abs(gap) + " points " + (gap > 0 ? "behind" : "ahead of") : "Level with"} ${esc(cap(rival))}</p>` : ""}<details><summary>Your stats</summary><p>${me.n} episodes · ${me.ban} banishment points · ${me.kill} murder points · ${me.bonus} weekly bonus points</p></details>`,
+  );
+}
 const remaining = () =>
   s.cast.filter(
     (x) =>
@@ -587,8 +653,7 @@ function picks() {
     allScores = scores(),
     points = allScores[s.id].total,
     rank =
-      1 +
-      Object.values(allScores).filter((row) => row.total > points).length,
+      1 + Object.values(allScores).filter((row) => row.total > points).length,
     hasResults = visible().some((ep) => !!s.rs[ep.id]);
   const welcomeLine =
     "Welcome back, " +
@@ -641,7 +706,9 @@ function picks() {
       : "") +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}${btn("ics", "Add to calendar (.ics)", "quiet")}</details></section>` +
     (old && !d && editKey !== draftKey(e)
-      ? summary(e, old)
+      ? personal() +
+        btn("puzzles", "Play today’s trials", "primary") +
+        summary(e, old)
       : !cast.length
         ? panel(
             "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Add the first deadline to your calendar and we’ll be ready as soon as the names are announced.</p>" +
@@ -675,6 +742,7 @@ function picks() {
                Math.max(0, Math.min(points, 30)) +
                '"',
            ) +
+           '<p id="stakePreview" aria-live="polite"></p>' +
            "<p>Last Ones Standing · +20 per winner, −5 per miss</p>" +
            [0, 1]
              .map((i) =>
@@ -843,7 +911,7 @@ function seal() {
     panel(`<div class="envelope"><div class="seal">♜</div></div><h1>Episode ${next().id} is sealed</h1><p>Catch up before opening the castle. Daily games are spoiler-free.</p>
  ${(r ? [...r.ban, ...r.kill, ...r.departed].length : cloud?.challenge()) && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left in this episode", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}`) +
     (aired() - s.seen > 1 ? btn("catchup", "I’m fully caught up") : "") +
-    btn("Games", "Play daily games") +
+    (closedGames() ? "" : btn("Games", "Play daily games")) +
     "</div>"
   );
 }
@@ -962,6 +1030,7 @@ function league() {
     done = visible().some((e) => e.final && s.rs[e.id]);
   return (
     ranking("total", "League standings") +
+    personal() +
     sharing() +
     panel(
       "<h2>" +
@@ -1085,22 +1154,7 @@ function league() {
       .join("")
   );
 }
-let invitationFile: File | undefined;
 function invite() {
-  if (!invitationFile)
-    fetch("./faithfully-invited-s5-v2.png")
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.blob();
-      })
-      .then(
-        (b) =>
-          (invitationFile = new File([b], "faithfully-invited-s5-v2.png", {
-            type: "image/png",
-          })),
-      )
-      .catch(() => {});
-
   return panel(
     '<h2>Invite friends to predict</h2><div class="grid"><img class="invite-card" width="2400" height="1260" src="./faithfully-invited-s5-v2.png" alt="You’re faithfully invited to The Traitors Series 5 prediction league, starting 1 January on BBC One. A hooded figure signals for silence inside a circle of seats, one red."><div><p>' +
       esc(message()) +
@@ -1109,17 +1163,21 @@ function invite() {
       btn("share", "Share") +
       " " +
       btn("copy", "Copy invite link") +
-      btn("saveInvite", "Save image", "quiet") +
-      "<p><small>Share sends the invitation and link. Save the image separately if you’d like to include it.</small></p>" +
+      btn("saveInvite", "Save personalised card", "quiet") +
+      "<p><small>Share sends the invitation and link. The personalised card includes your name and league. Send the link alongside it.</small></p>" +
       "</div></div>",
   );
 }
 const url = () => location.origin + location.pathname + "?series=5#" + s.code;
 const message = () => {
   const name = s.leagueName || "Trust No One";
-  const upcoming = s.eps.find(e => lock(e) > now()) || (!s.eps.length && now() < lock(seed[0]) ? seed[0] : undefined);
-  const deadline = upcoming ? `\n\nEpisode ${upcoming.id} picks close ${time(upcoming)}.` : "";
-  return `🗡️ You’re faithfully invited to ${name}, our prediction league for The Traitors UK.\n\nWho’s getting banished? Who’ll be murdered? Make your picks before each episode and watch at your own pace.${deadline}`;
+  const upcoming =
+    s.eps.find((e) => lock(e) > now()) ||
+    (!s.eps.length && now() < lock(seed[0]) ? seed[0] : undefined);
+  const deadline = upcoming
+    ? `\n\nEpisode ${upcoming.id} picks close ${time(upcoming)}.`
+    : "";
+  return `🗡️ ${cap(s.id)} invites you to ${name}, our prediction league for The Traitors UK.\n\nWho’s getting banished? Who’ll be murdered? Make your picks before each episode and watch at your own pace.${deadline}`;
 };
 let feed: Feed | undefined,
   checkedAt = 0,
@@ -1207,7 +1265,10 @@ function admin() {
   const nextEp = next();
   const hasSchedule = s.eps.length > 0;
   const hasCast = s.cast.length > 0;
-  const hasFirstPicks = !!(s.eps[0] && (s.ps[s.eps[0].id]?.[s.id] || s.submitted[s.id]));
+  const hasFirstPicks = !!(
+    s.eps[0] &&
+    (s.ps[s.eps[0].id]?.[s.id] || s.submitted[s.id])
+  );
   const checklistDone = hasSchedule && hasCast && hasFirstPicks && !!s.code;
 
   const checklist = !checklistDone
@@ -1242,37 +1303,41 @@ function admin() {
   let sectionBody = "";
   if (adminTab === "League") {
     const submittedCount = nextEp
-      ? s.players.filter((p) => s.submitted[p] === nextEp.id || s.ps[nextEp.id]?.[p]).length
+      ? s.players.filter(
+          (p) => s.submitted[p] === nextEp.id || s.ps[nextEp.id]?.[p],
+        ).length
       : 0;
-    sectionBody =
-      panel(
-        `<h2>${esc(s.leagueName)}</h2>
+    sectionBody = panel(
+      `<h2>${esc(s.leagueName)}</h2>
+        <small>Roster synced · <span id="syncTime">${synced || "Connecting…"}</span></small>
         <p>${s.players.length} member${s.players.length === 1 ? "" : "s"}${nextEp ? ` · <strong>${submittedCount} of ${s.players.length}</strong> submitted for Episode ${nextEp.id}` : ""}</p>
-        <div class="chips">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("remind", "Copy 7pm reminder", "quiet")}</div>` +
-          s.players
-            .map((i) => {
-              const ready = nextEp
-                ? s.submitted[i] === nextEp.id || !!s.ps[nextEp.id]?.[i]
-                : false;
-              const isMe = i === s.id;
-              return (
-                '<div class="row line"><span>' +
-                badge(i) +
-                (isMe ? " <small>(You)</small>" : "") +
-                (nextEp
-                  ? ' <span class="statusPill ' +
-                    (ready ? "ready" : "waiting") +
-                    '">' +
-                    (ready ? "Submitted ✓" : "Pending") +
-                    "</span>"
-                  : "") +
-                "</span><span>" +
-                (!isMe ? btn("remove:" + i, "Remove", "quiet", "Remove " + cap(i)) : "") +
-                "</span></div>"
-              );
-            })
-            .join(""),
-      );
+        <div class="chips">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("remind", "Copy reminder for pending players", "quiet")}</div>` +
+        s.players
+          .map((i) => {
+            const ready = nextEp
+              ? s.submitted[i] === nextEp.id || !!s.ps[nextEp.id]?.[i]
+              : false;
+            const isMe = i === s.id;
+            return (
+              '<div class="row line"><span>' +
+              badge(i) +
+              (isMe ? " <small>(You)</small>" : "") +
+              (nextEp
+                ? ' <span class="statusPill ' +
+                  (ready ? "ready" : "waiting") +
+                  '">' +
+                  (ready ? "Submitted ✓" : "Pending") +
+                  "</span>"
+                : "") +
+              "</span><span>" +
+              (!isMe
+                ? btn("remove:" + i, "Remove", "quiet", "Remove " + cap(i))
+                : "") +
+              "</span></div>"
+            );
+          })
+          .join(""),
+    );
   } else if (adminTab === "Episodes") {
     sectionBody = panel(
       "<h2>Episode schedule</h2>" +
@@ -1292,7 +1357,9 @@ function admin() {
               (a.final ? " · Final" : "") +
               (a.closed ? " · Murder closed" : "") +
               "</span>" +
-              (s.isSeriesAdmin || demo ? btn("edit:" + i, "Manage", "", "Manage Episode " + a.id) : "") +
+              (s.isSeriesAdmin || demo
+                ? btn("edit:" + i, "Manage", "", "Manage Episode " + a.id)
+                : "") +
               "</div>",
           )
           .join("") +
@@ -1342,11 +1409,13 @@ function admin() {
         "</div>"
       : "";
     sectionBody =
-      (!s.isSeriesAdmin && !demo
+      !s.isSeriesAdmin && !demo
         ? panel(
             "<h2>Official results</h2><p>Official episode results are published centrally by the Series Administrator and flow into your league automatically.</p>",
           )
-        : (demo ? "" : panel('<div id="monitor">' + monitorPanel() + "</div>")) +
+        : (demo
+            ? ""
+            : panel('<div id="monitor">' + monitorPanel() + "</div>")) +
           (e && +e.id <= s.seen
             ? panel(
                 epPicker +
@@ -1387,7 +1456,7 @@ function admin() {
               )
             : panel(
                 "<h2>Results</h2><p>Watch and unlock an episode first, or select an episode under Episodes to enter results.</p>",
-              )));
+              ));
   } else {
     sectionBody =
       (s.isSeriesAdmin || demo
@@ -1503,6 +1572,7 @@ async function wiki(results: boolean) {
 let signedOut = false;
 let lastPage = "";
 function render() {
+  cached = undefined;
   const open = [...app.querySelectorAll("details[open] > summary")].map(
     (x) => x.textContent,
   );
@@ -1540,6 +1610,12 @@ function draw() {
     signedOut = false;
     scrollTo(0, 0);
   }
+  if (!prefetched && !(navigator as any).connection?.saveData) {
+    prefetched = true;
+    const warm = () => void loadRooms().catch(() => {});
+    if (window.requestIdleCallback) window.requestIdleCallback(warm);
+    else setTimeout(warm, 3000);
+  }
   if (cloud) {
     cloud.observe(
       s,
@@ -1551,6 +1627,20 @@ function draw() {
       },
       () => {
         toast("Live sync paused. Refresh to reconnect.");
+      },
+      (submitted, players) => {
+        synced = new Date().toLocaleTimeString("en-GB");
+        const el = document.getElementById("syncTime");
+        if (el) el.textContent = synced;
+        if (players.slice().sort().join() !== s.players.slice().sort().join()) {
+          if (page === "Admin" && adminTab === "League" && !busy) run(refresh);
+          return;
+        }
+        const changed = players.some(
+          (i) => (s.submitted[i] || "") !== submitted[i],
+        );
+        s.submitted = submitted;
+        if (changed && page === "Admin" && adminTab === "League") render();
       },
     );
   }
@@ -1579,11 +1669,26 @@ function draw() {
   ).length;
   let body =
     page === "Games"
-      ? games(day(now()), s.id, s.games, demo, s.leagueId) +
-        '<div class="grid">' +
-        ranking("daily", "Today") +
-        ranking("weekly", "This week") +
-        "</div>"
+      ? closedGames()
+        ? panel(
+            "<h2>The trials have ended</h2><p>The final deadline has passed. No more game points can change the standings.</p>" +
+              btn("Picks", "Back to the castle"),
+          )
+        : rooms!.games(
+            day(now()),
+            s.id,
+            s.games,
+            demo,
+            cloud?.playerKey() || s.leagueId,
+            now(),
+            closedGames(),
+          ) +
+          (rooms!.inRoom()
+            ? ""
+            : '<div class="grid">' +
+              ranking("daily", "Today") +
+              ranking("weekly", "This week") +
+              "</div>")
       : sealed()
         ? seal()
         : page === "Picks"
@@ -1592,7 +1697,14 @@ function draw() {
             ? league()
             : page === "Invite"
               ? invite()
-              : admin();
+              : admin() +
+                panel(
+                  "<details><summary>Activity on this device</summary>" +
+                    (JSON.parse(localStorage[activityKey()] || "[]")
+                      .map((v: string) => "<p>" + esc(v) + "</p>")
+                      .join("") || "<p>No recent updates.</p>") +
+                    "</details>",
+                );
   app.innerHTML =
     (demo
       ? '<div class="row"><small>Rehearsal · ' +
@@ -1613,7 +1725,10 @@ function draw() {
       .join("") +
     "</nav>" +
     body +
-    (page === "Picks" && !sealed()
+    (page === "Picks" &&
+    !sealed() &&
+    !closedGames() &&
+    !s.ps[next()?.id]?.[s.id]
       ? '<aside class="trail"><div><small>Daily games · ' +
         scores()[s.id].daily +
         " / 40</small><br>" +
@@ -1647,6 +1762,15 @@ function draw() {
 let pending = false,
   incoming: any[] | undefined;
 function clockTick() {
+  const reset = document.getElementById("midnight");
+  if (reset) {
+    const seconds = 86400 - (Math.floor(now() / 1000) % 86400);
+    reset.textContent =
+      Math.floor(seconds / 3600) +
+      "h " +
+      Math.floor((seconds % 3600) / 60) +
+      "m";
+  }
   const el = document.getElementById("countdown");
   if (!el || !next()) return;
   const seconds = Math.max(0, Math.ceil((lock(next()) - now()) / 1000));
@@ -1663,6 +1787,14 @@ function clockTick() {
     "aria-label",
     seconds ? shown.map((u) => u.join(" ")).join(", ") + " left" : "Locked",
   );
+  const digits = el.querySelectorAll("b");
+  if (seconds && digits.length === shown.length) {
+    digits.forEach((b, i) => {
+      const v = pad(shown[i][0]);
+      if (b.textContent !== v) b.textContent = v;
+    });
+    return;
+  }
   el.innerHTML = seconds
     ? shown
         .map(
@@ -1803,6 +1935,9 @@ function results(e: Episode) {
             '">' +
             points +
             "</span> pts</h2>" +
+            (points > 0 && lines.filter((l) => l.value > 0).length >= 3
+              ? "<p>✦ Three or more scoring picks</p>"
+              : "") +
             movement(e) +
             breakdown(lines) +
             "</div>",
@@ -1889,9 +2024,9 @@ async function action(a: string) {
     if (cmd === "discardDraft") {
       if (
         getDraft(e) &&
-        !confirm(
+        !(await ask(
           "Discard these local changes? Submitted picks will stay as they are.",
-        )
+        ))
       )
         return;
       clearDraft(e);
@@ -1931,7 +2066,7 @@ async function action(a: string) {
     return;
   }
   if (cmd === "ics") {
-    const upcoming = s.eps.filter(e => lock(e) > now());
+    const upcoming = s.eps.filter((e) => lock(e) > now());
     if (!upcoming.length) return toast("No upcoming deadlines yet.");
     const fmt = (ms: number) =>
       new Date(ms).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
@@ -1985,7 +2120,13 @@ async function action(a: string) {
     const text = e
       ? `🗡️ Trust No One reminder: Episode ${e.id} picks lock at ${time(e)}! Get your predictions in before 8pm:\n${link}`
       : `🗡️ Trust No One: check the latest standings and daily games:\n${link}`;
-    await navigator.clipboard.writeText(text);
+    const waiting = e
+      ? s.players.filter((i) => s.submitted[i] !== e.id && !s.ps[e.id]?.[i])
+      : [];
+    if (e && !waiting.length) return toast("Everyone has submitted.");
+    await navigator.clipboard.writeText(
+      (waiting.length ? waiting.map(cap).join(", ") + " · " : "") + text,
+    );
     return toast("Reminder copied");
   }
   if (cmd === "flow") {
@@ -2033,6 +2174,17 @@ async function action(a: string) {
     scrollTo(0, 0);
     return;
   }
+  if (cmd === "recoveryCard" && justJoined)
+    return saveCard(
+      "Private recovery code",
+      [
+        justJoined.leagueName,
+        justJoined.name,
+        justJoined.recoveryCode,
+        "Keep this private. Never share it.",
+      ],
+      "private-recovery",
+    );
   if (cmd === "copyRecovery") {
     await navigator.clipboard.writeText(v);
     return toast("Recovery code copied");
@@ -2102,7 +2254,7 @@ async function action(a: string) {
   }
   if (cmd === "help") return void openGuide();
   if (cmd === "catchup") {
-    if (!confirm("Reveal every result so far?")) return;
+    if (!(await ask("Reveal every result so far?"))) return;
     while (sealed()) {
       if (cloud) await cloud.seen(s.id, s.seen + 1, s.leagueId);
       s.seen++;
@@ -2121,6 +2273,7 @@ async function action(a: string) {
     recap = undefined;
     cloud?.observe(
       blank(),
+      () => {},
       () => {},
       () => {},
       () => {},
@@ -2201,8 +2354,19 @@ async function action(a: string) {
     return refresh();
   }
   if (cmd === "saveInvite") {
-    if (invitationFile) download(invitationFile);
-    else toast("Image still loading. Try again shortly.");
+    await saveCard(
+      "You’re faithfully invited",
+      [
+        s.leagueName,
+        "The Traitors UK · Series 5",
+        "Invited by " + cap(s.id),
+        s.eps.some((e) => lock(e) > now())
+          ? "Picks close " + time(s.eps.find((e) => lock(e) > now())!)
+          : "Watch at your own pace",
+        "Open the private link to join.",
+      ],
+      "league-invitation",
+    );
     return;
   }
   if (cmd === "copy" || cmd === "share") {
@@ -2227,11 +2391,11 @@ async function action(a: string) {
   }
   if (cmd === "release" && cloud) {
     if (
-      !confirm(
+      !(await ask(
         "Generate a private reset link for " +
           v +
           "? This cancels their previous reset link.",
-      )
+      ))
     )
       return;
     recoveryLink = await cloud.recovery(s.code, v, s.leagueId);
@@ -2245,11 +2409,11 @@ async function action(a: string) {
   if (["remove", "rotate"].includes(cmd)) {
     recoveryLink = "";
     if (
-      !confirm(
+      !(await ask(
         cmd === "rotate"
           ? "Invalidate the old invite for everyone?"
           : cmd + " " + v + "?",
-      )
+      ))
     )
       return;
     if (cmd === "rotate")
@@ -2266,7 +2430,50 @@ async function action(a: string) {
     localStorage.invite = s.code;
     return;
   }
-  if (cmd === "puzzles") {
+  if (cmd === "dailyCard") {
+    const rows = s.games.filter((g) => g.date === day(now()) && g.id === s.id);
+    return saveCard(
+      "The castle trials",
+      [
+        day(now()),
+        ...rows.map((g) => g.game + " · " + g.points + "/10"),
+        scores()[s.id].daily + "/40",
+      ],
+      "daily-trials",
+    );
+  }
+  if (cmd === "puzzles" || cmd === "Games") {
+    await loadRooms();
+    const syncKey = JSON.stringify([
+      cloud?.playerKey(),
+      s.leagueId,
+      day(now()),
+      s.myLeagues.map((l) => l.leagueId),
+    ]);
+    if (
+      cloud &&
+      !closedGames() &&
+      s.myLeagues.length > 1 &&
+      !syncedGames.has(syncKey)
+    ) {
+      const copies = await cloud
+        .copyToday(s, day(now()))
+        .then((rows) => {
+          syncedGames.add(syncKey);
+          return rows;
+        })
+        .catch(() => {
+          toast("Couldn’t sync other leagues. Reopen Games to retry.");
+          return [];
+        });
+      for (const row of copies)
+        if (
+          !s.games.some(
+            (g) => g.id === s.id && g.game === row.game && g.date === row.date,
+          )
+        )
+          s.games.push(row);
+    }
     editing = false;
     page = "Games";
     await gameAction("back");
@@ -2284,22 +2491,32 @@ async function action(a: string) {
   scrollTo(0, 0);
 }
 async function gameAction(v: string) {
-  if (v.startsWith("letter") || v === "erase") {
+  const { play } = await loadRooms();
+  let finished = false;
+  if (v.startsWith("key") || v.startsWith("letter") || v === "erase") {
     await play(v, async () => {});
     return;
   }
 
   await play(v, async (game, date, points) => {
     let row = { game, date, points, id: s.id };
-    if (cloud)
+    if (day(now()) !== date)
+      throw Error("A new day has started. Reopen Games.");
+    if (closedGames())
+      throw Error("Competitive games have ended for this series.");
+    finished = true;
+    if (cloud) {
       await cloud.saveGameScore(date, s.id, game, row, s.leagueId);
+      if (!(await cloud.shareResult(s, row)))
+        toast("Saved here. Another league couldn’t sync.");
+    }
     s.games = s.games.filter(
       (g) => g.id !== s.id || g.game !== game || g.date !== date,
     );
     s.games.push(row);
-    toast(game + " · " + points + " / 10 banked");
   });
   render();
+  if (finished) scrollTo(0, 0);
   if (v === "submit")
     app
       .querySelector<HTMLInputElement>("[name=word]")
@@ -2324,7 +2541,8 @@ async function form(f: HTMLFormElement) {
       throw Error(
         "Use a different name with letters, numbers, dash or underscore.",
       );
-    if (!cloud?.signedIn() && !/^[0-9]{4,6}$/.test(d.pin)) throw Error("Use 4 to 6 digits.");
+    if (!cloud?.signedIn() && !/^[0-9]{4,6}$/.test(d.pin))
+      throw Error("Use 4 to 6 digits.");
     const res = await cloud!.createLeague(newLeagueName, i, d.pin || "");
     code = res.code;
     localStorage.invite = res.code;
@@ -2375,10 +2593,18 @@ async function form(f: HTMLFormElement) {
         render();
         return toast("That name is taken. Sign in or choose another name.");
       }
-      if (signInMode && !directory[i]) throw Error("Choose your name from the list.");
+      if (signInMode && !directory[i])
+        throw Error("Choose your name from the list.");
     }
-    if (!demo && (directory[i]?.login || !cloud?.signedIn() || recovering || selfRecoverMode)
-      && !/^[0-9]{4,6}$/.test(d.pin)) throw Error("Use 4 to 6 digits.");
+    if (
+      !demo &&
+      (directory[i]?.login ||
+        !cloud?.signedIn() ||
+        recovering ||
+        selfRecoverMode) &&
+      !/^[0-9]{4,6}$/.test(d.pin)
+    )
+      throw Error("Use 4 to 6 digits.");
     if (demo) {
       if (!s.players.includes(i)) s.players.push(i);
       if (aired()) s.late.push(i);
@@ -2484,12 +2710,13 @@ async function form(f: HTMLFormElement) {
     if (
       s.cast.length &&
       s.cast.some((n) => !names.includes(n)) &&
-      !confirm(
+      !(await ask(
         "Removing or renaming cast can invalidate earlier picks. Continue?",
-      )
+      ))
     )
       return;
     if (cloud) await cloud.put("config/cast", { names });
+    record("Updated cast");
     s.cast = names;
   }
   if (f.getAttribute("id") === "schedule") {
@@ -2514,6 +2741,7 @@ async function form(f: HTMLFormElement) {
     )
       throw Error("A locked episode cannot be reopened.");
     if (cloud) await cloud.schedule(e);
+    record("Updated episode " + e.id + " · " + e.date);
     s.eps[draft] = e;
   }
   if (f.getAttribute("id") === "result") {
@@ -2538,9 +2766,23 @@ async function form(f: HTMLFormElement) {
       r.departed = [...new Set([...r.departed, ...r.kill])];
       r.kill = [];
     }
+    const before = scores(),
+      after = tally(
+        s.players,
+        visible(),
+        s.ps,
+        { ...s.rs, [e.id]: r },
+        s.games,
+        day(now()),
+      );
+    const impact = s.players
+      .map((i) => cap(i) + " " + before[i].total + " → " + after[i].total)
+      .join("\n");
     if (
-      !confirm(
-        "Publish episode " +
+      !(await ask(
+        "League preview\n" +
+          impact +
+          "\n\nPublish episode " +
           e.id +
           "?\nBanished: " +
           (r.ban.join(", ") || "nobody") +
@@ -2549,11 +2791,12 @@ async function form(f: HTMLFormElement) {
           (r.original.length
             ? "\nOriginal Traitors: " + r.original.join(", ")
             : ""),
-      )
+      ))
     )
       return;
     if (cloud) await cloud.publish(e.id, r);
     s.rs[e.id] = r;
+    record("Published episode " + e.id);
   }
   await refresh();
   toast("Saved");
@@ -2601,6 +2844,7 @@ for (let event of ["pointerup", "pointercancel", "keyup", "blur"])
   });
 let today = day(now());
 setInterval(() => {
+  if (document.hidden) return;
   clockTick();
   if (!busy && s.id && !document.hidden) {
     if (incoming) {
@@ -2652,11 +2896,7 @@ async function start() {
     cloud = await import("./cloud");
     const hashCode = location.hash.slice(1).split(".")[0];
     if (!recovering && (await cloud.load(s))) {
-      if (
-        hashCode &&
-        /^[\w-]{12,100}$/.test(hashCode) &&
-        hashCode !== s.code
-      ) {
+      if (hashCode && /^[\w-]{12,100}$/.test(hashCode) && hashCode !== s.code) {
         const existing = s.myLeagues.find((l) => l.code === hashCode);
         if (existing) {
           await cloud.switchLeague(existing.leagueId || "");
@@ -2746,10 +2986,6 @@ app.addEventListener("input", () => {
   const box = document.getElementById("toast")!;
   if (box.textContent?.startsWith("Please choose")) box.textContent = "";
 });
-new MutationObserver(countPicks).observe(app, {
-  childList: true,
-  subtree: true,
-});
 
 // Mobile browsers can shrink only the visual viewport when the keyboard opens.
 function positionSaveBar(event: Event) {
@@ -2778,7 +3014,9 @@ window.visualViewport?.addEventListener("resize", () =>
 window.visualViewport?.addEventListener("resize", positionSaveBar);
 window.visualViewport?.addEventListener("scroll", positionSaveBar);
 app.addEventListener("focusin", positionSaveBar);
-setInterval(countPicks, 1000);
+setInterval(() => {
+  if (!document.hidden && editing) countPicks();
+}, 10000);
 
 // Tap-a-name grids over the cast dropdowns and the host's result boxes
 function grids() {
@@ -2912,9 +3150,14 @@ function grids() {
         const isPreset = presets.includes(el.value);
         const showInput = forceCustom || (!!el.value && !isPreset);
         el.classList.toggle("hiddenSelect", !showInput);
-        box.querySelectorAll<HTMLButtonElement>("button[data-val]").forEach((b) =>
-          b.setAttribute("aria-pressed", String(!forceCustom && b.dataset.val === el.value)),
-        );
+        box
+          .querySelectorAll<HTMLButtonElement>("button[data-val]")
+          .forEach((b) =>
+            b.setAttribute(
+              "aria-pressed",
+              String(!forceCustom && b.dataset.val === el.value),
+            ),
+          );
         custom.setAttribute("aria-pressed", String(showInput));
       };
       for (const val of presets) {
@@ -2993,6 +3236,19 @@ function grids() {
 function syncPickHelpers() {
   const form = app.querySelector<HTMLFormElement>("#picks");
   if (!form) return;
+  const wager = form.querySelector<HTMLInputElement>("[name=stake]");
+  const preview = document.getElementById("stakePreview");
+  if (wager && preview) {
+    const total = scores()[s.id].total,
+      value = Math.min(+wager.max, Math.max(0, +wager.value));
+    const text =
+      "Wager alone · " +
+      (total + value) +
+      " if right, " +
+      (total - value) +
+      " if wrong";
+    if (preview.textContent !== text) preview.textContent = text;
+  }
   // Hide 4th Traitor picker unless count === "4"
   const countEl = form.querySelector<HTMLInputElement>("[name=count]");
   const o3 = form.querySelector<HTMLSelectElement>("[name=o3]");
@@ -3002,7 +3258,9 @@ function syncPickHelpers() {
     if (wrap && !wrap.classList.contains("grid")) wrap.hidden = !show4;
     if (!show4 && o3.value) {
       o3.value = "";
-      const sum = o3.closest("label")?.nextElementSibling?.querySelector("summary");
+      const sum = o3
+        .closest("label")
+        ?.nextElementSibling?.querySelector("summary");
       if (sum) sum.textContent = "Tap to choose";
     }
   }
@@ -3020,7 +3278,9 @@ function syncPickHelpers() {
       .filter((x): x is HTMLSelectElement => !!x);
     for (const selEl of selects) {
       const taken = new Set(
-        selects.filter((other) => other !== selEl && other.value).map((other) => other.value),
+        selects
+          .filter((other) => other !== selEl && other.value)
+          .map((other) => other.value),
       );
       const box = selEl.closest("label")?.nextElementSibling;
       if (box?.tagName === "DETAILS") {
@@ -3038,7 +3298,14 @@ app.addEventListener("input", (ev) => {
 app.addEventListener("change", (ev) => {
   if ((ev.target as HTMLElement).closest("#picks")) syncPickHelpers();
 });
-new MutationObserver(grids).observe(app, { childList: true, subtree: true });
+new MutationObserver((changes) => {
+  if (
+    changes.some(
+      (c) => !(c.target as Element).closest("#countdown,#midnight,#picked"),
+    )
+  )
+    grids();
+}).observe(app, { childList: true, subtree: true });
 
 // How to play: opened from header "?" or inline intro strip
 const help = document.querySelector<HTMLDialogElement>("#guide")!;
@@ -3080,7 +3347,8 @@ const dirtyFields = new WeakMap<
   { interacted: boolean; blurred: boolean }
 >();
 const syncFieldAria = (target: EventTarget | null, showAfterBlur = false) => {
-  const el = target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  const el = target as
+    HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   if (!el?.matches?.("input, select, textarea")) return;
   if (hasUserInvalid) {
     const invalid = el.matches(":user-invalid");
@@ -3140,9 +3408,13 @@ const loadedScript =
   document
     .querySelector<HTMLScriptElement>('script[type="module"]')
     ?.getAttribute("src") || "";
+let lastCheck = Date.now();
 document.addEventListener("visibilitychange", async () => {
+  if (!document.hidden) clockTick();
+  if (Date.now() - lastCheck < 300000) return;
   if (document.hidden || demo || !loadedScript.includes("/assets/")) return;
   try {
+    lastCheck = Date.now();
     const html = await (
       await fetch("./index.html", { cache: "no-store" })
     ).text();
