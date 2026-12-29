@@ -1218,7 +1218,9 @@ function league() {
                         "Banished " + p.ban,
                         p.kill && "Murdered " + p.kill,
                         p.offer && "Offer " + p.offer,
-                        p.chip,
+                        ["Dagger", "Split Vote"].includes(p.chip)
+                          ? p.chip + " (" + labels[p.target] + ")"
+                          : p.chip,
                         p.extra,
                         p.rival,
                         p.original.join(", "),
@@ -2335,12 +2337,25 @@ async function action(a: string) {
   if (cmd === "showRecovery") {
     const saved = getRecoveryCode(s.leagueId, s.id);
     if (!saved) return toast("No recovery code saved on this device.");
-    try {
-      await navigator.clipboard.writeText(saved);
-      return toast("Recovery code: " + saved + " (copied)");
-    } catch {
-      return toast("Recovery code: " + saved);
-    }
+    const d = document.createElement("dialog");
+    d.className = "decision";
+    d.setAttribute("aria-label", "Your recovery code");
+    d.innerHTML =
+      '<h2>Your recovery code</h2><p>Keep this private. Use it to recover your seat if you forget your PIN.</p><p><code class="recoveryCode"></code></p><div class="stack"><button type="button" class="primary">Copy code</button><form method="dialog"><button value="close" class="quiet" autofocus>Close</button></form></div>';
+    d.querySelector("code")!.textContent = saved;
+    const copyBtn = d.querySelector<HTMLButtonElement>("button.primary")!;
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(saved);
+        copyBtn.textContent = "Copied ✓";
+      } catch {
+        toast("Select and copy the code shown.");
+      }
+    };
+    d.onclose = () => d.remove();
+    document.body.append(d);
+    d.showModal();
+    return;
   }
   if (cmd === "adminTab") {
     adminTab = v as typeof adminTab;
@@ -2411,6 +2426,9 @@ async function action(a: string) {
       if (cloud) await cloud.seen(s.id, s.seen + 1, s.leagueId);
       s.seen++;
     }
+    attempts = 0;
+    editing = false;
+    recap = undefined;
     page = "League";
     return refresh();
   }
@@ -2492,7 +2510,7 @@ async function action(a: string) {
   if (cmd === "monitor") return monitor(true);
   if (
     (cmd === "propose" || cmd === "proposal") &&
-    s.admin &&
+    s.isSeriesAdmin &&
     feed &&
     !sealed()
   ) {

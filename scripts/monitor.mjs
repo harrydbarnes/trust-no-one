@@ -158,7 +158,7 @@ if (
     );
     if (!wiki.parse?.text?.["*"]) throw Error();
     const entries = departures(wiki.parse.text["*"]);
-    feed.episodes = Object.fromEntries(
+    const nextEpisodes = Object.fromEntries(
       Object.entries(entries)
         .filter(
           ([id]) =>
@@ -175,7 +175,15 @@ if (
           ).toString("base64"),
         ]),
     );
-    feed.resultsAt = feed.checked;
+    const hadEpisodes = Object.keys(feed.episodes || {}).length > 0;
+    if (Object.keys(nextEpisodes).length || !hadEpisodes) {
+      feed.episodes = nextEpisodes;
+      feed.resultsAt = feed.checked;
+    } else {
+      console.warn(
+        "::warning::Wikipedia parser returned no departures; keeping previous drafts.",
+      );
+    }
   } catch {
     console.warn("::warning::Wikipedia unavailable. Review manually.");
   }

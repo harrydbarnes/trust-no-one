@@ -872,6 +872,8 @@ main nav.primaryNav {
   background-image: linear-gradient(#55716c, #55716c);
   background-repeat: no-repeat;
   background-size: 0 100%;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
 }
