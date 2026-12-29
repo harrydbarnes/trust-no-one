@@ -79,7 +79,7 @@ test("two successful chalices cancel betrayal and other episode scores", () => {
     [40, 40, 0, 0],
   );
 });
-test("weekly ties count once on Monday", () => {
+test("daily games track Games Champion totals without adding league points", () => {
   assert.equal(week("2027-01-03"), "2026-12-28");
   let a = tally(
     ["a", "b"],
@@ -89,8 +89,10 @@ test("weekly ties count once on Monday", () => {
     ["a", "b"].map((id) => ({ id, date: "2027-01-03", points: 8 })),
     "2027-01-04",
   );
-  assert.equal(a.a.total, 10);
-  assert.equal(a.b.total, 10);
+  assert.equal(a.a.total, 0);
+  assert.equal(a.b.total, 0);
+  assert.equal(a.a.games, 8);
+  assert.equal(a.b.games, 8);
 });
 import {
   mystery,
@@ -155,8 +157,8 @@ test("best five daily totals decide a full week, including a shared win", () => 
   const board = (d) => tally(["a", "b"], [], {}, {}, rows, d);
   assert.equal(board("2027-01-10").a.weekly, 50);
   assert.equal(board("2027-01-10").a.games, 54);
-  assert.equal(board("2027-01-11").a.bonus, 10);
-  assert.equal(board("2027-01-11").b.bonus, 10);
+  assert.equal(board("2027-01-11").a.bonus, 0);
+  assert.equal(board("2027-01-11").b.bonus, 0);
 });
 test("every point reconciles including the player losing a transfer", () => {
   for (const chip of [
@@ -260,7 +262,7 @@ test("weekly standings exclude other weeks and separate raw games points", () =>
   const first = weeklyRows(totals, ep, "2026-12-28")[0],
     second = weeklyRows(totals, ep, "2027-01-04")[0];
   assert.equal(first.weekly + second.weekly, totals.a.total);
-  assert.equal(first.weekly, totals.a.pre + totals.a.log["1"] + 10);
+  assert.equal(first.weekly, totals.a.pre + totals.a.log["1"]);
 });
 test("news corroboration requires matching date, source, name and event", () => {
   const rss =
@@ -335,8 +337,9 @@ test("practice days cannot change a confirmed final and the last week pays once"
   assert.equal(run("2027-01-08", {}).a.total, 0);
   for (const day of ["2027-01-08", "2027-02-01"]) {
     const all = run(day, { 8: r });
-    assert.equal(all.a.total, 10);
+    assert.equal(all.a.total, 0);
     assert.equal(all.b.total, 0);
+    assert.equal(all.a.games, 10);
   }
 });
 

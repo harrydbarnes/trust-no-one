@@ -118,21 +118,7 @@ export function tally(
     s.games += g.points;
     if (w === currentWeek) s.weekly = row[g.id];
   }
-  for (let [w, row] of Object.entries(weeks))
-    if (
-      w < currentWeek ||
-      (final && results[final.id] && w === week(final.date))
-    )
-      for (let i in row)
-        if (row[i] > 0 && row[i] === Math.max(...Object.values(row))) {
-          scores[i].bonus += 10;
-          scores[i].lines.push({
-            round: "Weekly",
-            label: "Games winner · week of " + w,
-            value: 10,
-          });
-        }
-  for (let i of ids) scores[i].total = scores[i].bonus;
+  for (let i of ids) scores[i].total = 0;
   for (let e of episodes) {
     let r = results[e.id],
       ps = picks[e.id] || {};

@@ -279,6 +279,7 @@ function join() {
       : hasCast && upcoming
         ? "Make my predictions"
         : "Enter your league";
+    if (flow === "create3") preloadInviteImage();
     return (
       hero(
         isHostFlow ? "League created" : "Step 4 of 4 · Welcome to the castle",
@@ -303,17 +304,15 @@ function join() {
         }
         ${
           justJoined.recoveryCode
-            ? `<div class="recoveryBox"><div class="eyebrow">Your recovery code</div><p>Save this code in case you forget your PIN or switch devices.</p><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code> ${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save private card", "quiet")}</div>`
+            ? `<div class="recoveryBox"><div class="eyebrow">Your recovery code</div><p>Save this code in case you forget your PIN or switch devices. You can also view it anytime from this browser’s footer.</p><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code> ${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save private card", "quiet")}</div>`
             : ""
         }
         ${
           isHostFlow
             ? `<div class="stack">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("enterGame", nextAction, "quiet")}</div>`
-            : catchingUp || hasCast || !upcoming
-              ? btn("enterGame", nextAction, "primary")
-              : `<div class="stack">${btn("ics", "Add deadline to calendar", "primary")}${btn("enterGame", "Enter the castle")}${btn("demo", "Try a rehearsal", "quiet")}</div>`
+            : btn("enterGame", catchingUp || hasCast || !upcoming ? nextAction : "Enter the castle", "primary")
         }
-        ${!closedGames() ? `<details class="trialInvite"><summary>Survive between episodes · optional games</summary><p>Four spoiler-free trials reset at midnight UK. Earn up to 40 game points daily. Weekly leaders win 10 league points each.</p>${btn("explore", "Explore the castle", "primary")}${btn("later", "Maybe later", "quiet")}</details>` : ""}`,
+        ${!closedGames() ? `<details class="trialInvite"><summary>Survive between episodes · optional games</summary><p>Four spoiler-free trials reset at midnight UK. Earn up to 40 game points daily and compete for the Games Champion trophy.</p>${btn("explore", "Explore the castle", "primary")}${btn("later", "Maybe later", "quiet")}</details>` : ""}`,
       )}</div>`
     );
   }
@@ -786,17 +785,13 @@ function picks() {
     (!old && !s.submitted[s.id] && !localStorage[guideKey()]
       ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
       : "") +
-    `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}${btn("ics", "Add to calendar (.ics)", "quiet")}</details></section>` +
+    `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>` +
     catchUpPanel() +
     (old && !d && editKey !== draftKey(e)
       ? summary(e, old) + personal() + btn("puzzles", "Play today’s trials")
       : !cast.length
         ? panel(
-            "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Add the first deadline to your calendar and we’ll be ready as soon as the names are announced.</p>" +
-              '<div class="stack">' +
-              btn("ics", "Add deadline to calendar", "primary") +
-              (demo ? "" : btn("demo", "Try a rehearsal while you wait")) +
-              "</div>",
+            "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced to make your Episode 1 predictions.</p>",
           )
         : `
  <form id="picks">
@@ -1073,7 +1068,7 @@ async function preview(which: string) {
         ["Average per episode", String(mine.avg)],
         ["Daily games · this week", mine.weekly + " pts"],
       ],
-      note: "Game scores count towards the league through weekly wins.",
+      note: "Daily games compete for the separate Games Champion trophy.",
     };
   } else {
     const fmt = (n: number) =>
@@ -1095,7 +1090,7 @@ async function preview(which: string) {
       note:
         rows.length > 8
           ? "Selected places · " + rows.length + " players"
-          : "Weekly puzzle bonuses settle on Monday.",
+          : "Daily games are scored separately for Games Champion.",
     };
   }
   if (demo) card.note = "Rehearsal · fictional league";
@@ -1235,7 +1230,30 @@ function league() {
       .join("")
   );
 }
+let invitationPreloaded = false;
+function preloadInviteImage() {
+  if (invitationPreloaded) return;
+  invitationPreloaded = true;
+  const img = new Image();
+  img.src = "./faithfully-invited-s5-v2.png";
+}
+const recoveryStorageKey = (leagueId: string, id: string) =>
+  "recovery:" + (leagueId || "legacy") + ":" + id;
+function saveRecoveryCode(leagueId: string, id: string, codeVal: string) {
+  if (!codeVal) return;
+  try {
+    localStorage.setItem(recoveryStorageKey(leagueId, id), codeVal);
+  } catch {}
+}
+function getRecoveryCode(leagueId: string, id: string) {
+  try {
+    return localStorage.getItem(recoveryStorageKey(leagueId, id)) || "";
+  } catch {
+    return "";
+  }
+}
 function invite() {
+  preloadInviteImage();
   return panel(
     '<h2>Invite friends to predict</h2><div class="grid"><img class="invite-card" width="2400" height="1260" src="./faithfully-invited-s5-v2.png" alt="You’re faithfully invited to The Traitors Series 5 prediction league, starting 1 January on BBC One. A hooded figure signals for silence inside a circle of seats, one red."><div><p>' +
       esc(message()) +
@@ -1841,7 +1859,7 @@ function draw() {
         scores()[s.id].daily +
         " / 40</small><br>" +
         completed +
-        " of 4 trials complete · Weekly winners earn 10 pts</div>" +
+        " of 4 trials complete · Compete for Games Champion</div>" +
         btn("puzzles", completed === 4 ? "See scores" : "Play →") +
         "</aside>"
       : "") +
@@ -1859,6 +1877,9 @@ function draw() {
           )
           .join("") +
         "</div>"
+      : "") +
+    (!demo && getRecoveryCode(s.leagueId, s.id)
+      ? btn("showRecovery", "Recovery code", "quiet")
       : "") +
     btn("reload", "Refresh", "quiet") +
     btn("logout", "Sign out", "quiet") +
@@ -2326,6 +2347,16 @@ async function action(a: string) {
     await navigator.clipboard.writeText(v);
     return toast("Recovery code copied");
   }
+  if (cmd === "showRecovery") {
+    const saved = getRecoveryCode(s.leagueId, s.id);
+    if (!saved) return toast("No recovery code saved on this device.");
+    try {
+      await navigator.clipboard.writeText(saved);
+      return toast("Recovery code: " + saved + " (copied)");
+    } catch {
+      return toast("Recovery code: " + saved);
+    }
+  }
   if (cmd === "adminTab") {
     adminTab = v as typeof adminTab;
     render();
@@ -2746,6 +2777,7 @@ async function form(f: HTMLFormElement) {
     const res = await cloud!.createLeague(newLeagueName, i, d.pin || "");
     code = res.code;
     localStorage.invite = res.code;
+    saveRecoveryCode(res.leagueId, i, res.recoveryCode);
     history.replaceState(null, "", location.pathname);
     justJoined = {
       name: i,
@@ -2821,6 +2853,8 @@ async function form(f: HTMLFormElement) {
         selfRecoverMode ? d.recoveryCode : "",
         inviteInfo.leagueName,
       );
+      if (res.recoveryCode)
+        saveRecoveryCode(inviteInfo.leagueId, i, res.recoveryCode);
       recovering = false;
       selfRecoverMode = false;
       signInMode = false;
