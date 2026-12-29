@@ -75,9 +75,18 @@ export const logout = () => signOut(auth);
 
 function generateRecoveryCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
   const raw = Array.from(bytes, (b) => chars[b % chars.length]).join("");
-  return raw.slice(0, 4) + "-" + raw.slice(4);
+  return [
+    raw.slice(0, 4),
+    raw.slice(4, 8),
+    raw.slice(8, 12),
+    raw.slice(12, 16),
+  ].join("-");
+}
+
+export function normalizeRecoveryCode(code: string) {
+  return code.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 }
 
 async function digest(v: string) {
@@ -92,7 +101,7 @@ async function digest(v: string) {
 }
 
 export async function recoveryDigest(code: string) {
-  const normalized = code.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const normalized = normalizeRecoveryCode(code);
   const buf = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode("tno-recovery:" + normalized),
@@ -195,9 +204,16 @@ async function existingAuthDoor(
   const emailToken = auth.currentUser?.email?.split("@")[0] || "";
   if (!emailToken || !/^[a-f0-9-]{36}$/i.test(emailToken)) return null;
   let version = 2;
-  if (existingAccount?.code && existingAccount?.id) {
+  let doorCode = existingAccount?.code || "";
+  if (existingAccount?.leagueId) {
+    const liveLeague = await read(
+      "leagues/" + existingAccount.leagueId,
+    ).catch(() => undefined);
+    if (liveLeague?.code) doorCode = liveLeague.code;
+  }
+  if (doorCode && existingAccount?.id) {
     const door = await read(
-      "doors/" + existingAccount.code + "/names/" + existingAccount.id,
+      "doors/" + doorCode + "/names/" + existingAccount.id,
     ).catch(() => undefined);
     if (door?.version === 1 || door?.version === 2) version = door.version;
     else if (door && !("version" in door)) version = 1;
@@ -312,20 +328,59 @@ export async function login(
       email,
       existing.version === 2 ? await credential(pin, existing.login) : pin,
     );
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      const acc = await read("accounts/" + uid).catch(() => null);
+      if (acc && ((acc.leagueId || "") !== leagueId || acc.id !== id)) {
+        const nextLeagues = readLeaguesMap(acc);
+        const entryName =
+          leagueName && leagueName !== "Trust No One"
+            ? leagueName
+            : !leagueId
+              ? "Trust No One"
+              : nextLeagues[leagueKey(leagueId)]?.name || "";
+        nextLeagues[leagueKey(leagueId)] = {
+          id,
+          code,
+          ...(entryName ? { name: entryName } : {}),
+        };
+        await updateDoc(ref("accounts/" + uid), {
+          leagueId,
+          id,
+          code,
+          leagues: nextLeagues,
+        }).catch(() => {});
+      }
+    }
     return {};
   }
   let token: string = crypto.randomUUID();
   let version = 2;
   const newRecoveryCode = generateRecoveryCode();
   const recoveryHash = await recoveryDigest(newRecoveryCode);
-  const recoveryCheck = recoveryCode ? await recoveryDigest(recoveryCode) : "";
+  const recoveryCheck = recoveryCode
+    ? normalizeRecoveryCode(recoveryCode)
+    : "";
 
   let uid = auth.currentUser?.uid;
   let existingAccount: any = null;
-  if (uid && !reset && !recoveryCheck) {
+  if (uid && !reset) {
     existingAccount = await read("accounts/" + uid).catch(() => null);
   }
-  const reuseAuth = !!existingAccount && !reset && !recoveryCheck;
+  let doorCred: { login: string; version: number } | null = null;
+  let reuseAuth = false;
+  if (existingAccount && !reset) {
+    if (!recoveryCheck) {
+      reuseAuth = true;
+      doorCred = await existingAuthDoor(existingAccount);
+    } else if ((existingAccount.leagueId || "") !== leagueId) {
+      const candidate = await existingAuthDoor(existingAccount);
+      if (candidate && candidate.login !== existing?.login) {
+        reuseAuth = true;
+        doorCred = candidate;
+      }
+    }
+  }
   if (!reuseAuth) {
     const user = (
       await createUserWithEmailAndPassword(
@@ -335,12 +390,10 @@ export async function login(
       )
     ).user;
     uid = user.uid;
-  } else {
-    const doorCred = await existingAuthDoor(existingAccount);
-    if (doorCred) {
-      token = doorCred.login;
-      version = doorCred.version;
-    }
+    existingAccount = null;
+  } else if (doorCred) {
+    token = doorCred.login;
+    version = doorCred.version;
   }
 
   const nextLeagues = readLeaguesMap(existingAccount);
@@ -396,12 +449,20 @@ export async function switchLeague(leagueId: string) {
   const acc = await read("accounts/" + uid);
   if (!acc) return false;
   const map = readLeaguesMap(acc);
-  const found = map[leagueKey(leagueId)];
+  const lk = leagueKey(leagueId);
+  const found = map[lk];
   if (!found) return false;
+  let freshCode = found.code;
+  if (leagueId) {
+    const liveLeague = await read("leagues/" + leagueId).catch(() => undefined);
+    if (liveLeague?.code) freshCode = liveLeague.code;
+  }
+  const nextLeagues = { ...map, [lk]: { ...found, code: freshCode } };
   await updateDoc(ref("accounts/" + uid), {
     leagueId: leagueId || "",
     id: found.id,
-    code: found.code,
+    code: freshCode,
+    leagues: nextLeagues,
   });
   return true;
 }
@@ -427,20 +488,60 @@ export async function load(target: any) {
   await auth.authStateReady();
   const uid = auth.currentUser?.uid;
   if (!uid) return false;
-  const acc = await read("accounts/" + uid);
-  const id = acc?.id;
+  let acc = await read("accounts/" + uid);
+  let id = acc?.id;
   if (!id) {
     await logout();
     return false;
   }
-  const leagueId: string = acc?.leagueId || "";
-  const mine = await read(scope(leagueId, "players/" + id)).catch((err) => {
+  let leagueId: string = acc?.leagueId || "";
+  let mine = await read(scope(leagueId, "players/" + id)).catch((err) => {
     if (err.code !== "permission-denied") throw err;
     return undefined;
   });
   if (mine?.uid !== uid) {
-    await logout();
-    return false;
+    // Try falling back to another active league on this account before signing out.
+    const map = readLeaguesMap(acc);
+    let switched = false;
+    for (const [lk, entry] of Object.entries(map)) {
+      const altId = lk === "legacy" ? "" : lk;
+      if (altId === leagueId) continue;
+      const altMine = await read(scope(altId, "players/" + entry.id)).catch(
+        () => undefined,
+      );
+      if (altMine?.uid === uid) {
+        let freshCode = entry.code;
+        if (altId) {
+          const liveLeague = await read("leagues/" + altId).catch(
+            () => undefined,
+          );
+          if (liveLeague?.code) freshCode = liveLeague.code;
+        }
+        const nextLeagues = { ...map, [lk]: { ...entry, code: freshCode } };
+        await updateDoc(ref("accounts/" + uid), {
+          leagueId: altId,
+          id: entry.id,
+          code: freshCode,
+          leagues: nextLeagues,
+        }).catch(() => {});
+        acc = {
+          ...acc,
+          leagueId: altId,
+          id: entry.id,
+          code: freshCode,
+          leagues: nextLeagues,
+        };
+        leagueId = altId;
+        id = entry.id;
+        mine = altMine;
+        switched = true;
+        break;
+      }
+    }
+    if (!switched) {
+      await logout();
+      return false;
+    }
   }
   const [members, eps, cast, cfg, seriesAdmin, leagueDoc, hostDoc] =
     await Promise.all([
@@ -480,7 +581,7 @@ export async function load(target: any) {
     admin: isHost || isSeriesAdmin,
     myLeagues,
     submitted,
-    code: leagueId ? leagueDoc?.code || acc.code || "" : cfg?.code || "",
+    code: leagueId ? leagueDoc?.code || acc?.code || "" : cfg?.code || "",
     cast: cast?.names || [],
     players: Object.keys(members).filter((i) => members[i].uid !== null),
     late: Object.keys(members).filter(
@@ -547,12 +648,11 @@ export async function load(target: any) {
         if (date > (s.eps.find((e: Episode) => e.final)?.date || date)) return;
         let rows = localStorage.getItem(cacheKey);
         if (!rows) {
-          rows = JSON.stringify(
-            Object.values(
-              await list(scope(leagueId, "games/" + date + "/scores")),
-            ),
+          const snap = await getDocs(
+            collection(db, scope(leagueId, "games/" + date + "/scores")),
           );
-          if (date < day(Date.now())) {
+          rows = JSON.stringify(snap.docs.map((d) => d.data()));
+          if (date < day(Date.now()) && !snap.metadata.fromCache) {
             try {
               localStorage.setItem(cacheKey, rows);
             } catch {
@@ -650,10 +750,19 @@ export async function check(e: string, name: string) {
 export async function publish(e: string, r: import("./engine").Result) {
   let batch = writeBatch(db);
   batch.set(ref("results/" + e), r);
-  batch.set(ref("checks/" + e), {
-    answers: await Promise.all(
-      [...r.ban, ...r.kill, ...r.departed].map((x) => digest(e + "|" + x)),
+  const departed = [...r.ban, ...r.kill, ...r.departed];
+  const tokens = [
+    ...new Set(
+      departed.flatMap((x) => {
+        const first = x.trim().split(/\s+/)[0];
+        return first && first.toLowerCase() !== x.trim().toLowerCase()
+          ? [x, first]
+          : [x];
+      }),
     ),
+  ];
+  batch.set(ref("checks/" + e), {
+    answers: await Promise.all(tokens.map((x) => digest(e + "|" + x))),
   });
   await batch.commit();
 }

@@ -1,12 +1,17 @@
 const b = document.getElementById("sound")!;
-let ctx: AudioContext,
-  gain: GainNode,
-  muted = localStorage.mute !== "no",
+let ctx: AudioContext | undefined,
+  gain: GainNode | undefined,
+  muted = localStorage.mute === "yes",
   started = false;
+function ensureContext() {
+  if (!ctx) ctx = new AudioContext();
+  if (ctx.state === "suspended") void ctx.resume();
+  return ctx;
+}
 function sync() {
   b.textContent = muted ? "♫ Off" : "♫ On";
   b.setAttribute("aria-pressed", String(!muted));
-  if (!ctx) return;
+  if (!ctx || !gain) return;
   if (document.hidden || muted) void ctx.suspend();
   else {
     void ctx.resume();
@@ -17,13 +22,13 @@ async function start() {
   if (muted || started) return;
   started = true;
   try {
-    ctx = new AudioContext();
-    gain = ctx.createGain();
+    const audio = ensureContext();
+    gain = audio.createGain();
     gain.gain.value = 0;
-    gain.connect(ctx.destination);
-    await ctx.resume();
-    let src = ctx.createBufferSource(),
-      buf = await ctx.decodeAudioData(
+    gain.connect(audio.destination);
+    await audio.resume();
+    let src = audio.createBufferSource(),
+      buf = await audio.decodeAudioData(
         await (await fetch("./castle-loop.mp3")).arrayBuffer(),
       );
     src.buffer = buf;
@@ -53,8 +58,7 @@ sync();
 export function sfx(kind: "seal" | "save" | "reveal") {
   if (muted || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   try {
-    const audio = ctx || new AudioContext();
-    if (audio.state === "suspended") void audio.resume();
+    const audio = ensureContext();
     const osc = audio.createOscillator(),
       env = audio.createGain(),
       t = audio.currentTime;

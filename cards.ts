@@ -23,7 +23,6 @@ export function weeklyRows(scores: Scores, episodes: Episode[], start: string) {
         played: s.n,
         avg: s.avg,
         detective: s.pre,
-        bonus: s.bonus,
       };
     })
     .sort((a, b) => b.weekly - a.weekly || a.id.localeCompare(b.id));

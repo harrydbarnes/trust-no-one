@@ -77,8 +77,14 @@ export function tally(
   games: any[],
   today: string,
 ) {
+  const allIds = [
+    ...new Set([
+      ...ids,
+      ...episodes.flatMap((e) => Object.keys(picks[e.id] || {})),
+    ]),
+  ];
   const scores = Object.fromEntries(
-    ids.map((id) => [
+    allIds.map((id) => [
       id,
       {
         total: 0,
@@ -118,12 +124,12 @@ export function tally(
     s.games += g.points;
     if (w === currentWeek) s.weekly = row[g.id];
   }
-  for (let i of ids) scores[i].total = 0;
+  for (let i of allIds) scores[i].total = 0;
   for (let e of episodes) {
     let r = results[e.id],
       ps = picks[e.id] || {};
     if (!r) continue;
-    let active = ids.filter((i) => ps[i]);
+    let active = allIds.filter((i) => ps[i]);
     const hit = (i: string, k: "ban" | "kill") =>
       names(ps[i], k).some((x) => r[k].includes(x));
     let poison = active.filter(
@@ -203,11 +209,11 @@ export function tally(
         for (let name of p.last)
           add("Last Ones Standing · " + name, r.last.includes(name) ? 20 : -5);
       }
-      if (poison.length && !poison.includes(i))
+      if (poison.length && !poison.includes(i) && points > 0)
         add("Poisoned Chalice · episode cancelled", -points);
       s.log[e.id] = (s.log[e.id] || 0) + points;
     }
-    for (let i of ids) {
+    for (let i of allIds) {
       let s = scores[i],
         p = picks["1"]?.[i];
       s.total += s.log[e.id] || 0;
@@ -219,12 +225,16 @@ export function tally(
             delta += value;
             s.lines.push({ round: "Series", label, value });
           };
-          award("Original Traitors · " + hits + " correct", 15 * hits);
-          if (hits === r.original.length) award("All original Traitors", 15);
-          award("Original count", p.count === r.original.length ? 15 : 0);
+          award("Original Traitors · " + hits + " correct", 10 * hits);
+          if (
+            hits === r.original.length &&
+            p.original.length === r.original.length
+          )
+            award("All original Traitors", 10);
+          award("Original count", p.count === r.original.length ? 5 : 0);
         }
         if (e.final) {
-          const value = [40, 20][Math.abs(p.removed - r.removed)] || 0;
+          const value = [20, 10][Math.abs(p.removed - r.removed)] || 0;
           delta += value;
           s.lines.push({ round: "Series", label: "Traitors removed", value });
         }
@@ -234,7 +244,7 @@ export function tally(
         // Late joiners: only the removed count is still unknown, at half value
         const first = episodes.map((a) => picks[a.id]?.[i]).find(Boolean);
         if (first?.removed != null) {
-          const value = [20, 10][Math.abs(first.removed - r.removed)] || 0;
+          const value = [10, 5][Math.abs(first.removed - r.removed)] || 0;
           s.pre += value;
           s.total += value;
           s.lines.push({ round: "Series", label: "Traitors removed", value });
@@ -243,5 +253,5 @@ export function tally(
       s.avg = s.n ? +(s.total / s.n).toFixed(1) : 0;
     }
   }
-  return scores;
+  return Object.fromEntries(ids.map((id) => [id, scores[id]]));
 }

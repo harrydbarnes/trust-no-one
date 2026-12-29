@@ -31,7 +31,7 @@ rules_version = '2';
 //   - leagues/{leagueId}: { name: string(1..60), code: string(12..100), hostUid: string, hostName: string(1..20), created: timestamp }
 //   - leagues/{leagueId}/hosts/{u}: League Host marker doc
 //   - leagues/{leagueId}/resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
-//   - leagues/{leagueId}/players/{i}: { uid: string, seen: int, joined: timestamp, submittedEp?: string(<=10) }
+//   - leagues/{leagueId}/players/{i}: { uid: string | null, seen: int, joined: timestamp, submittedEp?: string(<=10) }
 //   - leagues/{leagueId}/players/{i}/chips/{k}: { e: string }
 //   - leagues/{leagueId}/episodes/{e}/picks/{i}: same schema as legacy picks
 //   - leagues/{leagueId}/episodes/{e}/hidden/{i}: { active: bool }
@@ -119,7 +119,7 @@ service cloud.firestore {
     function validPickBase(p, e, i) {
       let cast = get(/databases/$(db)/documents/config/cast).data.names;
       return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token'])
-        && p.original is list && p.original.size() <= 4
+        && p.original is list && p.original.size() <= 5
         && p.get('extra', '') is string && p.get('extra', '').size() <= 60
         && p.get('rival', '') is string && p.get('rival', '').size() <= 20
         && p.ban in cast && (ep(e).closed ? p.kill == '' : p.kill in cast)
@@ -128,7 +128,7 @@ service cloud.firestore {
         && (p.chip != 'Split Vote' || (p.extra in cast && p.extra != p[p.target]))
         && p.count is int && p.count >= 0 && p.count <= 50
         && p.removed is int && p.removed >= 0 && p.removed <= 50
-        && (e != '1' || (p.original.size() >= 3 && (p.original.size() == 3 || p.count == 4) && p.original.toSet().size() == p.original.size() && cast.hasAll(p.original)))
+        && (e != '1' || (p.original.size() >= 3 && (p.original.size() == 3 || p.count >= p.original.size()) && p.original.toSet().size() == p.original.size() && cast.hasAll(p.original)))
         && p.last is list && p.last.size() <= 2 && p.last.toSet().size() == p.last.size() && cast.hasAll(p.last)
         && p.stake is int && p.stake >= 0 && p.stake <= 30
         && p.side in ['Faithful', 'Traitors'];
@@ -159,7 +159,9 @@ service cloud.firestore {
       return 'recoveryHash' in door
         && door.recoveryHash is string
         && door.recoveryHash.size() > 0
-        && door.recoveryHash == recoveryToken
+        && recoveryToken is string
+        && recoveryToken.size() > 0
+        && hashing.sha256(('tno-recovery:' + recoveryToken).toUtf8()).toHexString().lower() == door.recoveryHash
         && 'login' in door && 'login' in afterDoor
         && afterDoor.login != door.login
         && (!('recoveryHash' in afterDoor) || afterDoor.recoveryHash != door.recoveryHash);
@@ -626,7 +628,7 @@ service cloud.firestore {
 
       match /players/{i} {
         allow read: if leagueMember(leagueId) || leagueHost(leagueId) || admin();
-        allow write: if leagueHost(leagueId) || admin();
+        allow write: if admin();
         allow create: if i.matches('[a-z0-9_-]{1,20}')
           && leagueClaimSelf(leagueId, i)
           && request.resource.data.seen == 0
@@ -638,6 +640,11 @@ service cloud.firestore {
             leagueClaimSelf(leagueId, i)
             && (leagueResetting(leagueId, i) || leagueRecovering(leagueId, i))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid'])
+          ) || (
+            leagueHost(leagueId)
+            && resource.data.uid != request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid'])
+            && request.resource.data.uid == null
           );
 
         match /chips/{k} {

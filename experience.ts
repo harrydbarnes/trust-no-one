@@ -58,7 +58,7 @@ export function trials(rows: any[], id: string, now: number, closed: boolean) {
   return (
     '<section class="panel trials"><strong>' +
     (today < opening || closed
-      ? "Practice · no league points"
+      ? "Practice · Games Champion trophy"
       : "This week · #" +
         (1 + values.filter((v) => v > points).length) +
         (gap ? " · " + gap + " behind" : " · " + points + " game points")) +
@@ -67,8 +67,8 @@ export function trials(rows: any[], id: string, now: number, closed: boolean) {
     Math.max(0, ...Object.values(mine)) +
     '/40 · New games in <span id="midnight"></span></p>' +
     leaders("day" + yesterday, "Yesterday’s winners") +
-    leaders(prior, "Last week · +10 each") +
-    "<p>Best five days count each week, or all days in a shorter week. Joint leaders with a positive score each earn 10 league points on Monday. The last bonus settles with the final result.</p>" +
+    leaders(prior, "Last week’s leaders") +
+    "<p>Best five days count each week, or all days in a shorter week. Daily games compete for the separate Games Champion trophy and do not affect league standings.</p>" +
     "</section>"
   );
 }

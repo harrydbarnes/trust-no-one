@@ -13,8 +13,12 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
+
+const hashRecovery = (code) =>
+  createHash("sha256").update("tno-recovery:" + code).digest("hex");
 test("invite, private picks, lock, chip ledger and one daily score", async () => {
   const env = await initializeTestEnvironment({
     projectId: "demo-trust",
@@ -36,7 +40,7 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
     });
     await seed({
       "config/private": { code: "example" },
-      "config/cast": { names: ["A", "B", "C", "D", "E"] },
+      "config/cast": { names: ["A", "B", "C", "D", "E", "F"] },
       "players/b": { uid: "b", seen: 2 },
       "accounts/b": { id: "b" },
       "episodes/1": episode(60000),
@@ -79,10 +83,14 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
       return w.commit();
     }
     const four = ["A", "B", "C", "D"];
+    const five = [...four, "E"];
     await assertFails(pick("1", four, 3));
     await assertFails(pick("1", ["A", "B", "C", "A"], 4));
     await assertFails(pick("1", ["A", "B", "C", "Z"], 4));
-    await assertFails(pick("1", [...four, "E"], 4));
+    await assertFails(pick("1", five, 4));
+    await assertFails(pick("1", [...five, "F"], 6));
+    await assertSucceeds(pick("1", five, 5));
+    await assertSucceeds(pick("1", four, 5));
     await assertSucceeds(pick("1", four, 4));
     await assertSucceeds(pick("1"));
     async function switchChip(from, token, chip) {
@@ -282,7 +290,8 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
     assert.equal(doorSnap.data().leagueName, "Alpha League");
 
     // 2. Joining a private league with optional recoveryHash
-    const recoveryHash = "sha256_secret_recovery_hash_value_123456";
+    const recoveryCode = "ABCD2345EFGH6789";
+    const recoveryHash = hashRecovery(recoveryCode);
     const joinBatch = writeBatch(guestDb);
     joinBatch.set(doc(guestDb, `accounts/${guestUid}`), {
       id: "bob",
@@ -393,8 +402,9 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
       setDoc(doc(hostDb, "results/1"), { ban: ["C"], kill: [] }),
     );
 
-    // 5. Self-service recovery using recoveryHash (must rotate login + recoveryHash; single-use)
-    const nextRecoveryHash = "sha256_rotated_recovery_hash_value_654321";
+    // 5. Self-service recovery using plaintext recovery code verified against door.recoveryHash (single-use)
+    const nextRecoveryCode = "WXYZ9876QRST5432";
+    const nextRecoveryHash = hashRecovery(nextRecoveryCode);
     function recover(uid, rec, storedHash = nextRecoveryHash) {
       const d = env.authenticatedContext(uid).firestore();
       const w = writeBatch(d);
@@ -414,11 +424,16 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
       w.update(doc(d, `leagues/${leagueId}/players/bob`), { uid });
       return w.commit();
     }
-    await assertFails(recover(recoveryUid, "wrong_recovery_hash"));
-    await assertFails(recover(recoveryUid, recoveryHash, recoveryHash));
-    await assertSucceeds(recover(recoveryUid, recoveryHash, nextRecoveryHash));
+    await assertFails(recover(recoveryUid, "WRONG000CODE1111"));
+    // Passing the public door.recoveryHash itself must FAIL (prevents seat takeover from public door doc)
+    await assertFails(recover(recoveryUid, recoveryHash, nextRecoveryHash));
+    // Reusing the same recoveryHash on the rotated door doc must FAIL
+    await assertFails(recover(recoveryUid, recoveryCode, recoveryHash));
+    // Valid plaintext recovery code rotating login + recoveryHash succeeds
+    await assertSucceeds(recover(recoveryUid, recoveryCode, nextRecoveryHash));
+    // Replaying old plaintext recovery code fails
     await assertFails(
-      recover("replay-user", recoveryHash, "sha256_third_hash_value_999999"),
+      recover("replay-user", recoveryCode, hashRecovery("THIRD000CODE9999")),
     );
 
     // 6. Joining a second league reusing the same authenticated uid and keeping both entries in accounts.leagues
@@ -586,6 +601,128 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
     }
     await assertFails(joinAlphaWith(code));
     await assertSucceeds(joinAlphaWith(nextCode));
+
+    // 8. Non-admin League Host write restrictions on leagues/{leagueId}/players/{i} (Item 15)
+    // Host cannot overwrite another player's uid to their own UID (would leak pre-lock picks)
+    await assertFails(
+      updateDoc(doc(hostDb, `leagues/${leagueId}/players/dana`), {
+        uid: hostUid,
+      }),
+    );
+    // Host cannot overwrite another player's uid to any non-null string
+    await assertFails(
+      updateDoc(doc(hostDb, `leagues/${leagueId}/players/dana`), {
+        uid: "spoofed-uid",
+      }),
+    );
+    // Host cannot modify another player's seen or joined fields
+    await assertFails(
+      updateDoc(doc(hostDb, `leagues/${leagueId}/players/dana`), {
+        seen: 5,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(hostDb, `leagues/${leagueId}/players/dana`), {
+        joined: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(hostDb, `leagues/${leagueId}/players/dana`), {
+        uid: null,
+        seen: 1,
+      }),
+    );
+    // Host cannot create or delete player docs directly
+    await assertFails(
+      setDoc(doc(hostDb, `leagues/${leagueId}/players/ghost`), {
+        uid: hostUid,
+        seen: 0,
+        joined: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      deleteDoc(doc(hostDb, `leagues/${leagueId}/players/dana`)),
+    );
+    // Host cannot remove themselves
+    await assertFails(
+      updateDoc(doc(hostDb, `leagues/${leagueId}/players/alice`), {
+        uid: null,
+      }),
+    );
+    // Non-admin League Host CAN remove another player by setting { uid: null }
+    await assertSucceeds(
+      updateDoc(doc(hostDb, `leagues/${leagueId}/players/dana`), {
+        uid: null,
+      }),
+    );
+    assert.equal(
+      (
+        await assertSucceeds(
+          getDoc(doc(hostDb, `leagues/${leagueId}/players/dana`)),
+        )
+      ).data().uid,
+      null,
+    );
+
+    // 9. Existing signed-in account UID (hostUid in League A) can attach League B via League B's valid recovery code
+    const eveDb = env.authenticatedContext("eve-user").firestore();
+    const eveRecCode = "EVEB1234CODE5678";
+    const eveJoin = writeBatch(eveDb);
+    eveJoin.set(doc(eveDb, "accounts/eve-user"), {
+      id: "eve",
+      code: code2,
+      leagueId: league2Id,
+      leagues: {
+        [league2Id]: { id: "eve", code: code2, name: "Beta League" },
+      },
+    });
+    eveJoin.set(doc(eveDb, `leagues/${league2Id}/players/eve`), {
+      uid: "eve-user",
+      seen: 0,
+      joined: serverTimestamp(),
+    });
+    eveJoin.set(doc(eveDb, `doors/${code2}/names/eve`), {
+      name: "eve",
+      login: crypto.randomUUID(),
+      version: 2,
+      recoveryHash: hashRecovery(eveRecCode),
+    });
+    await assertSucceeds(eveJoin.commit());
+
+    const attachRec = writeBatch(hostDb);
+    attachRec.set(doc(hostDb, `accounts/${hostUid}`), {
+      id: "eve",
+      code: code2,
+      leagueId: league2Id,
+      recovery: eveRecCode,
+      leagues: {
+        [leagueId]: { id: "alice", code: nextCode, name: "Alpha Renamed" },
+        [league2Id]: { id: "eve", code: code2, name: "Beta League" },
+      },
+    });
+    attachRec.set(doc(hostDb, `doors/${code2}/names/eve`), {
+      name: "eve",
+      login: crypto.randomUUID(),
+      version: 2,
+      recoveryHash: hashRecovery("EVEB9876NEXT4321"),
+    });
+    attachRec.update(doc(hostDb, `leagues/${league2Id}/players/eve`), {
+      uid: hostUid,
+    });
+    await assertSucceeds(attachRec.commit());
+    assert.equal(
+      (
+        await assertSucceeds(
+          getDoc(doc(hostDb, `leagues/${league2Id}/players/eve`)),
+        )
+      ).data().uid,
+      hostUid,
+    );
+    assert.equal(
+      (await assertSucceeds(getDoc(doc(hostDb, `leagues/${leagueId}`))))
+        .exists(),
+      true,
+    );
   } finally {
     await env.cleanup();
   }
@@ -600,9 +737,12 @@ test("legacy single-league self-service recovery rotates login/recoveryHash and 
     await env.clearFirestore();
     const initialLogin = crypto.randomUUID();
     const bossLogin = crypto.randomUUID();
-    const initialHash = "sha256_legacy_recovery_hash_111111";
-    const rotatedHash = "sha256_legacy_recovery_hash_222222";
-    const bossHash = "sha256_admin_recovery_hash_333333";
+    const initialCode = "LEG12345CODE6789";
+    const rotatedCode = "LEG98765CODE4321";
+    const bossCode = "BOSS1111CODE2222";
+    const initialHash = hashRecovery(initialCode);
+    const rotatedHash = hashRecovery(rotatedCode);
+    const bossHash = hashRecovery(bossCode);
     await env.withSecurityRulesDisabled(async (c) => {
       const db = c.firestore();
       for (const [path, value] of Object.entries({
@@ -653,12 +793,22 @@ test("legacy single-league self-service recovery rotates login/recoveryHash and 
       return w.commit();
     }
 
-    // Wrong hash fails
+    // Wrong recovery code fails
     await assertFails(
       recoverLegacy(
         "rec-1",
         "person",
-        "wrong_hash",
+        "WRONG000CODE1111",
+        crypto.randomUUID(),
+        rotatedHash,
+      ),
+    );
+    // Passing the public door.recoveryHash itself as recovery fails (blocks public-hash seat takeover)
+    await assertFails(
+      recoverLegacy(
+        "rec-1",
+        "person",
+        initialHash,
         crypto.randomUUID(),
         rotatedHash,
       ),
@@ -668,38 +818,38 @@ test("legacy single-league self-service recovery rotates login/recoveryHash and 
       recoverLegacy(
         "rec-1",
         "person",
-        initialHash,
+        initialCode,
         crypto.randomUUID(),
         initialHash,
       ),
     );
     // Unchanged login fails
     await assertFails(
-      recoverLegacy("rec-1", "person", initialHash, initialLogin, rotatedHash),
+      recoverLegacy("rec-1", "person", initialCode, initialLogin, rotatedHash),
     );
-    // Admin account recovery fails even with matching recoveryHash
+    // Admin account recovery fails even with valid plaintext recovery code
     await assertFails(
       recoverLegacy(
         "attacker",
         "boss",
-        bossHash,
+        bossCode,
         crypto.randomUUID(),
-        "sha256_attacker_hash",
+        hashRecovery("ATTACKER12345678"),
       ),
     );
-    // Correct hash rotating login + recoveryHash succeeds
+    // Correct plaintext recovery code rotating login + recoveryHash succeeds
     const rotatedLogin = crypto.randomUUID();
     await assertSucceeds(
-      recoverLegacy("rec-1", "person", initialHash, rotatedLogin, rotatedHash),
+      recoverLegacy("rec-1", "person", initialCode, rotatedLogin, rotatedHash),
     );
-    // Replay of old recoveryHash fails
+    // Replay of old plaintext recovery code fails
     await assertFails(
       recoverLegacy(
         "rec-2",
         "person",
-        initialHash,
+        initialCode,
         crypto.randomUUID(),
-        "sha256_legacy_recovery_hash_444444",
+        hashRecovery("LEG44444CODE5555"),
       ),
     );
     // Old owner can no longer update their old player record

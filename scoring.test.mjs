@@ -43,9 +43,9 @@ test("series bonus, total removed, final wagers and averages", () => {
     [],
     "2027-01-03",
   ).a;
-  assert.equal(a.pre, 95);
-  assert.equal(a.total, 180);
-  assert.equal(a.avg, 90);
+  assert.equal(a.pre, 55);
+  assert.equal(a.total, 140);
+  assert.equal(a.avg, 70);
 });
 test("lone wolf threshold is a sole correct pick among three or more", () => {
   assert.equal(score({ a: p, b: miss, c: miss, d: miss }).a.total, 50);
@@ -285,7 +285,28 @@ test("four original Traitors score four hits, the full set and the count", () =>
     [],
     "2027-01-02",
   );
-  assert.equal(score.a.pre, 90);
+  assert.equal(score.a.pre, 55);
+});
+test("five original Traitors score cleanly and extra guesses lose the all-correct bonus", () => {
+  const five = ["A", "B", "C", "D", "E"];
+  const exact = tally(
+    ["a"],
+    [{ id: "1" }],
+    { 1: { a: { ...miss, original: five, count: 5 } } },
+    { 1: { ...r, original: five } },
+    [],
+    "2027-01-02",
+  );
+  assert.equal(exact.a.pre, 65);
+  const hedged = tally(
+    ["a"],
+    [{ id: "1" }],
+    { 1: { a: { ...miss, original: ["A", "B", "C", "D"], count: 4 } } },
+    { 1: { ...r, original: ["A", "B", "C"] } },
+    [],
+    "2027-01-02",
+  );
+  assert.equal(hedged.a.pre, 30);
 });
 test("late arrivals keep their first removal estimate at half value", () => {
   const scores = tally(
@@ -299,8 +320,31 @@ test("late arrivals keep their first removal estimate at half value", () => {
     [],
     "2027-01-12",
   );
-  assert.equal(scores.a.pre, 20);
-  assert.equal(scores.b.pre, 10);
+  assert.equal(scores.a.pre, 10);
+  assert.equal(scores.b.pre, 5);
+});
+test("poisoned chalice cancels only positive episode totals, keeping negatives", () => {
+  const a = score({
+    a: { ...p, chip: "Poisoned Chalice" },
+    b: { ...miss, chip: "Dagger", target: "ban" },
+    c: p,
+  });
+  assert.equal(a.a.total, 40);
+  assert.equal(a.b.total, -5);
+  assert.equal(a.c.total, 0);
+});
+test("removing a player does not rewrite past Lone Wolf or Betrayal scores", () => {
+  const ps = {
+    2: {
+      a: { ...p, chip: "Betrayal", rival: "b" },
+      b: miss,
+      c: miss,
+    },
+  };
+  const before = tally(["a", "b", "c"], [{ id: "2" }], ps, { 2: r }, [], "2027-01-09");
+  const after = tally(["a", "c"], [{ id: "2" }], ps, { 2: r }, [], "2027-01-09");
+  assert.equal(after.a.total, before.a.total);
+  assert.equal(after.c.total, before.c.total);
 });
 
 test("trial cards count distinct opponents today and the player's own best through today", () => {
