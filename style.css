@@ -1710,3 +1710,134 @@ dialog::backdrop {
 .trialHead button {
   margin: 4px;
 }
+
+/* Top-right close button in How to play dialog */
+.dialogHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dialogHead form {
+  position: static;
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+.dialogClose {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+  border-radius: 999px;
+}
+
+/* Unified 4-slide swipeable story deck (guide modal & invite onboarding) */
+.storyDeck {
+  margin: 8px 0 12px;
+}
+.storyTrack {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  gap: 0;
+  border-radius: 12px;
+}
+.storyTrack::-webkit-scrollbar {
+  display: none;
+}
+.storySlide {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  background: #0f1d1c;
+  border: 1px solid #31504c;
+  border-radius: 12px;
+  padding: 18px 16px;
+  text-align: left;
+  box-sizing: border-box;
+}
+.storyIcon {
+  font-size: 30px;
+  line-height: 1.1;
+  margin-bottom: 6px;
+}
+.storySlide h2 {
+  margin: 4px 0 8px;
+  font-size: clamp(1.25rem, 1rem + 1.2vw, 1.6rem);
+}
+.storySlide p {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: #c9d6d2;
+}
+.storyHint {
+  font-size: 14px;
+  color: #a9bdb8;
+}
+.chipPreview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.chipPreview button {
+  min-height: 36px;
+  padding: 5px 10px;
+  font-size: 13px;
+  border-radius: 999px;
+}
+.chipPreview button[aria-pressed="true"] {
+  background: var(--gold);
+  color: #0f1d1c;
+  border-color: var(--gold);
+}
+.chipDesc {
+  min-height: 42px;
+  color: var(--gold) !important;
+  font-size: 14px !important;
+  margin-bottom: 0 !important;
+}
+.storyNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.storyNav .storyPrev,
+.storyNav .storyNext {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+.storyDots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.storyDot {
+  width: 10px;
+  height: 10px;
+  min-width: 10px;
+  min-height: 10px;
+  padding: 0;
+  border-radius: 999px;
+  background: #31504c;
+  border: 0;
+  transition: width 0.2s, background 0.2s;
+}
+.storyDot.active {
+  width: 22px;
+  background: var(--gold);
+}
+@media (prefers-reduced-motion: reduce) {
+  .storyTrack {
+    scroll-behavior: auto;
+  }
+}

@@ -103,50 +103,103 @@
     </main>
     <div role="status" id="toast"></div>
     <dialog id="guide" aria-labelledby="guideTitle" closedby="any">
-      <h1 id="guideTitle">How the game works</h1>
-      <p>
-        Watch The Traitors with friends. Predict who leaves and see who reads
-        the room best.
-      </p>
-      <h3>Before each episode · 8pm UK</h3>
-      <p>
-        Pick who gets banished and murdered. Each correct call earns 10 points.
-        Chips are optional.
-      </p>
-      <p>
-        In episode 1, start with your series predictions. Move through Tonight
-        and Chip, then tap <strong>Save picks</strong>. A draft on this device
-        doesn’t count.
-      </p>
-      <h3>After watching</h3>
-      <p>
-        Break the seal to reveal scores and make your next picks. Daily games
-        stay spoiler-free. Choose Games for four optional daily puzzles. Finish
-        any one to keep your streak. Unfinished trials resume on this device
-        until midnight UK time.
-      </p>
+      <div class="dialogHead">
+        <h1 id="guideTitle">How the game works</h1>
+        <form method="dialog">
+          <button class="quiet dialogClose" aria-label="Close">×</button>
+        </form>
+      </div>
+      <div class="storyDeck" data-story="guide">
+        <div class="storyTrack" role="region" aria-label="How the game works slides">
+          <article class="storySlide">
+            <div class="storyIcon" aria-hidden="true">🔮</div>
+            <div class="eyebrow">1 of 4 · Before 8pm UK</div>
+            <h2>Predict who leaves</h2>
+            <p>
+              Before each episode locks at 8pm, predict who gets banished and
+              murdered. Each right call earns <strong>10 pts</strong>, plus
+              <strong>5 extra</strong> for a rare pick.
+            </p>
+            <p class="storyHint">
+              In Episode 1, you also make your once-per-series Traitor calls.
+              Always tap <strong>Save picks</strong> — local drafts don’t count.
+            </p>
+          </article>
+          <article class="storySlide">
+            <div class="storyIcon" aria-hidden="true">🕯️</div>
+            <div class="eyebrow">2 of 4 · Spoiler-free</div>
+            <h2>Watch at your own pace</h2>
+            <p>
+              At 8pm the castle seals automatically. Watch live on BBC One or
+              catch up on iPlayer whenever you like.
+            </p>
+            <p class="storyHint">
+              Standings and friends’ picks stay hidden until you break the seal
+              after watching.
+            </p>
+          </article>
+          <article class="storySlide">
+            <div class="storyIcon" aria-hidden="true">🗡️</div>
+            <div class="eyebrow">3 of 4 · Optional strategy</div>
+            <h2>Play a chip</h2>
+            <p>
+              Use one chip per episode or save them for later. Tap a chip to see
+              how it works:
+            </p>
+            <div class="chipPreview" role="group" aria-label="Preview chips">
+              <button type="button" class="active" data-chip-info="Double one pick (10 → 20 pts, rare 15 → 30). Lose 5 if wrong." aria-pressed="true">Dagger</button>
+              <button type="button" data-chip-info="Add a second name to one pick. Either correct call earns 5 pts (+5 if rare)." aria-pressed="false">Split Vote</button>
+              <button type="button" data-chip-info="Triple both picks (60 pts instead of 20) if both banishment and murder are right." aria-pressed="false">Clean Sweep</button>
+              <button type="button" data-chip-info="Steal 5 pts from a chosen rival if you call the banishment and they miss." aria-pressed="false">Betrayal</button>
+              <button type="button" data-chip-info="Once per series: get either pick right to cancel everyone else’s episode points." aria-pressed="false">Poisoned Chalice</button>
+            </div>
+            <p class="chipDesc">Double one pick (10 → 20 pts, rare 15 → 30). Lose 5 if wrong.</p>
+          </article>
+          <article class="storySlide">
+            <div class="storyIcon" aria-hidden="true">🏆</div>
+            <div class="eyebrow">4 of 4 · Outwit your friends</div>
+            <h2>Win the Round Table</h2>
+            <p>
+              Episode calls, Episode 1 series predictions, and Final wagers
+              decide the league champion.
+            </p>
+            <p class="storyHint">
+              Between episodes, play four spoiler-free daily Castle Trials to
+              compete for the separate <strong>Games Champion</strong> trophy.
+            </p>
+          </article>
+        </div>
+        <div class="storyNav">
+          <button type="button" class="quiet storyPrev" aria-label="Previous slide" disabled>‹ Prev</button>
+          <div class="storyDots" role="group" aria-label="Slide progress">
+            <button type="button" class="storyDot active" data-slide="0" aria-label="Slide 1 of 4" aria-current="true"></button>
+            <button type="button" class="storyDot" data-slide="1" aria-label="Slide 2 of 4"></button>
+            <button type="button" class="storyDot" data-slide="2" aria-label="Slide 3 of 4"></button>
+            <button type="button" class="storyDot" data-slide="3" aria-label="Slide 4 of 4"></button>
+          </div>
+          <button type="button" class="storyNext">Next ›</button>
+        </div>
+      </div>
       <details>
-        <summary>Bonuses, chips and late starts</summary>
+        <summary>Full scoring, chips &amp; late starts</summary>
         <p>
           Rare calls earn 5 extra. A recruitment guess earns 20 if correct and
           costs 5 if wrong.
         </p>
         <p>
-          Play one chip per episode or save it. Standard chips refresh at
-          episode 6. Poisoned Chalice is once per series. Wagers replace chips
-          in the final.
+          Standard chips refresh at episode 6. Poisoned Chalice is once per
+          series. Wagers replace chips in the final.
         </p>
         <p>
           Joining late? Catch up first. Your first estimate of the number of
           Traitors removed earns half points.
         </p>
         <p>
-          Earn up to 40 game points a day. Your best five days each week count,
-          or all days in shorter weeks. Daily games compete for the separate
-          Games Champion trophy and do not affect league standings.
+          Daily games earn up to 40 game points a day (best five days each week)
+          for the separate Games Champion trophy and do not affect league
+          standings.
         </p>
       </details>
-      <form method="dialog"><button class="primary">Got it</button></form>
     </dialog>
     <footer>
       Unofficial fan predictions league. Not affiliated with or endorsed by the

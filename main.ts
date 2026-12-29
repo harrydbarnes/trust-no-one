@@ -389,13 +389,9 @@ function join() {
     return (
       hero(esc(inviteInfo.leagueName), "How it works", true) +
       `<div class="join">${panel(
-        `<small>Step 2 of 4 · How to play</small><p>Allow two minutes per episode. Daily games are optional.</p><div class="onboardCards">
-          <div class="onboardCard"><span>◇</span><div><strong>Make your predictions</strong><p>Before episode one, guess the original Traitors. Each episode, predict who gets banished or murdered.</p></div></div>
-          <div class="onboardCard"><span>◷</span><div><strong>Watch the show</strong><p>Your predictions lock at 8pm. Watch live or catch up whenever you like.</p></div></div>
-          <div class="onboardCard"><span>✧</span><div><strong>Reveal your fate</strong><p>Once you’ve watched, break the seal to reveal your points and see how your friends performed.</p></div></div>
-          <div class="onboardCard"><span>♜</span><div><strong>Win the league</strong><p>Earn points throughout the series. Whoever finishes with the most wins.</p></div></div>
-        </div>
-        ${btn("flow:invite3", "Take my seat", "primary")}
+        `<small>Step 2 of 4 · How to play</small>
+        <div class="storyDeck" data-story="invite">${document.querySelector("#guide .storyDeck")?.innerHTML || ""}</div>
+        ${btn("flow:invite3", "Take my seat →", "primary")}
         ${btn("signInDirect", "Already playing? Sign in", "quiet")}`,
       )}</div>`
     );
@@ -3663,6 +3659,91 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
     if (pressedOutside && outside(e, help)) help.close();
   });
 }
+
+function initStoryDecks(root: ParentNode) {
+  root.querySelectorAll<HTMLElement>(".storyDeck:not([data-story-ready])").forEach((deck) => {
+    deck.dataset.storyReady = "1";
+    const track = deck.querySelector<HTMLElement>(".storyTrack");
+    const prev = deck.querySelector<HTMLButtonElement>(".storyPrev");
+    const nextBtn = deck.querySelector<HTMLButtonElement>(".storyNext");
+    const dots = [...deck.querySelectorAll<HTMLButtonElement>(".storyDot")];
+    const total = dots.length || 4;
+    const isGuide = deck.dataset.story === "guide";
+    let current = 0;
+
+    const syncUI = (idx: number) => {
+      current = Math.max(0, Math.min(total - 1, idx));
+      if (prev) prev.disabled = current === 0;
+      if (nextBtn)
+        nextBtn.textContent =
+          current === total - 1
+            ? isGuide
+              ? "Got it"
+              : "Take my seat →"
+            : "Next ›";
+      dots.forEach((d, i) => {
+        d.classList.toggle("active", i === current);
+        if (i === current) d.setAttribute("aria-current", "true");
+        else d.removeAttribute("aria-current");
+      });
+    };
+
+    const go = (idx: number, instant = false) => {
+      if (!track) return;
+      const clamped = Math.max(0, Math.min(total - 1, idx));
+      syncUI(clamped);
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      track.scrollTo({
+        left: clamped * track.clientWidth,
+        behavior: instant || reduced ? "auto" : "smooth",
+      });
+    };
+
+    track?.addEventListener(
+      "scroll",
+      () => {
+        if (!track.clientWidth) return;
+        const idx = Math.round(track.scrollLeft / track.clientWidth);
+        if (idx !== current) syncUI(idx);
+      },
+      { passive: true },
+    );
+
+    prev?.addEventListener("click", () => go(current - 1));
+    nextBtn?.addEventListener("click", () => {
+      if (current < total - 1) go(current + 1);
+      else if (isGuide) help.close();
+      else {
+        flow = "invite3";
+        render();
+        scrollTo(0, 0);
+      }
+    });
+    dots.forEach((d, i) => d.addEventListener("click", () => go(i)));
+
+    deck.querySelectorAll<HTMLButtonElement>(".chipPreview button").forEach((b) => {
+      b.addEventListener("click", () => {
+        const desc = deck.querySelector<HTMLElement>(".chipDesc");
+        deck.querySelectorAll<HTMLButtonElement>(".chipPreview button").forEach((other) => {
+          const active = other === b;
+          other.classList.toggle("active", active);
+          other.setAttribute("aria-pressed", String(active));
+        });
+        if (desc && b.dataset.chipInfo) desc.textContent = b.dataset.chipInfo;
+      });
+    });
+
+    (deck as any)._resetStory = () => go(0, true);
+  });
+}
+initStoryDecks(help);
+new MutationObserver(() => initStoryDecks(app)).observe(app, {
+  childList: true,
+  subtree: true,
+});
+help.addEventListener("toggle", () => {
+  if (help.open) (help.querySelector<any>(".storyDeck"))?._resetStory?.();
+});
 
 // Sync aria-invalid with :user-invalid (with WeakMap fallback for older browsers)
 const hasUserInvalid = CSS.supports?.("selector(:user-invalid)") ?? false;
