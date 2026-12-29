@@ -5,7 +5,6 @@ import {
   exportChartPng,
   paint,
   rankByScore,
-  weeklyRows,
   type Card,
   type ChartHit,
   type EpisodePoint,
@@ -23,7 +22,6 @@ import {
   lock,
   millisToUkTime,
   normalizeChipRefreshEps,
-  opening,
   refund,
   tally,
   twistList,
@@ -1859,7 +1857,8 @@ function groupedBreakdown(
             )
             .reduce((t, x) => t + x.value, 0)
         : 0;
-      const capped = hasSweep && bmTotal === 60;
+      const hasLone = items.some((x) => x.label.startsWith("Lone Wolf"));
+      const capped = hasSweep && hasLone && bmTotal === 60;
       const title = /^\d+$/.test(k) ? `Episode ${k}` : k;
       return `<details${isLatestEp ? " open" : ""}><summary><span>${esc(title)}${capped ? ' <span class="modTag">Clean Sweep cap</span>' : ""}</span><strong>${sum > 0 ? "+" : ""}${sum} pts</strong></summary>${items
         .map((x) => {
@@ -4361,8 +4360,15 @@ async function form(f: HTMLFormElement) {
   if (f.getAttribute("id") === "schedule") {
     const existing = s.eps[draft];
     const cleanNote = (d.note || "").trim().slice(0, 280);
-    const lockTime = d.lockTime || (existing ? millisToUkTime(lock(existing)) : "20:00");
-    const lockMs = ukDateTimeToMillis(d.date, lockTime);
+    const existingLocked = !!(existing && lock(existing) <= now());
+    const existingUkTime = existing ? millisToUkTime(lock(existing)) : "20:00";
+    const lockTime = d.lockTime || existingUkTime;
+    const lockMs =
+      existingLocked &&
+      d.date === existing.date &&
+      lockTime === existingUkTime
+        ? lock(existing)
+        : ukDateTimeToMillis(d.date, lockTime);
     let e: Episode = {
       id: String(draft + 1),
       date: d.date,
