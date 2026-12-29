@@ -10,9 +10,9 @@ rules_version = '2';
 //   - admins/{u}: Series Admin marker doc (exists == Series Admin)
 //   - config/private: { code: string } (legacy invite code)
 //   - config/cast: { names: list<string> } (series cast list)
-//   - episodes/{e}: { lock: timestamp, final: bool, closed: bool }
+//   - episodes/{e}: { lock: timestamp, final: bool, closed: bool, noBan?: bool }
 //   - checks/{e}: episode verification data (readable after lock)
-//   - results/{e}: { ban: list<string>, kill: list<string>, ... } (spoiler-protected)
+//   - results/{e}: { ban: list<string>, kill: list<string>, twists?: list<string>, ... } (spoiler-protected)
 //
 // Identity & Invite Doors:
 //   - accounts/{u}: { id?: string, code?: string, reset?: string, recovery?: string, leagueId?: string, leagues?: map<leagueKey, { id: string, code?: string, name?: string } | string> }
@@ -23,7 +23,7 @@ rules_version = '2';
 //   - resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
 //   - players/{i}: { uid: string, seen: int, joined: timestamp, submittedEp?: string(<=10) }
 //   - players/{i}/chips/{k}: { e: string }
-//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token }
+//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyExit?, earlyReturn?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor? }
 //   - episodes/{e}/hidden/{i}: { active: bool }
 //   - games/{date}/scores/{key}: { id: string, game: string, date: string, points: int(0..10) }
 //
@@ -118,13 +118,24 @@ service cloud.firestore {
 
     function validPickBase(p, e, i) {
       let cast = get(/databases/$(db)/documents/config/cast).data.names;
-      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token'])
+      let noBan = ep(e).get('noBan', false);
+      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyExit', 'earlyReturn', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor'])
         && p.original is list && p.original.size() <= 5
         && p.get('extra', '') is string && p.get('extra', '').size() <= 60
         && p.get('rival', '') is string && p.get('rival', '').size() <= 20
-        && p.ban in cast && (ep(e).closed ? p.kill == '' : p.kill in cast)
+        && (!('earlyExit' in p) || p.earlyExit in ['', 'Yes', 'No'])
+        && (!('earlyReturn' in p) || p.earlyReturn in ['', 'Yes', 'No'])
+        && (p.get('earlyExit', '') == 'Yes' || p.get('earlyReturn', '') == '')
+        && (!('secretPair' in p) || p.secretPair in ['', 'Yes', 'No'])
+        && (!('plainSight' in p) || p.plainSight in ['', 'Yes', 'No'])
+        && (!('anyRecruit' in p) || p.anyRecruit in ['', 'Yes', 'No'])
+        && (!('shieldBlock' in p) || p.shieldBlock in ['', 'Yes', 'No'])
+        && (!('secretTraitor' in p) || p.secretTraitor in ['', 'Yes', 'No'])
+        && (noBan ? p.ban == '' : p.ban in cast) && (ep(e).closed ? p.kill == '' : p.kill in cast)
         && (p.offer == '' || p.offer in cast) && p.target in ['ban', 'kill']
-        && (!ep(e).closed || p.chip == '' || p.chip == 'Betrayal' || (p.target == 'ban' && p.chip != 'Clean Sweep'))
+        && (!(noBan && ep(e).closed) || p.chip == '')
+        && (!noBan || ep(e).closed || p.chip == '' || (p.target == 'kill' && p.chip in ['Dagger', 'Split Vote']))
+        && (noBan || !ep(e).closed || p.chip == '' || p.chip == 'Betrayal' || (p.target == 'ban' && p.chip != 'Clean Sweep'))
         && (p.chip != 'Split Vote' || (p.extra in cast && p.extra != p[p.target]))
         && p.count is int && p.count >= 0 && p.count <= 50
         && p.removed is int && p.removed >= 0 && p.removed <= 50
@@ -571,7 +582,7 @@ service cloud.firestore {
         allow create, update: if eligible(i, e)
           && request.resource.data.keys().hasOnly(['active'])
           && request.resource.data.active is bool
-          && (!request.resource.data.active || (!ep(e).final && after(e, i).chip == '' && spent(i, 'S4', e)));
+          && (!request.resource.data.active || (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed) && after(e, i).chip == '' && spent(i, 'S4', e)));
       }
     }
 
@@ -703,7 +714,7 @@ service cloud.firestore {
           allow create, update: if leagueEligible(leagueId, i, e)
             && request.resource.data.keys().hasOnly(['active'])
             && request.resource.data.active is bool
-            && (!request.resource.data.active || (!ep(e).final && leagueAfter(leagueId, e, i).chip == '' && leagueSpent(leagueId, i, 'S4', e)));
+            && (!request.resource.data.active || (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed) && leagueAfter(leagueId, e, i).chip == '' && leagueSpent(leagueId, i, 'S4', e)));
         }
       }
 

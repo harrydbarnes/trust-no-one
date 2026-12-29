@@ -1849,3 +1849,62 @@ dialog::backdrop {
     scroll-behavior: auto;
   }
 }
+.redacted {
+  display: inline-block;
+  min-width: 4.5em;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #243d3a,
+    #243d3a 5px,
+    #142321 5px,
+    #142321 10px
+  );
+  border: 1px solid #355450;
+  color: transparent;
+  line-height: 1.1;
+  user-select: none;
+  vertical-align: middle;
+}
+.twistGrid {
+  display: grid;
+  gap: 12px;
+}
+.twistChecks {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.twistChecks legend {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.twistCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #31504c;
+  border-radius: 8px;
+  background: #142624;
+  cursor: pointer;
+}
+.twistCheck input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  accent-color: var(--gold);
+  margin: 0;
+}
+.twistCheck:has(input:checked) {
+  border-color: var(--gold);
+  background: #1e3532;
+}
+.rehearsalHint {
+  color: var(--gold);
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+

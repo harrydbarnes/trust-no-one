@@ -308,6 +308,175 @@ test("five original Traitors score cleanly and extra guesses lose the all-correc
   );
   assert.equal(hedged.a.pre, 30);
 });
+test("early removal fake-out Yes/No questions score +5 each independently of original Traitors", () => {
+  const ep1 = [{ id: "1", noBan: true, closed: true }];
+  const base = { ...miss, ban: "", kill: "" };
+  const scored = tally(
+    ["bothRight", "exitOnly", "guessedNo", "earlyDidntHappen"],
+    ep1,
+    {
+      1: {
+        bothRight: { ...base, earlyExit: "Yes", earlyReturn: "Yes" },
+        exitOnly: { ...base, earlyExit: "Yes", earlyReturn: "No" },
+        guessedNo: { ...base, earlyExit: "No", earlyReturn: "" },
+        earlyDidntHappen: { ...base, earlyExit: "Yes", earlyReturn: "" },
+      },
+    },
+    {
+      1: {
+        ban: [],
+        kill: [],
+        offer: [],
+        departed: [],
+        original: [],
+        removed: 0,
+        side: "",
+        last: [],
+        earlyExit: "Yes",
+        earlyReturn: "Yes",
+      },
+    },
+    [],
+    "2027-01-02",
+  );
+  assert.equal(scored.bothRight.pre, 10);
+  assert.equal(scored.exitOnly.pre, 5);
+  assert.equal(scored.guessedNo.pre, 0);
+  assert.equal(scored.earlyDidntHappen.pre, 5);
+  const noneHappened = tally(
+    ["yes", "no"],
+    ep1,
+    {
+      1: {
+        yes: { ...base, earlyExit: "Yes", earlyReturn: "Yes" },
+        no: { ...base, earlyExit: "No", earlyReturn: "" },
+      },
+    },
+    {
+      1: {
+        ban: [],
+        kill: [],
+        offer: [],
+        departed: [],
+        original: [],
+        removed: 0,
+        side: "",
+        last: [],
+        earlyExit: "No",
+        earlyReturn: "",
+      },
+    },
+    [],
+    "2027-01-02",
+  );
+  assert.equal(noneHappened.yes.pre, 0);
+  assert.equal(noneHappened.no.pre, 5);
+});
+test("per-episode twists score live, never spoil earlier views, survive Chalice, settle No at Final, and suppress closed void lines", () => {
+  const eps = [
+    { id: "1", noBan: true, closed: true, final: false },
+    { id: "2", noBan: false, closed: false, final: false },
+    { id: "3", noBan: false, closed: true, final: false },
+    { id: "4", noBan: false, closed: false, final: false },
+    { id: "5", noBan: false, closed: true, final: true },
+  ];
+  const base = { ...miss, ban: "", kill: "" };
+  const picks = {
+    1: {
+      yesAll: {
+        ...base,
+        earlyExit: "Yes",
+        earlyReturn: "Yes",
+        secretPair: "Yes",
+        plainSight: "Yes",
+        anyRecruit: "Yes",
+        shieldBlock: "Yes",
+        secretTraitor: "Yes",
+      },
+      noAll: {
+        ...base,
+        earlyExit: "No",
+        earlyReturn: "",
+        secretPair: "No",
+        plainSight: "No",
+        anyRecruit: "No",
+        shieldBlock: "No",
+        secretTraitor: "No",
+      },
+    },
+    3: {
+      yesAll: { ...miss, ban: "A", kill: "", chip: "Poisoned Chalice" },
+      noAll: { ...miss, ban: "A", kill: "" },
+    },
+  };
+  const emptyRes = {
+    ban: [],
+    kill: [],
+    offer: [],
+    departed: [],
+    original: [],
+    removed: 0,
+    side: "Faithful",
+    last: [],
+  };
+  const results = {
+    1: { ...emptyRes, departed: ["Ada"], twists: ["earlyExit", "secretTraitor"] },
+    2: { ...emptyRes, ban: ["Bea"], kill: [] },
+    3: { ...emptyRes, ban: ["A"], twists: ["plainSight", "plainSight"] },
+    4: {
+      ...emptyRes,
+      returned: ["Ada"],
+      ban: ["Finn"],
+      twists: ["earlyReturn", "plainSight", "shieldBlock"],
+    },
+    5: { ...emptyRes, ban: ["Esme"], removed: 4, twists: [] },
+  };
+
+  // After Ep 1: closed/noBan void lines suppressed; only Ep 1 twists score
+  const after1 = tally(["yesAll", "noAll"], eps.slice(0, 1), picks, results, [], "2027-01-02");
+  assert.equal(after1.yesAll.pre, 10);
+  assert.equal(after1.noAll.pre, 0);
+  assert.equal(
+    after1.yesAll.lines.some((l) => l.label.includes("void")),
+    false,
+  );
+
+  // After Ep 2 (open void murder): Murder void IS shown; Ep 3 plainSight NOT revealed
+  const after2 = tally(["yesAll", "noAll"], eps.slice(0, 2), picks, results, [], "2027-01-03");
+  assert.equal(after2.yesAll.pre, 10);
+  assert.equal(after2.noAll.pre, 0);
+
+  // After Ep 3: Chalice cancels noAll's episode banishment (+10 -> 0), yesAll gets plainSight +5
+  const after3 = tally(["yesAll", "noAll"], eps.slice(0, 3), picks, results, [], "2027-01-07");
+  assert.equal(after3.yesAll.pre, 15);
+  assert.equal(after3.noAll.total, 0);
+
+  // After Ep 4: earlyReturn (+5) + shieldBlock (+5), duplicate plainSight ignored
+  const after4 = tally(["yesAll", "noAll"], eps.slice(0, 4), picks, results, [], "2027-01-08");
+  assert.equal(after4.yesAll.pre, 25);
+
+  // After Final (Ep 5): secretPair + anyRecruit never happened -> noAll scores +10 at Final
+  const after5 = tally(["yesAll", "noAll"], eps, picks, results, [], "2027-01-09");
+  assert.equal(after5.yesAll.pre, 45); // 25 twists + 20 removed
+  assert.equal(after5.noAll.pre, 30); // 10 (secretPair + anyRecruit) + 20 removed
+
+  // If earlyExit never happens by Final, earlyExit=No scores +5 and earlyReturn does not score
+  const noExitFinal = tally(
+    ["a", "b"],
+    eps,
+    {
+      1: {
+        a: { ...base, earlyExit: "Yes", earlyReturn: "No" },
+        b: { ...base, earlyExit: "No", earlyReturn: "" },
+      },
+    },
+    { 1: emptyRes, 2: emptyRes, 3: emptyRes, 4: emptyRes, 5: { ...emptyRes, removed: 4 } },
+    [],
+    "2027-01-09",
+  );
+  assert.equal(noExitFinal.a.pre, 20); // removed only; earlyReturn skipped
+  assert.equal(noExitFinal.b.pre, 25); // earlyExit=No (+5) + removed (20)
+});
 test("late arrivals keep their first removal estimate at half value", () => {
   const scores = tally(
     ["a", "b"],

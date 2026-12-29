@@ -5,6 +5,44 @@ export const chips = [
   "Betrayal",
   "Poisoned Chalice",
 ];
+export const twistList = [
+  {
+    key: "earlyExit",
+    label: "Anyone removed early? (fake-out / twist)",
+    short: "Early removal twist",
+  },
+  {
+    key: "earlyReturn",
+    label: "If yes, do they return later?",
+    short: "Early exit returns",
+  },
+  {
+    key: "secretPair",
+    label: "Secret relationship revealed?",
+    short: "Secret relationship",
+  },
+  {
+    key: "plainSight",
+    label: "Murder in plain sight?",
+    short: "Murder in plain sight",
+  },
+  {
+    key: "anyRecruit",
+    label: "Any recruitment or seduction offered?",
+    short: "Recruitment offered",
+  },
+  {
+    key: "shieldBlock",
+    label: "A Shield blocks a murder?",
+    short: "Shield block",
+  },
+  {
+    key: "secretTraitor",
+    label: "Secret / hidden Traitor twist?",
+    short: "Secret Traitor twist",
+  },
+] as const;
+export type TwistKey = (typeof twistList)[number]["key"];
 export type PickRow = {
   ban: string;
   kill: string;
@@ -19,6 +57,13 @@ export type PickRow = {
   side: string;
   stake: number;
   last: string[];
+  earlyExit?: string;
+  earlyReturn?: string;
+  secretPair?: string;
+  plainSight?: string;
+  anyRecruit?: string;
+  shieldBlock?: string;
+  secretTraitor?: string;
 };
 export type Result = {
   ban: string[];
@@ -29,12 +74,17 @@ export type Result = {
   side: string;
   last: string[];
   departed: string[];
+  returned?: string[];
+  earlyExit?: string;
+  earlyReturn?: string;
+  twists?: string[];
 };
 export type Episode = {
   id: string;
   date: string;
   final: boolean;
   closed: boolean;
+  noBan?: boolean;
   lock?: any;
 };
 export const lock = (e: Episode) =>
@@ -125,10 +175,20 @@ export function tally(
     if (w === currentWeek) s.weekly = row[g.id];
   }
   for (let i of allIds) scores[i].total = 0;
+  const seenTwists = new Set<string>();
+  let legacyNoExit = false,
+    legacyNoReturn = false;
   for (let e of episodes) {
     let r = results[e.id],
       ps = picks[e.id] || {};
     if (!r) continue;
+    const epTwists = new Set<string>(r.twists || []);
+    if (e.id === "1" && r.earlyExit === "Yes") epTwists.add("earlyExit");
+    if (e.id === "1" && r.earlyExit === "Yes" && r.earlyReturn === "Yes")
+      epTwists.add("earlyReturn");
+    if (e.id === "1" && r.earlyExit === "No") legacyNoExit = true;
+    if (e.id === "1" && r.earlyExit === "Yes" && r.earlyReturn === "No")
+      legacyNoReturn = true;
     let active = allIds.filter((i) => ps[i]);
     const hit = (i: string, k: "ban" | "kill") =>
       names(ps[i], k).some((x) => r[k].includes(x));
@@ -157,7 +217,7 @@ export function tally(
       for (let k of ["ban", "kill"] as const) {
         const category = k === "ban" ? "Banishment" : "Murder";
         if (!r[k].length) {
-          add(category + " void", 0);
+          if (!(k === "ban" ? e.noBan : e.closed)) add(category + " void", 0);
           continue;
         }
         let dagger = p.chip === chips[0] && p.target === k,
@@ -219,12 +279,12 @@ export function tally(
       s.total += s.log[e.id] || 0;
       if (p) {
         let delta = 0;
+        const award = (label: string, value: number) => {
+          delta += value;
+          s.lines.push({ round: "Series", label, value });
+        };
         if (e.id === "1" && r.original.length) {
           let hits = p.original.filter((x) => r.original.includes(x)).length;
-          const award = (label: string, value: number) => {
-            delta += value;
-            s.lines.push({ round: "Series", label, value });
-          };
           award("Original Traitors · " + hits + " correct", 10 * hits);
           if (
             hits === r.original.length &&
@@ -232,6 +292,36 @@ export function tally(
           )
             award("All original Traitors", 10);
           award("Original count", p.count === r.original.length ? 5 : 0);
+        }
+        for (const t of twistList) {
+          const pick = p[t.key];
+          if (!pick) continue;
+          if (t.key === "earlyReturn" && p.earlyExit !== "Yes") continue;
+          if (seenTwists.has(t.key)) continue;
+          const earlyExitKnown =
+            seenTwists.has("earlyExit") || epTwists.has("earlyExit");
+          if (epTwists.has(t.key)) {
+            const value = pick === "Yes" ? 5 : 0;
+            delta += value;
+            s.lines.push({ round: e.id, label: t.short, value });
+          } else if (
+            e.id === "1" &&
+            ((t.key === "earlyExit" && r.earlyExit === "No") ||
+              (t.key === "earlyReturn" &&
+                r.earlyExit === "Yes" &&
+                r.earlyReturn === "No"))
+          ) {
+            const value = pick === "No" ? 5 : 0;
+            delta += value;
+            s.lines.push({ round: e.id, label: t.short, value });
+          } else if (e.final) {
+            if (t.key === "earlyExit" && legacyNoExit) continue;
+            if (t.key === "earlyReturn" && (legacyNoReturn || !earlyExitKnown))
+              continue;
+            const value = pick === "No" ? 5 : 0;
+            delta += value;
+            s.lines.push({ round: e.id, label: t.short, value });
+          }
         }
         if (e.final) {
           const value = [20, 10][Math.abs(p.removed - r.removed)] || 0;
@@ -252,6 +342,7 @@ export function tally(
       }
       s.avg = s.n ? +(s.total / s.n).toFixed(1) : 0;
     }
+    for (const k of epTwists) seenTwists.add(k);
   }
   return Object.fromEntries(ids.map((id) => [id, scores[id]]));
 }

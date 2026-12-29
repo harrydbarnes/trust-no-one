@@ -797,7 +797,15 @@ export function observe(
     };
   };
   const sorted = (eps: any[]) =>
-    eps.map(({ id, date, final, closed }) => [id, date, final, closed]).sort();
+    eps
+      .map(({ id, date, final, closed, noBan }) => [
+        id,
+        date,
+        final,
+        closed,
+        !!noBan,
+      ])
+      .sort();
   const dates = compare(sorted(s.eps)),
     people = compare(s.players.slice().sort());
   stops.push(

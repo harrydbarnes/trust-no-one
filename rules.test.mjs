@@ -914,3 +914,231 @@ test("series admin can append dates once, without overwriting a concurrent edit"
     await env.cleanup();
   }
 });
+
+test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExit/earlyReturn", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    const db = env.authenticatedContext("a").firestore();
+    const leagueId = "league_noban_1";
+    const seed = async (rows) =>
+      env.withSecurityRulesDisabled(async (c) => {
+        const d = c.firestore();
+        for (const [path, data] of Object.entries(rows)) {
+          await setDoc(doc(d, path), data);
+        }
+      });
+
+    await seed({
+      "config/cast": { names: ["A", "B", "C", "D", "E"] },
+      "players/a": { uid: "a", seen: 0 },
+      "players/b": { uid: "b", seen: 0 },
+      "accounts/a": {
+        id: "a",
+        leagueId,
+        leagues: { [leagueId]: { id: "a" } },
+      },
+      [`leagues/${leagueId}/players/a`]: { uid: "a", seen: 0 },
+      [`leagues/${leagueId}/players/b`]: { uid: "b", seen: 0 },
+      "episodes/1": {
+        lock: new Date(Date.now() + 60000),
+        final: false,
+        closed: true,
+        noBan: true,
+      },
+      "episodes/2": {
+        lock: new Date(Date.now() + 90000),
+        final: false,
+        closed: false,
+      },
+      "episodes/3": {
+        lock: new Date(Date.now() + 120000),
+        final: false,
+        closed: false,
+        noBan: true,
+      },
+      "results/1": { ban: [], kill: [] },
+      "results/2": { ban: ["A"], kill: ["B"] },
+    });
+
+    const basePick = {
+      ban: "",
+      kill: "",
+      offer: "",
+      original: ["A", "B", "C"],
+      removed: 3,
+      count: 3,
+      chip: "",
+      target: "ban",
+      token: "",
+      last: [],
+      stake: 0,
+      side: "Faithful",
+      earlyExit: "Yes",
+      earlyReturn: "No",
+    };
+
+    function writeLegacyPick(e, pickData, { hidden = false, chipToken = "" } = {}) {
+      const w = writeBatch(db);
+      w.set(doc(db, `episodes/${e}/picks/a`), pickData);
+      w.set(doc(db, `episodes/${e}/hidden/a`), { active: hidden });
+      if (chipToken) w.set(doc(db, `players/a/chips/${chipToken}`), { e });
+      if (hidden) w.set(doc(db, "players/a/chips/S4"), { e });
+      return w.commit();
+    }
+
+    function writeLeaguePick(e, pickData, { hidden = false, chipToken = "" } = {}) {
+      const w = writeBatch(db);
+      w.set(doc(db, `leagues/${leagueId}/episodes/${e}/picks/a`), pickData);
+      w.set(doc(db, `leagues/${leagueId}/episodes/${e}/hidden/a`), {
+        active: hidden,
+      });
+      if (chipToken)
+        w.set(doc(db, `leagues/${leagueId}/players/a/chips/${chipToken}`), {
+          e,
+        });
+      if (hidden)
+        w.set(doc(db, `leagues/${leagueId}/players/a/chips/S4`), { e });
+      return w.commit();
+    }
+
+    // Episode 1 (final: false, closed: true, noBan: true) accepts empty ban/kill/chip + valid earlyExit/earlyReturn
+    // Backwards compatibility: omitting the 5 new optional twist fields still succeeds
+    await assertSucceeds(writeLegacyPick("1", basePick));
+    await assertSucceeds(writeLeaguePick("1", basePick));
+
+    // All 5 new optional twist fields accept 'Yes', 'No', and '' on both legacy and multi-league picks
+    for (const val of ["Yes", "No", ""]) {
+      const twistPick = {
+        ...basePick,
+        secretPair: val,
+        plainSight: val,
+        anyRecruit: val,
+        shieldBlock: val,
+        secretTraitor: val,
+      };
+      await assertSucceeds(writeLegacyPick("1", twistPick));
+      await assertSucceeds(writeLeaguePick("1", twistPick));
+    }
+
+    // Rejects invalid values for the 5 new optional twist fields
+    for (const field of [
+      "secretPair",
+      "plainSight",
+      "anyRecruit",
+      "shieldBlock",
+      "secretTraitor",
+    ]) {
+      await assertFails(writeLegacyPick("1", { ...basePick, [field]: "Maybe" }));
+    }
+    await assertFails(
+      writeLeaguePick("1", { ...basePick, secretPair: "Maybe" }),
+    );
+    await assertFails(writeLegacyPick("1", { ...basePick, secretPair: true }));
+
+    // Rejects non-empty earlyReturn unless earlyExit == 'Yes' (create and update)
+    await assertSucceeds(
+      writeLegacyPick("1", { ...basePick, earlyExit: "No", earlyReturn: "" }),
+    );
+    await assertFails(
+      writeLegacyPick("1", {
+        ...basePick,
+        earlyExit: "No",
+        earlyReturn: "Yes",
+      }),
+    );
+    await assertFails(
+      writeLeaguePick("1", {
+        ...basePick,
+        earlyExit: "No",
+        earlyReturn: "Yes",
+      }),
+    );
+    const { earlyExit: _omitEarlyExit, ...noEarlyExitPick } = {
+      ...basePick,
+      earlyReturn: "Yes",
+    };
+    await assertFails(writeLegacyPick("1", noEarlyExitPick));
+    await assertFails(writeLeaguePick("1", noEarlyExitPick));
+    // Also reject update that switches earlyExit to 'No' while leaving earlyReturn non-empty
+    await assertSucceeds(writeLegacyPick("1", basePick));
+    await assertFails(
+      updateDoc(doc(db, "episodes/1/picks/a"), { earlyExit: "No" }),
+    );
+
+    // Rejects non-empty ban, non-empty kill, non-empty chip, invalid earlyExit/earlyReturn, and hidden active: true
+    await assertFails(writeLegacyPick("1", { ...basePick, ban: "A" }));
+    await assertFails(writeLegacyPick("1", { ...basePick, kill: "B" }));
+    await assertFails(
+      writeLegacyPick(
+        "1",
+        { ...basePick, chip: "Dagger", token: "A0" },
+        { chipToken: "A0" },
+      ),
+    );
+    await assertFails(
+      writeLegacyPick(
+        "1",
+        { ...basePick, chip: "Betrayal", token: "A3", rival: "b" },
+        { chipToken: "A3" },
+      ),
+    );
+    await assertFails(writeLegacyPick("1", { ...basePick, earlyExit: "Maybe" }));
+    await assertFails(
+      writeLegacyPick("1", { ...basePick, earlyReturn: "Maybe" }),
+    );
+    await assertFails(writeLegacyPick("1", basePick, { hidden: true }));
+    await assertFails(writeLeaguePick("1", basePick, { hidden: true }));
+
+    // Episode 2 (no noBan field) still requires p.ban in cast
+    await seed({ "players/a": { uid: "a", seen: 1 } });
+    const ep2Base = {
+      ...basePick,
+      kill: "B",
+      original: [],
+      removed: 0,
+      count: 0,
+    };
+    await assertFails(writeLegacyPick("2", ep2Base));
+    await assertSucceeds(writeLegacyPick("2", { ...ep2Base, ban: "A" }));
+
+    // Episode 3 (noBan: true, closed: false) allows Dagger/Split Vote on kill, blocks Clean Sweep/Betrayal/non-kill target
+    await seed({ "players/a": { uid: "a", seen: 2 } });
+    await assertSucceeds(
+      writeLegacyPick(
+        "3",
+        { ...ep2Base, target: "kill", chip: "Dagger", token: "A0" },
+        { chipToken: "A0" },
+      ),
+    );
+    await assertFails(
+      writeLegacyPick(
+        "3",
+        { ...ep2Base, target: "ban", chip: "Dagger", token: "A0" },
+        { chipToken: "A0" },
+      ),
+    );
+    await assertFails(
+      writeLegacyPick(
+        "3",
+        { ...ep2Base, target: "kill", chip: "Clean Sweep", token: "A2" },
+        { chipToken: "A2" },
+      ),
+    );
+    await assertFails(
+      writeLegacyPick(
+        "3",
+        { ...ep2Base, target: "kill", chip: "Betrayal", token: "A3", rival: "b" },
+        { chipToken: "A3" },
+      ),
+    );
+    await assertFails(
+      writeLegacyPick("3", { ...ep2Base, target: "kill", chip: "Poisoned Chalice" }),
+    );
+  } finally {
+    await env.cleanup();
+  }
+});
