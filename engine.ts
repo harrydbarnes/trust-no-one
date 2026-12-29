@@ -5,16 +5,17 @@ export const chips = [
   "Betrayal",
   "Poisoned Chalice",
 ];
+export const earlyRemovalOptions = [
+  { value: "None", label: "Nobody removed early" },
+  { value: "Returns", label: "Removed and returns" },
+  { value: "No return", label: "Removed and doesn’t return" },
+] as const;
 export const twistList = [
   {
-    key: "earlyExit",
-    label: "Anyone removed early? (fake-out / twist)",
+    key: "earlyRemoval",
+    label: "Early removal twist (fake-out)?",
     short: "Early removal twist",
-  },
-  {
-    key: "earlyReturn",
-    label: "If yes, do they return later?",
-    short: "Early exit returns",
+    threeWay: true,
   },
   {
     key: "secretPair",
@@ -57,8 +58,7 @@ export type PickRow = {
   side: string;
   stake: number;
   last: string[];
-  earlyExit?: string;
-  earlyReturn?: string;
+  earlyRemoval?: string;
   secretPair?: string;
   plainSight?: string;
   anyRecruit?: string;
@@ -75,8 +75,6 @@ export type Result = {
   last: string[];
   departed: string[];
   returned?: string[];
-  earlyExit?: string;
-  earlyReturn?: string;
   twists?: string[];
 };
 export type Episode = {
@@ -146,7 +144,10 @@ export function tally(
         run: 0,
         n: 0,
         avg: 0,
+        formPts: 0,
+        formAvg: 0,
         games: 0,
+        gamesRaw: 0,
         daily: 0,
         weekly: 0,
         bonus: 0,
@@ -171,30 +172,29 @@ export function tally(
     days[g.date] = (days[g.date] || 0) + g.points;
     dailyTotals.set(id, days);
     row[g.id] = bestDays(days);
-    s.games += g.points;
+    s.gamesRaw += g.points;
     if (w === currentWeek) s.weekly = row[g.id];
+  }
+  for (const row of Object.values(weeks)) {
+    for (const [id, pts] of Object.entries(row)) {
+      if (scores[id]) scores[id].games += pts;
+    }
   }
   for (let i of allIds) scores[i].total = 0;
   const seenTwists = new Set<string>();
-  let legacyNoExit = false,
-    legacyNoReturn = false;
   for (let e of episodes) {
     let r = results[e.id],
       ps = picks[e.id] || {};
     if (!r) continue;
     const epTwists = new Set<string>(r.twists || []);
-    if (e.id === "1" && r.earlyExit === "Yes") epTwists.add("earlyExit");
-    if (e.id === "1" && r.earlyExit === "Yes" && r.earlyReturn === "Yes")
-      epTwists.add("earlyReturn");
-    if (e.id === "1" && r.earlyExit === "No") legacyNoExit = true;
-    if (e.id === "1" && r.earlyExit === "Yes" && r.earlyReturn === "No")
-      legacyNoReturn = true;
     let active = allIds.filter((i) => ps[i]);
     const hit = (i: string, k: "ban" | "kill") =>
       names(ps[i], k).some((x) => r[k].includes(x));
     let poison = active.filter(
       (i) => ps[i].chip === chips[4] && (hit(i, "ban") || hit(i, "kill")),
     );
+    const epOrd: Record<string, number> = {};
+    const epFinalExtra: Record<string, number> = {};
     for (let i of active) {
       let p = ps[i],
         s = scores[i],
@@ -206,18 +206,31 @@ export function tally(
       if (b || m) s.run = 0;
       else if (r.ban.length || r.kill.length)
         s.miss = Math.max(s.miss, ++s.run);
-      let points = 0;
-      const add = (label: string, value: number) => {
-        points += value;
+      let ordPoints = 0;
+      let finalExtra = 0;
+      const addOrd = (label: string, value: number) => {
+        ordPoints += value;
         s.lines.push({ round: e.id, label, value });
       };
-      if (p.offer)
-        add("Recruitment · " + p.offer, r.offer.includes(p.offer) ? 20 : -5);
-      if (refund(p, r)) add(p.chip + " returned", 0);
+      const addFinal = (label: string, value: number) => {
+        finalExtra += value;
+        s.lines.push({ round: e.id, label, value });
+      };
+      if (p.offer) {
+        if (!r.offer.length) addOrd("Recruitment · void", 0);
+        else
+          addOrd(
+            "Recruitment · " + p.offer,
+            r.offer.includes(p.offer) ? 20 : -5,
+          );
+      }
+      if (refund(p, r)) addOrd(p.chip + " returned", 0);
+      let bmPoints = 0;
       for (let k of ["ban", "kill"] as const) {
         const category = k === "ban" ? "Banishment" : "Murder";
         if (!r[k].length) {
-          if (!(k === "ban" ? e.noBan : e.closed)) add(category + " void", 0);
+          if (!(k === "ban" ? e.noBan : e.closed))
+            addOrd(category + " void", 0);
           continue;
         }
         let dagger = p.chip === chips[0] && p.target === k,
@@ -232,46 +245,87 @@ export function tally(
           );
           s.lone += +rare;
           let base = split ? 5 : 10;
-          add(category + (split ? " · Split Vote" : ""), base);
-          if (rare) add("Lone Wolf · " + category, 5);
+          addOrd(category + (split ? " · Split Vote" : ""), base);
+          bmPoints += base;
+          if (rare) {
+            addOrd("Lone Wolf · " + category, 5);
+            bmPoints += 5;
+          }
           let multiplier = dagger ? 2 : p.chip === chips[2] && b && m ? 3 : 1;
-          if (multiplier > 1)
-            add(
-              p.chip + " · " + category,
-              (base + (rare ? 5 : 0)) * (multiplier - 1),
-            );
+          if (multiplier > 1) {
+            let bonus = (base + (rare ? 5 : 0)) * (multiplier - 1);
+            if (p.chip === chips[2] && b && m && bmPoints + bonus > 60) {
+              bonus = Math.max(0, 60 - bmPoints);
+            }
+            if (bonus > 0) {
+              addOrd(p.chip + " · " + category, bonus);
+              bmPoints += bonus;
+            }
+          }
         } else
-          add(
+          addOrd(
             category + (dagger ? " · Dagger missed" : " missed"),
             dagger ? -5 : 0,
           );
       }
+      if (e.final) {
+        let stake = Math.min(Math.max(0, s.total), 20, p.stake);
+        if (stake)
+          addFinal("All In · " + p.side, p.side === r.side ? stake : -stake);
+        for (let name of p.last)
+          addFinal(
+            "Last Ones Standing · " + name,
+            r.last.includes(name) ? 15 : -5,
+          );
+      }
+      epOrd[i] = ordPoints;
+      epFinalExtra[i] = finalExtra;
+    }
+    // Betrayal pass: every successful betrayer gets +5, each victim loses at most 10 per episode
+    const betrayalLoss: Record<string, number> = {};
+    for (let i of active) {
+      let p = ps[i];
       if (
-        !poison.length &&
         p.chip === chips[3] &&
-        b &&
+        hit(i, "ban") &&
         active.includes(p.rival) &&
         !hit(p.rival, "ban")
       ) {
-        add("Betrayal · from " + p.rival, 5);
-        let other = scores[p.rival];
-        other.lines.push({
+        scores[i].lines.push({
           round: e.id,
-          label: "Betrayal · to " + i,
-          value: -5,
+          label: "Betrayal · from " + p.rival,
+          value: 5,
         });
-        other.log[e.id] = (other.log[e.id] || 0) - 5;
+        epOrd[i] = (epOrd[i] || 0) + 5;
+        const alreadyLost = betrayalLoss[p.rival] || 0;
+        const loss = Math.min(5, Math.max(0, 10 - alreadyLost));
+        if (loss > 0) {
+          scores[p.rival].lines.push({
+            round: e.id,
+            label: "Betrayal · to " + i,
+            value: -loss,
+          });
+          epOrd[p.rival] = (epOrd[p.rival] || 0) - loss;
+          betrayalLoss[p.rival] = alreadyLost + loss;
+        }
       }
-      if (e.final) {
-        let stake = Math.min(Math.max(0, s.total), 30, p.stake);
-        if (stake)
-          add("All In · " + p.side, p.side === r.side ? stake : -stake);
-        for (let name of p.last)
-          add("Last Ones Standing · " + name, r.last.includes(name) ? 20 : -5);
+    }
+    // Poisoned Chalice pass: halve non-exempt players' positive episode totals (rounding remaining down)
+    for (let i of active) {
+      let totalEp = (epOrd[i] || 0) + (epFinalExtra[i] || 0);
+      if (poison.length && !poison.includes(i) && totalEp > 0) {
+        const kept = Math.floor(totalEp / 2);
+        const cut = totalEp - kept;
+        scores[i].lines.push({
+          round: e.id,
+          label: "Poisoned Chalice · episode halved",
+          value: -cut,
+        });
+        epOrd[i] = (epOrd[i] || 0) - cut;
+        totalEp = kept;
       }
-      if (poison.length && !poison.includes(i) && points > 0)
-        add("Poisoned Chalice · episode cancelled", -points);
-      s.log[e.id] = (s.log[e.id] || 0) + points;
+      scores[i].log[e.id] = (scores[i].log[e.id] || 0) + totalEp;
+      scores[i].formPts += epOrd[i] || 0;
     }
     for (let i of allIds) {
       let s = scores[i],
@@ -293,31 +347,46 @@ export function tally(
             award("All original Traitors", 10);
           award("Original count", p.count === r.original.length ? 5 : 0);
         }
+        // Three-way earlyRemoval twist
+        if (p.earlyRemoval && !seenTwists.has("earlyRemovalSettled")) {
+          const hadReturn =
+            seenTwists.has("earlyReturn") || epTwists.has("earlyReturn");
+          const hadExit =
+            seenTwists.has("earlyExit") || epTwists.has("earlyExit");
+          if (epTwists.has("earlyReturn")) {
+            const value = p.earlyRemoval === "Returns" ? 5 : 0;
+            delta += value;
+            s.lines.push({
+              round: e.id,
+              label: "Early removal twist",
+              value,
+            });
+          } else if (e.final) {
+            const outcome = hadReturn
+              ? "Returns"
+              : hadExit
+                ? "No return"
+                : "None";
+            const value = p.earlyRemoval === outcome ? 5 : 0;
+            delta += value;
+            s.lines.push({
+              round: e.id,
+              label: "Early removal twist",
+              value,
+            });
+          }
+        }
+        // Yes/No twists
         for (const t of twistList) {
+          if (t.key === "earlyRemoval") continue;
           const pick = p[t.key];
           if (!pick) continue;
-          if (t.key === "earlyReturn" && p.earlyExit !== "Yes") continue;
           if (seenTwists.has(t.key)) continue;
-          const earlyExitKnown =
-            seenTwists.has("earlyExit") || epTwists.has("earlyExit");
           if (epTwists.has(t.key)) {
             const value = pick === "Yes" ? 5 : 0;
             delta += value;
             s.lines.push({ round: e.id, label: t.short, value });
-          } else if (
-            e.id === "1" &&
-            ((t.key === "earlyExit" && r.earlyExit === "No") ||
-              (t.key === "earlyReturn" &&
-                r.earlyExit === "Yes" &&
-                r.earlyReturn === "No"))
-          ) {
-            const value = pick === "No" ? 5 : 0;
-            delta += value;
-            s.lines.push({ round: e.id, label: t.short, value });
           } else if (e.final) {
-            if (t.key === "earlyExit" && legacyNoExit) continue;
-            if (t.key === "earlyReturn" && (legacyNoReturn || !earlyExitKnown))
-              continue;
             const value = pick === "No" ? 5 : 0;
             delta += value;
             s.lines.push({ round: e.id, label: t.short, value });
@@ -341,7 +410,9 @@ export function tally(
         }
       }
       s.avg = s.n ? +(s.total / s.n).toFixed(1) : 0;
+      s.formAvg = s.n ? +(s.formPts / s.n).toFixed(1) : 0;
     }
+    if (epTwists.has("earlyReturn")) seenTwists.add("earlyRemovalSettled");
     for (const k of epTwists) seenTwists.add(k);
   }
   return Object.fromEntries(ids.map((id) => [id, scores[id]]));

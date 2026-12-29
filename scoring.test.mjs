@@ -44,8 +44,12 @@ test("series bonus, total removed, final wagers and averages", () => {
     "2027-01-03",
   ).a;
   assert.equal(a.pre, 55);
-  assert.equal(a.total, 140);
-  assert.equal(a.avg, 70);
+  // Ep 1: 40 (ban 10 + kill 10 + offer 20) + pre 45 = 85
+  // Ep 8 (final): stake capped at 20 (+20), last Y (+15), last Z (-5) = +30; pre removed (+10) -> total 125
+  assert.equal(a.total, 125);
+  assert.equal(a.avg, 62.5);
+  // League form excludes series, final wager, and prize winner points: (40 + 0) / 2 = 20
+  assert.equal(a.formAvg, 20);
 });
 test("lone wolf threshold is a sole correct pick among three or more", () => {
   assert.equal(score({ a: p, b: miss, c: miss, d: miss }).a.total, 50);
@@ -66,7 +70,7 @@ test("standard chips and corrections", () => {
     30,
   );
 });
-test("two successful chalices cancel betrayal and other episode scores", () => {
+test("two successful chalices halve non-exempt positive scores without stacking", () => {
   let q = { ...p, chip: "Poisoned Chalice" },
     a = score({
       a: q,
@@ -74,9 +78,10 @@ test("two successful chalices cancel betrayal and other episode scores", () => {
       c: { ...p, chip: "Betrayal", rival: "d" },
       d: miss,
     });
+  // a and b are exempt (40 each). c has 40 + 5 (betrayal) = 45 -> halved floor(45/2) = 22. d has -5 (stays -5).
   assert.deepEqual(
     Object.values(a).map((x) => x.total),
-    [40, 40, 0, 0],
+    [40, 40, 22, -5],
   );
 });
 test("daily games track Games Champion totals without adding league points", () => {
@@ -156,7 +161,8 @@ test("best five daily totals decide a full week, including a shared win", () => 
         });
   const board = (d) => tally(["a", "b"], [], {}, {}, rows, d);
   assert.equal(board("2027-01-10").a.weekly, 50);
-  assert.equal(board("2027-01-10").a.games, 54);
+  assert.equal(board("2027-01-10").a.games, 50);
+  assert.equal(board("2027-01-10").a.gamesRaw, 54);
   assert.equal(board("2027-01-11").a.bonus, 0);
   assert.equal(board("2027-01-11").b.bonus, 0);
 });
@@ -308,69 +314,68 @@ test("five original Traitors score cleanly and extra guesses lose the all-correc
   );
   assert.equal(hedged.a.pre, 30);
 });
-test("early removal fake-out Yes/No questions score +5 each independently of original Traitors", () => {
-  const ep1 = [{ id: "1", noBan: true, closed: true }];
+test("three-way early removal twist scores +5 for the matching outcome", () => {
+  const eps = [
+    { id: "1", noBan: true, closed: true, final: false },
+    { id: "2", noBan: false, closed: true, final: true },
+  ];
   const base = { ...miss, ban: "", kill: "" };
-  const scored = tally(
-    ["bothRight", "exitOnly", "guessedNo", "earlyDidntHappen"],
-    ep1,
-    {
-      1: {
-        bothRight: { ...base, earlyExit: "Yes", earlyReturn: "Yes" },
-        exitOnly: { ...base, earlyExit: "Yes", earlyReturn: "No" },
-        guessedNo: { ...base, earlyExit: "No", earlyReturn: "" },
-        earlyDidntHappen: { ...base, earlyExit: "Yes", earlyReturn: "" },
-      },
+  const empty = {
+    ban: [],
+    kill: [],
+    offer: [],
+    departed: [],
+    original: [],
+    removed: 0,
+    side: "Faithful",
+    last: [],
+  };
+  const ps = {
+    1: {
+      ret: { ...base, earlyRemoval: "Returns" },
+      noRet: { ...base, earlyRemoval: "No return" },
+      none: { ...base, earlyRemoval: "None" },
     },
+  };
+  // Case 1: removed and returns in Ep 2
+  const r1 = tally(
+    ["ret", "noRet", "none"],
+    eps,
+    ps,
     {
-      1: {
-        ban: [],
-        kill: [],
-        offer: [],
-        departed: [],
-        original: [],
-        removed: 0,
-        side: "",
-        last: [],
-        earlyExit: "Yes",
-        earlyReturn: "Yes",
-      },
-    },
-    [],
-    "2027-01-02",
-  );
-  assert.equal(scored.bothRight.pre, 10);
-  assert.equal(scored.exitOnly.pre, 5);
-  assert.equal(scored.guessedNo.pre, 0);
-  assert.equal(scored.earlyDidntHappen.pre, 5);
-  const noneHappened = tally(
-    ["yes", "no"],
-    ep1,
-    {
-      1: {
-        yes: { ...base, earlyExit: "Yes", earlyReturn: "Yes" },
-        no: { ...base, earlyExit: "No", earlyReturn: "" },
-      },
-    },
-    {
-      1: {
-        ban: [],
-        kill: [],
-        offer: [],
-        departed: [],
-        original: [],
-        removed: 0,
-        side: "",
-        last: [],
-        earlyExit: "No",
-        earlyReturn: "",
-      },
+      1: { ...empty, twists: ["earlyExit"] },
+      2: { ...empty, twists: ["earlyReturn"] },
     },
     [],
-    "2027-01-02",
+    "2027-01-03",
   );
-  assert.equal(noneHappened.yes.pre, 0);
-  assert.equal(noneHappened.no.pre, 5);
+  assert.equal(r1.ret.pre, 5);
+  assert.equal(r1.noRet.pre, 0);
+  assert.equal(r1.none.pre, 0);
+  // Case 2: removed in Ep 1, never returns by Final
+  const r2 = tally(
+    ["ret", "noRet", "none"],
+    eps,
+    ps,
+    { 1: { ...empty, twists: ["earlyExit"] }, 2: empty },
+    [],
+    "2027-01-03",
+  );
+  assert.equal(r2.ret.pre, 0);
+  assert.equal(r2.noRet.pre, 5);
+  assert.equal(r2.none.pre, 0);
+  // Case 3: nobody removed early
+  const r3 = tally(
+    ["ret", "noRet", "none"],
+    eps,
+    ps,
+    { 1: empty, 2: empty },
+    [],
+    "2027-01-03",
+  );
+  assert.equal(r3.ret.pre, 0);
+  assert.equal(r3.noRet.pre, 0);
+  assert.equal(r3.none.pre, 5);
 });
 test("per-episode twists score live, never spoil earlier views, survive Chalice, settle No at Final, and suppress closed void lines", () => {
   const eps = [
@@ -385,8 +390,7 @@ test("per-episode twists score live, never spoil earlier views, survive Chalice,
     1: {
       yesAll: {
         ...base,
-        earlyExit: "Yes",
-        earlyReturn: "Yes",
+        earlyRemoval: "Returns",
         secretPair: "Yes",
         plainSight: "Yes",
         anyRecruit: "Yes",
@@ -395,8 +399,7 @@ test("per-episode twists score live, never spoil earlier views, survive Chalice,
       },
       noAll: {
         ...base,
-        earlyExit: "No",
-        earlyReturn: "",
+        earlyRemoval: "None",
         secretPair: "No",
         plainSight: "No",
         anyRecruit: "No",
@@ -432,50 +435,33 @@ test("per-episode twists score live, never spoil earlier views, survive Chalice,
     5: { ...emptyRes, ban: ["Esme"], removed: 4, twists: [] },
   };
 
-  // After Ep 1: closed/noBan void lines suppressed; only Ep 1 twists score
+  // After Ep 1: secretTraitor (+5) scores live; earlyRemoval waits for return or Final
   const after1 = tally(["yesAll", "noAll"], eps.slice(0, 1), picks, results, [], "2027-01-02");
-  assert.equal(after1.yesAll.pre, 10);
+  assert.equal(after1.yesAll.pre, 5);
   assert.equal(after1.noAll.pre, 0);
   assert.equal(
     after1.yesAll.lines.some((l) => l.label.includes("void")),
     false,
   );
 
-  // After Ep 2 (open void murder): Murder void IS shown; Ep 3 plainSight NOT revealed
+  // After Ep 2: no new twists
   const after2 = tally(["yesAll", "noAll"], eps.slice(0, 2), picks, results, [], "2027-01-03");
-  assert.equal(after2.yesAll.pre, 10);
+  assert.equal(after2.yesAll.pre, 5);
   assert.equal(after2.noAll.pre, 0);
 
-  // After Ep 3: Chalice cancels noAll's episode banishment (+10 -> 0), yesAll gets plainSight +5
+  // After Ep 3: Chalice halves noAll's episode banishment (+10 -> 5), yesAll gets plainSight +5
   const after3 = tally(["yesAll", "noAll"], eps.slice(0, 3), picks, results, [], "2027-01-07");
-  assert.equal(after3.yesAll.pre, 15);
-  assert.equal(after3.noAll.total, 0);
+  assert.equal(after3.yesAll.pre, 10);
+  assert.equal(after3.noAll.total, 5);
 
-  // After Ep 4: earlyReturn (+5) + shieldBlock (+5), duplicate plainSight ignored
+  // After Ep 4: earlyReturn settles earlyRemoval (+5) + shieldBlock (+5), duplicate plainSight ignored
   const after4 = tally(["yesAll", "noAll"], eps.slice(0, 4), picks, results, [], "2027-01-08");
-  assert.equal(after4.yesAll.pre, 25);
+  assert.equal(after4.yesAll.pre, 20);
 
   // After Final (Ep 5): secretPair + anyRecruit never happened -> noAll scores +10 at Final
   const after5 = tally(["yesAll", "noAll"], eps, picks, results, [], "2027-01-09");
-  assert.equal(after5.yesAll.pre, 45); // 25 twists + 20 removed
+  assert.equal(after5.yesAll.pre, 40); // 20 twists + 20 removed
   assert.equal(after5.noAll.pre, 30); // 10 (secretPair + anyRecruit) + 20 removed
-
-  // If earlyExit never happens by Final, earlyExit=No scores +5 and earlyReturn does not score
-  const noExitFinal = tally(
-    ["a", "b"],
-    eps,
-    {
-      1: {
-        a: { ...base, earlyExit: "Yes", earlyReturn: "No" },
-        b: { ...base, earlyExit: "No", earlyReturn: "" },
-      },
-    },
-    { 1: emptyRes, 2: emptyRes, 3: emptyRes, 4: emptyRes, 5: { ...emptyRes, removed: 4 } },
-    [],
-    "2027-01-09",
-  );
-  assert.equal(noExitFinal.a.pre, 20); // removed only; earlyReturn skipped
-  assert.equal(noExitFinal.b.pre, 25); // earlyExit=No (+5) + removed (20)
 });
 test("late arrivals keep their first removal estimate at half value", () => {
   const scores = tally(
@@ -492,15 +478,47 @@ test("late arrivals keep their first removal estimate at half value", () => {
   assert.equal(scores.a.pre, 10);
   assert.equal(scores.b.pre, 5);
 });
-test("poisoned chalice cancels only positive episode totals, keeping negatives", () => {
+test("poisoned chalice halves only positive episode totals (rounding down), keeping negatives", () => {
   const a = score({
     a: { ...p, chip: "Poisoned Chalice" },
     b: { ...miss, chip: "Dagger", target: "ban" },
-    c: p,
+    c: { ...p, offer: "" }, // 10 + 10 = 20 -> halved to 10
+    d: { ...p, ban: "A", kill: "Y", offer: "", chip: "Split Vote", target: "ban", extra: "X" }, // 5 -> floor(5/2) = 2
   });
   assert.equal(a.a.total, 40);
   assert.equal(a.b.total, -5);
-  assert.equal(a.c.total, 0);
+  assert.equal(a.c.total, 10);
+  assert.equal(a.d.total, 2);
+});
+test("Clean Sweep caps banishment and murder combined at 60 including rare bonuses", () => {
+  // 4 players so a's ban+kill are both rare (+5 each): uncapped would be 90, capped at 60
+  const a = score({
+    a: { ...p, offer: "", chip: "Clean Sweep" },
+    b: miss,
+    c: miss,
+    d: miss,
+  });
+  assert.equal(a.a.total, 60);
+});
+test("Recruitment is +20 right, -5 wrong when an offer occurs, and void when none occurs", () => {
+  const noOffer = score({ a: { ...miss, offer: "D" } }, { ...r, offer: [] });
+  assert.equal(noOffer.a.total, 0);
+  const wrongOffer = score({ a: { ...miss, offer: "Z" } }, { ...r, offer: ["D"] });
+  assert.equal(wrongOffer.a.total, -5);
+  const rightOffer = score({ a: { ...miss, offer: "D" } }, { ...r, offer: ["D"] });
+  assert.equal(rightOffer.a.total, 20);
+});
+test("Betrayal caps victim loss at 10 per episode while every successful betrayer gets +5", () => {
+  const res = score({
+    a: { ...p, offer: "", chip: "Betrayal", rival: "v" },
+    b: { ...p, offer: "", chip: "Betrayal", rival: "v" },
+    c: { ...p, offer: "", chip: "Betrayal", rival: "v" },
+    v: miss,
+  });
+  assert.equal(res.a.total, 25);
+  assert.equal(res.b.total, 25);
+  assert.equal(res.c.total, 25);
+  assert.equal(res.v.total, -10);
 });
 test("removing a player does not rewrite past Lone Wolf or Betrayal scores", () => {
   const ps = {

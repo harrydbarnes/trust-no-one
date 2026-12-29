@@ -1,15 +1,18 @@
 import { commitDates } from "./schedule";
 import { initializeApp } from "firebase/app";
 import {
+  browserLocalPersistence,
   connectAuthEmulator,
-  getAuth,
   createUserWithEmailAndPassword,
+  indexedDBLocalPersistence,
+  initializeAuth,
   signInWithEmailAndPassword,
   signOut,
 } from "firebase/auth";
 import {
   connectFirestoreEmulator,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
   onSnapshot,
@@ -26,12 +29,36 @@ import {
 import { chips, key, lock, day, type Episode, type PickRow } from "./engine";
 
 const app = initializeApp(JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG));
-const auth = getAuth(app),
-  db = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
-  });
+const auth = initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+});
+const isWebKit =
+  typeof navigator !== "undefined" &&
+  (/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (/AppleWebKit/i.test(navigator.userAgent) &&
+      !/Chrome|Chromium|Edg/i.test(navigator.userAgent)));
+function createDb() {
+  if (isWebKit) {
+    return initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+      localCache: memoryLocalCache(),
+    });
+  }
+  try {
+    return initializeFirestore(app, {
+      experimentalAutoDetectLongPolling: true,
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    });
+  } catch {
+    return initializeFirestore(app, {
+      experimentalAutoDetectLongPolling: true,
+      localCache: memoryLocalCache(),
+    });
+  }
+}
+const db = createDb();
 if (import.meta.env.DEV && import.meta.env.VITE_EMULATORS === "1") {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
@@ -599,13 +626,17 @@ export async function load(target: any) {
       let path = scope(leagueId, "episodes/" + e.id);
       if (+e.id <= seen) {
         const cache = [uid, leagueId, e.id].join(":");
+        const clone = (v: any) =>
+          typeof structuredClone === "function"
+            ? structuredClone(v)
+            : JSON.parse(JSON.stringify(v));
         const [result, ps] = await Promise.all([
           read("results/" + e.id),
           rounds.has(cache)
-            ? structuredClone(rounds.get(cache))
+            ? clone(rounds.get(cache))
             : list(path + "/picks"),
         ]);
-        if (!rounds.has(cache)) rounds.set(cache, structuredClone(ps));
+        if (!rounds.has(cache)) rounds.set(cache, clone(ps));
         if (result) {
           s.rs[e.id] = result;
           const secretKey = cache + ":hidden";
@@ -646,7 +677,10 @@ export async function load(target: any) {
             ":" +
             date;
         if (date > (s.eps.find((e: Episode) => e.final)?.date || date)) return;
-        let rows = localStorage.getItem(cacheKey);
+        let rows: string | null = null;
+        try {
+          rows = localStorage.getItem(cacheKey);
+        } catch {}
         if (!rows) {
           const snap = await getDocs(
             collection(db, scope(leagueId, "games/" + date + "/scores")),

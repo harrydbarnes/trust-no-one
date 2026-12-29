@@ -977,8 +977,7 @@ test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExi
       last: [],
       stake: 0,
       side: "Faithful",
-      earlyExit: "Yes",
-      earlyReturn: "No",
+      earlyRemoval: "Returns",
     };
 
     function writeLegacyPick(e, pickData, { hidden = false, chipToken = "" } = {}) {
@@ -1005,12 +1004,17 @@ test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExi
       return w.commit();
     }
 
-    // Episode 1 (final: false, closed: true, noBan: true) accepts empty ban/kill/chip + valid earlyExit/earlyReturn
-    // Backwards compatibility: omitting the 5 new optional twist fields still succeeds
+    // Episode 1 (final: false, closed: true, noBan: true) accepts empty ban/kill/chip + valid earlyRemoval
     await assertSucceeds(writeLegacyPick("1", basePick));
     await assertSucceeds(writeLeaguePick("1", basePick));
 
-    // All 5 new optional twist fields accept 'Yes', 'No', and '' on both legacy and multi-league picks
+    // All three-way earlyRemoval values and '' succeed
+    for (const val of ["", "None", "Returns", "No return"]) {
+      await assertSucceeds(writeLegacyPick("1", { ...basePick, earlyRemoval: val }));
+      await assertSucceeds(writeLeaguePick("1", { ...basePick, earlyRemoval: val }));
+    }
+
+    // All 5 Yes/No optional twist fields accept 'Yes', 'No', and '' on both legacy and multi-league picks
     for (const val of ["Yes", "No", ""]) {
       const twistPick = {
         ...basePick,
@@ -1024,7 +1028,7 @@ test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExi
       await assertSucceeds(writeLeaguePick("1", twistPick));
     }
 
-    // Rejects invalid values for the 5 new optional twist fields
+    // Rejects invalid values for the 5 optional twist fields and earlyRemoval
     for (const field of [
       "secretPair",
       "plainSight",
@@ -1038,38 +1042,11 @@ test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExi
       writeLeaguePick("1", { ...basePick, secretPair: "Maybe" }),
     );
     await assertFails(writeLegacyPick("1", { ...basePick, secretPair: true }));
+    await assertFails(writeLegacyPick("1", { ...basePick, earlyRemoval: "Maybe" }));
+    await assertFails(writeLegacyPick("1", { ...basePick, earlyExit: "Yes" }));
+    await assertFails(writeLegacyPick("1", { ...basePick, stake: 21 }));
 
-    // Rejects non-empty earlyReturn unless earlyExit == 'Yes' (create and update)
-    await assertSucceeds(
-      writeLegacyPick("1", { ...basePick, earlyExit: "No", earlyReturn: "" }),
-    );
-    await assertFails(
-      writeLegacyPick("1", {
-        ...basePick,
-        earlyExit: "No",
-        earlyReturn: "Yes",
-      }),
-    );
-    await assertFails(
-      writeLeaguePick("1", {
-        ...basePick,
-        earlyExit: "No",
-        earlyReturn: "Yes",
-      }),
-    );
-    const { earlyExit: _omitEarlyExit, ...noEarlyExitPick } = {
-      ...basePick,
-      earlyReturn: "Yes",
-    };
-    await assertFails(writeLegacyPick("1", noEarlyExitPick));
-    await assertFails(writeLeaguePick("1", noEarlyExitPick));
-    // Also reject update that switches earlyExit to 'No' while leaving earlyReturn non-empty
-    await assertSucceeds(writeLegacyPick("1", basePick));
-    await assertFails(
-      updateDoc(doc(db, "episodes/1/picks/a"), { earlyExit: "No" }),
-    );
-
-    // Rejects non-empty ban, non-empty kill, non-empty chip, invalid earlyExit/earlyReturn, and hidden active: true
+    // Rejects non-empty ban, non-empty kill, non-empty chip, and hidden active: true
     await assertFails(writeLegacyPick("1", { ...basePick, ban: "A" }));
     await assertFails(writeLegacyPick("1", { ...basePick, kill: "B" }));
     await assertFails(
@@ -1085,10 +1062,6 @@ test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExi
         { ...basePick, chip: "Betrayal", token: "A3", rival: "b" },
         { chipToken: "A3" },
       ),
-    );
-    await assertFails(writeLegacyPick("1", { ...basePick, earlyExit: "Maybe" }));
-    await assertFails(
-      writeLegacyPick("1", { ...basePick, earlyReturn: "Maybe" }),
     );
     await assertFails(writeLegacyPick("1", basePick, { hidden: true }));
     await assertFails(writeLeaguePick("1", basePick, { hidden: true }));
