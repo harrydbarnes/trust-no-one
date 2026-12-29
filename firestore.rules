@@ -10,6 +10,7 @@ rules_version = '2';
 //   - admins/{u}: Series Admin marker doc (exists == Series Admin)
 //   - config/private: { code: string } (legacy invite code)
 //   - config/cast: { names: list<string> } (series cast list)
+//   - config/settings: { chipRefreshEps: list<int>(<=4, 2..30, strictly ascending) } (global chip-refresh episodes, default [6])
 //   - episodes/{e}: { lock: timestamp, final: bool, closed: bool, noBan?: bool }
 //   - checks/{e}: episode verification data (readable after lock)
 //   - results/{e}: { ban: list<string>, kill: list<string>, twists?: list<string>, ... } (spoiler-protected)
@@ -68,6 +69,39 @@ service cloud.firestore {
 
     function pending(e) {
       return request.time < ep(e).lock;
+    }
+
+    // Reads global chip-refresh episodes (defaults to [6] when config/settings or field is absent).
+    // Note: exists() + get() on the same path counts as a single document access in Firestore Rules.
+    function chipRefreshEps() {
+      return exists(/databases/$(db)/documents/config/settings)
+        ? get(/databases/$(db)/documents/config/settings).data.get('chipRefreshEps', [6])
+        : [6];
+    }
+
+    // Maps an episode number to its chip round prefix ('A'..'E') based on configured refresh episodes.
+    function chipRoundPrefix(e) {
+      let eps = chipRefreshEps();
+      let n = (eps.size() > 0 && int(e) >= eps[0] ? 1 : 0)
+        + (eps.size() > 1 && int(e) >= eps[1] ? 1 : 0)
+        + (eps.size() > 2 && int(e) >= eps[2] ? 1 : 0)
+        + (eps.size() > 3 && int(e) >= eps[3] ? 1 : 0);
+      return ['A', 'B', 'C', 'D', 'E'][n];
+    }
+
+    // Enforces 0..4 strictly ascending ints in [2, 30] (unrolled because CEL has no loops).
+    function validChipRefreshEps(eps) {
+      return eps is list && eps.size() <= 4
+        && (eps.size() == 0 || (eps[0] is int && eps[0] >= 2 && eps[0] <= 30))
+        && (eps.size() <= 1 || (eps[1] is int && eps[1] > eps[0] && eps[1] <= 30))
+        && (eps.size() <= 2 || (eps[2] is int && eps[2] > eps[1] && eps[2] <= 30))
+        && (eps.size() <= 3 || (eps[3] is int && eps[3] > eps[2] && eps[3] <= 30));
+    }
+
+    function validSettings(d) {
+      return d.keys().hasOnly(['chipRefreshEps'])
+        && 'chipRefreshEps' in d
+        && validChipRefreshEps(d.chipRefreshEps);
     }
 
     function validLeagueEntry(entry) {
@@ -446,6 +480,11 @@ service cloud.firestore {
       allow write: if admin();
     }
 
+    match /config/settings {
+      allow read: if isAuthenticated();
+      allow write: if admin() && validSettings(request.resource.data);
+    }
+
     match /accounts/{u} {
       allow get: if isAuthenticated() && request.auth.uid == u;
       allow create: if isAuthenticated() && request.auth.uid == u
@@ -558,7 +597,7 @@ service cloud.firestore {
         allow read: if own(i) || watched(e);
 
         function token(p) {
-          let a = int(e) <= 5 ? 'A' : 'B';
+          let a = chipRoundPrefix(e);
           return p.chip == ''
             ? p.token == ''
             : !ep(e).final && p.token == a + {'Dagger': '0', 'Split Vote': '1', 'Clean Sweep': '2', 'Betrayal': '3'}[p.chip] && spent(i, p.token, e);
@@ -690,7 +729,7 @@ service cloud.firestore {
           allow read: if leagueOwn(leagueId, i) || leagueWatchedIn(leagueId, e);
 
           function leagueToken(p) {
-            let a = int(e) <= 5 ? 'A' : 'B';
+            let a = chipRoundPrefix(e);
             return p.chip == ''
               ? p.token == ''
               : !ep(e).final && p.token == a + {'Dagger': '0', 'Split Vote': '1', 'Clean Sweep': '2', 'Betrayal': '3'}[p.chip] && leagueSpent(leagueId, i, p.token, e);

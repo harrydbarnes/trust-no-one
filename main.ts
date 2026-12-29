@@ -1,16 +1,31 @@
-import { paint, download, weeklyRows, type Card } from "./cards";
+import {
+  buildRecapCard,
+  download,
+  drawEpisodeChart,
+  exportChartPng,
+  paint,
+  rankByScore,
+  type Card,
+  type ChartHit,
+  type EpisodePoint,
+} from "./cards";
 import { week } from "./engine";
 import { additions, proposals, readDraft, type Feed } from "./monitor";
 import {
   chips,
+  chipRoundLabel,
   day,
+  DEFAULT_CHIP_REFRESH_EPS,
   earlyRemovalOptions,
+  formatRefreshEps,
   key,
   lock,
-  opening,
+  millisToUkTime,
+  normalizeChipRefreshEps,
   refund,
   tally,
   twistList,
+  ukDateTimeToMillis,
   type Episode,
   type PickRow,
   type Result,
@@ -22,7 +37,12 @@ async function loadRooms() {
   return (rooms ??= await import("./games"));
 }
 let synced = "",
-  prefetched = false;
+  syncedAt = 0,
+  prefetched = false,
+  chartMode: "points" | "rank" = "points",
+  chartSelectedIdx = -1,
+  chartHits: ChartHit[] = [],
+  shareMode: "episode" | "week" | "series" | "chart" = "series";
 const syncedGames = new Set<string>();
 const closedGames = () => s.eps.some((e) => e.final && now() >= lock(e));
 const activityKey = () => "activity:" + (s.leagueId || "original") + ":" + s.id;
@@ -56,6 +76,7 @@ type State = {
   code: string;
   eps: Episode[];
   cast: string[];
+  chipRefreshEps: number[];
   players: string[];
   late: string[];
   ps: Record<string, Record<string, PickRow>>;
@@ -88,6 +109,7 @@ const blank = (): State => ({
   code: "",
   eps: [],
   cast: [],
+  chipRefreshEps: [...DEFAULT_CHIP_REFRESH_EPS],
   players: [],
   late: [],
   ps: {},
@@ -200,13 +222,101 @@ const badge = (name: string) =>
   esc(name[0]?.toUpperCase()) +
   "</span>" +
   esc(name.charAt(0).toUpperCase() + name.slice(1));
+const fmtUkShortTime = (ms: number) =>
+  new Date(ms)
+    .toLocaleTimeString("en-GB", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+      timeZone: "Europe/London",
+    })
+    .replace(":00", "")
+    .replace(/\s+/g, "");
 const time = (e: Episode) =>
   new Date(lock(e)).toLocaleString("en-GB", {
     timeZone: "Europe/London",
     weekday: "short",
     day: "numeric",
     month: "short",
-  }) + " · 8pm UK";
+  }) +
+  " · " +
+  fmtUkShortTime(lock(e)) +
+  " UK";
+const isShareOpen = () =>
+  !!(document.getElementById("shareDialog") as HTMLDialogElement | null)?.open;
+const commissionerNote = (e?: Episode) => {
+  const txt = e?.note?.trim();
+  return txt
+    ? `<div class="commNote" role="note"><div class="eyebrow">Commissioner’s note</div><p>${esc(txt)}</p></div>`
+    : "";
+};
+function markSynced() {
+  syncedAt = Date.now();
+  synced = new Date(syncedAt).toLocaleTimeString("en-GB", {
+    timeZone: "Europe/London",
+  });
+  updateFreshnessDom();
+  const el = document.getElementById("syncTime");
+  if (el) el.textContent = synced;
+}
+function freshnessMeta() {
+  const vis = visible();
+  const scored = vis.filter((ep) => !!s.rs[ep.id]);
+  const latest = scored[scored.length - 1];
+  const seriesOver = vis.some((a) => a.final && !!s.rs[a.id]);
+  const epLabel = seriesOver
+    ? "Series finished"
+    : latest
+      ? `Ep ${latest.id}`
+      : "Pre-series";
+  if (demo) {
+    return {
+      stale: false,
+      summary: `${epLabel} · Rehearsal mode`,
+      detail: "Local rehearsal data stored in this browser only.",
+    };
+  }
+  const at = syncedAt || Date.now();
+  const mins = Math.max(0, Math.floor((Date.now() - at) / 60000));
+  const stale = syncedAt > 0 && mins >= 15;
+  const age =
+    mins < 1
+      ? "Synced just now"
+      : mins < 60
+        ? `Synced ${mins}m ago`
+        : mins < 1440
+          ? `Synced ${Math.floor(mins / 60)}h ago`
+          : `Synced ${Math.floor(mins / 1440)}d ago`;
+  const stamp = new Date(at).toLocaleString("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  return {
+    stale,
+    summary: `${epLabel} · ${stale ? "Last " + age.toLowerCase() : age}`,
+    detail: `Live league data last synced at ${stamp} UK.`,
+  };
+}
+function freshnessBadge() {
+  const m = freshnessMeta();
+  return `<details class="freshBadge${m.stale ? " is-stale" : ""}"><summary><span class="freshDot" aria-hidden="true"></span><span data-fresh-summary>${esc(m.summary)}</span></summary><p data-fresh-detail>${esc(m.detail)}</p></details>`;
+}
+function updateFreshnessDom() {
+  const badges = document.querySelectorAll<HTMLElement>(".freshBadge");
+  if (!badges.length) return;
+  const m = freshnessMeta();
+  badges.forEach((b) => {
+    b.classList.toggle("is-stale", m.stale);
+    const sum = b.querySelector("[data-fresh-summary]");
+    const det = b.querySelector("[data-fresh-detail]");
+    if (sum && sum.textContent !== m.summary) sum.textContent = m.summary;
+    if (det && det.textContent !== m.detail) det.textContent = m.detail;
+  });
+}
 const split = (v: string) => [
   ...new Set(
     v
@@ -1095,8 +1205,7 @@ function homeStateHeading(
     return `Episode ${latestLocked.id} results pending`;
   }
   if (!e) {
-    const seriesOver =
-      !!s.eps.at(-1)?.final && visible().every((a) => s.rs[a.id]);
+    const seriesOver = visible().some((a) => a.final && !!s.rs[a.id]);
     if (seriesOver) return "Series finished";
     return s.eps.at(-1)?.final ? "Results pending" : "No date yet";
   }
@@ -1108,6 +1217,38 @@ function homeStateHeading(
       : "Your predictions are sealed ✓";
   }
   return castLen ? "Make your predictions" : "The castle awaits";
+}
+function homeStandingsPeek(allScores: ReturnType<typeof scores>) {
+  if (!visible().some((ep) => !!s.rs[ep.id])) return "";
+  const sorted = s.players
+    .filter((id) => allScores[id])
+    .map((id) => ({ id, total: allScores[id].total }))
+    .sort((a, b) => b.total - a.total || a.id.localeCompare(b.id));
+  if (!sorted.length) return "";
+  const ranks = rankByScore(
+    sorted.map((r) => ({ id: r.id, score: r.total })),
+  );
+  const topScore = sorted[0].total;
+  const mine = allScores[s.id]?.total ?? 0;
+  const leaders = sorted.filter((r) => r.total === topScore);
+  const gapLabel =
+    mine === topScore
+      ? leaders.length > 1
+        ? "Joint first"
+        : sorted.length > 1
+          ? `Your lead · +${topScore - sorted[1].total} pts`
+          : "Outright first"
+      : `${topScore - mine} pts behind first`;
+  const topFive = sorted.slice(0, 5);
+  const meOutside = !topFive.some((r) => r.id === s.id);
+  const meRow = meOutside ? sorted.find((r) => r.id === s.id) : undefined;
+  const rowHtml = (r: { id: string; total: number }) =>
+    `<li class="${r.id === s.id ? "me" : ""}"><span>${ranks.get(r.id)}. ${esc(cap(r.id))}${r.id === s.id ? " <small>(You)</small>" : ""}</span><strong>${r.total} pts</strong></li>`;
+  return panel(
+    `<div class="peekHead"><span class="eyebrow">League snapshot</span><strong>${esc(gapLabel)}</strong></div>` +
+      `<ol class="board peekBoard">${topFive.map(rowHtml).join("")}${meRow ? `<li class="peekBreak" aria-hidden="true"><span>···</span></li>` + rowHtml(meRow) : ""}</ol>` +
+      btn("League", "Full standings & chart →", "quiet"),
+  );
 }
 function picks() {
   let e = next(),
@@ -1126,20 +1267,23 @@ function picks() {
   const justGotResults =
     sincePanel.includes("pts</strong> earned") ||
     sincePanel.includes("Chip returned:");
+  const peekPanel = homeStandingsPeek(allScores);
+  const refreshText = formatRefreshEps(s.chipRefreshEps);
   const tagPanel = (label: string, keyName: string, html: string) =>
     html.replace(
       '<section class="panel">',
       `<section class="panel" data-step-label="${label}" data-review-section="${keyName}">`,
     );
   if (!e) {
-    const seriesOver =
-      !!s.eps.at(-1)?.final && visible().every((a) => s.rs[a.id]);
+    const seriesOver = visible().some((a) => a.final && !!s.rs[a.id]);
     return (
       hero(
         welcomeLine,
         homeStateHeading(undefined, null, null, 0, justGotResults),
       ) +
+      freshnessBadge() +
       sincePanel +
+      peekPanel +
       catchUpPanel() +
       panel(
         seriesOver
@@ -1163,7 +1307,7 @@ function picks() {
       let x = s.ps[a.id]?.[s.id];
       return x?.chip && !refund(x, s.rs[a.id]);
     })
-    .map((a) => key(a, s.ps[a.id][s.id].chip));
+    .map((a) => key(a, s.ps[a.id][s.id].chip, s.chipRefreshEps));
   const origCountVal = Math.min(5, Math.max(3, p.count || 3));
   return (
     hero(
@@ -1171,13 +1315,16 @@ function picks() {
         " · Episode " +
         e.id +
         " · " +
-        (e.final ? "Final" : +e.id <= 5 ? "Round I" : "Round II"),
+        (e.final ? "Final" : chipRoundLabel(e.id, s.chipRefreshEps)),
       homeStateHeading(e, old, d, cast.length, justGotResults),
     ) +
+    freshnessBadge() +
     sincePanel +
+    peekPanel +
     (!old && !s.submitted[s.id] && !localStorage[guideKey()]
       ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
       : "") +
+    commissionerNote(e) +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>` +
     catchUpPanel() +
     (old && !d && editKey !== draftKey(e)
@@ -1279,7 +1426,9 @@ function picks() {
        (e.noBan && e.closed ? "Tonight’s twist" : "Who leaves tonight?") +
        "</h2><p>" +
        (e.noBan && e.closed
-         ? "No banishment or murder picks for this episode — just your optional recruitment or ultimatum offer."
+         ? e.final
+           ? "No banishment or murder picks for the Final — make your wagers below."
+           : "No banishment or murder picks for this episode — just your optional recruitment or ultimatum offer."
          : "10 points each. A rare correct pick earns 5 extra.") +
        "</p>" +
        (e.noBan && e.closed
@@ -1296,12 +1445,14 @@ function picks() {
            ? ""
            : "<p>Murder pick closed</p>"
          : sel("kill", "Murdered", cast, p.kill, true)) +
-       sel(
-         "offer",
-         "Recruitment or ultimatum offer · optional, +20 right, −5 wrong offer, void if none",
-         cast,
-         p.offer,
-       ) +
+       (e.final
+         ? ""
+         : sel(
+             "offer",
+             "Recruitment or ultimatum offer · optional, +20 right, −5 wrong offer, void if none",
+             cast,
+             p.offer,
+           )) +
        "</div>",
    ),
  )}
@@ -1342,13 +1493,17 @@ function picks() {
            "Chip",
            "chip",
            panel(
-             "<h2>Play a chip</h2><p>Tap a selected chip again to deselect and save it for later. Standard chips refresh in episode 6.</p>" +
+             `<h2>Play a chip</h2><p>Tap a selected chip again to deselect and save it for later. ${
+               refreshText
+                 ? `Standard chips refresh in ${esc(refreshText)}.`
+                 : "Standard chips do not refresh during this series."
+             }</p>` +
                sel(
                  "chip",
                  "Choose a chip",
                  chips.filter(
                    (c) =>
-                     !used.includes(key(e, c)) &&
+                     !used.includes(key(e, c, s.chipRefreshEps)) &&
                      !(e.closed && c === chips[2]) &&
                      !(e.noBan && (c === chips[2] || c === chips[3])) &&
                      !(c === chips[3] && s.players.length < 2),
@@ -1586,84 +1741,353 @@ function breakdown(lines: { round: string; label: string; value: number }[]) {
     "<p>Each pick, chip and bonus will appear here when scored.</p>"
   );
 }
+function modTagForLine(label: string) {
+  if (label.includes("Poisoned Chalice")) return "Halved by Chalice";
+  if (label.startsWith("Clean Sweep")) return "Clean Sweep";
+  if (label.startsWith("Betrayal")) return "Betrayal";
+  if (label.includes("Lone Wolf")) return "Lone Wolf";
+  if (label.includes("Split Vote")) return "Split Vote";
+  if (label.includes("Dagger")) return "Dagger";
+  if (label.endsWith("returned")) return "Returned";
+  if (label.endsWith("void")) return "Void";
+  return "";
+}
+function pointsSourceBuckets(
+  lines: { round: string; label: string; value: number }[],
+) {
+  let episodes = 0,
+    chipsTwists = 0,
+    seriesFinal = 0;
+  const twistShorts = twistList.map((t) => t.short);
+  for (const l of lines) {
+    if (
+      l.round === "Series" ||
+      l.label.startsWith("All In") ||
+      l.label.startsWith("Last Ones Standing")
+    ) {
+      seriesFinal += l.value;
+    } else if (
+      chips.some((c) => l.label.includes(c)) ||
+      twistShorts.includes(l.label as any)
+    ) {
+      chipsTwists += l.value;
+    } else {
+      episodes += l.value;
+    }
+  }
+  return { episodes, chipsTwists, seriesFinal };
+}
+function pointsSourceBar(
+  lines: { round: string; label: string; value: number }[],
+  gamesPts = 0,
+) {
+  if (!lines.length) return "";
+  const b = pointsSourceBuckets(lines);
+  const segs = [
+    { cls: "seg-ep", label: "Episodes", val: b.episodes },
+    { cls: "seg-chip", label: "Chips & twists", val: b.chipsTwists },
+    { cls: "seg-series", label: "Series & Final", val: b.seriesFinal },
+  ];
+  const posSum = segs.reduce((acc, x) => acc + Math.max(0, x.val), 0);
+  const hasNeg = segs.some((x) => x.val < 0);
+  const bar =
+    posSum > 0
+      ? `<div class="splitBar" role="img" aria-label="${esc(segs.map((x) => `${x.label}: ${x.val > 0 ? "+" : ""}${x.val} pts`).join(", "))}">${segs
+          .filter((x) => x.val > 0)
+          .map(
+            (x) =>
+              `<span class="${x.cls}" style="width:${((x.val / posSum) * 100).toFixed(1)}%" title="${esc(x.label)}: +${x.val} pts"></span>`,
+          )
+          .join("")}</div>`
+      : "";
+  const legend = `<div class="splitLegend">${segs
+    .map(
+      (x) =>
+        `<span><i class="${x.cls}" aria-hidden="true"></i>${esc(x.label)} <strong>${x.val > 0 ? "+" : ""}${x.val}</strong></span>`,
+    )
+    .join("")}</div>`;
+  const note =
+    hasNeg || gamesPts > 0
+      ? `<p class="splitNote">${[
+          hasNeg && "Bar shows positive point sources; deductions appear below.",
+          gamesPts > 0 &&
+            `Daily games (${gamesPts} pts) count separately for Games Champion.`,
+        ]
+          .filter(Boolean)
+          .join(" ")}</p>`
+      : "";
+  return bar + legend + note;
+}
+function groupedBreakdown(
+  lines: { round: string; label: string; value: number }[],
+) {
+  if (!lines.length) {
+    return "<p>Each pick, chip and bonus will appear here when scored.</p>";
+  }
+  const groups = new Map<
+    string,
+    { round: string; items: { round: string; label: string; value: number }[] }
+  >();
+  for (const l of lines) {
+    const g = groups.get(l.round) || { round: l.round, items: [] };
+    g.items.push(l);
+    groups.set(l.round, g);
+  }
+  const epKeys = [...groups.keys()]
+    .filter((k) => /^\d+$/.test(k))
+    .sort((a, b) => +b - +a);
+  const ordered = [
+    ...epKeys,
+    ...[...groups.keys()].filter((k) => !/^\d+$/.test(k)),
+  ];
+  return `<div class="bdAccordion">${ordered
+    .map((k, idx) => {
+      const items = groups.get(k)!.items;
+      const sum = items.reduce((t, x) => t + x.value, 0);
+      const isLatestEp = idx === 0 && /^\d+$/.test(k);
+      const hasSweep = items.some((x) => x.label.startsWith("Clean Sweep"));
+      const bmTotal = hasSweep
+        ? items
+            .filter(
+              (x) =>
+                x.label.startsWith("Banishment") ||
+                x.label.startsWith("Murder") ||
+                x.label.startsWith("Lone Wolf") ||
+                x.label.startsWith("Clean Sweep"),
+            )
+            .reduce((t, x) => t + x.value, 0)
+        : 0;
+      const hasLone = items.some((x) => x.label.startsWith("Lone Wolf"));
+      const capped = hasSweep && hasLone && bmTotal === 60;
+      const title = /^\d+$/.test(k) ? `Episode ${k}` : k;
+      return `<details${isLatestEp ? " open" : ""}><summary><span>${esc(title)}${capped ? ' <span class="modTag">Clean Sweep cap</span>' : ""}</span><strong>${sum > 0 ? "+" : ""}${sum} pts</strong></summary>${items
+        .map((x) => {
+          const tag = modTagForLine(x.label);
+          return `<div class="row line"><span>${esc(x.label)}${tag ? ` <span class="modTag">${esc(tag)}</span>` : ""}</span><strong>${x.value > 0 ? "+" : ""}${x.value}</strong></div>`;
+        })
+        .join("")}</details>`;
+    })
+    .join("")}</div>`;
+}
+function buildChartData(allScores: ReturnType<typeof scores>): EpisodePoint[] {
+  const vis = visible().filter((e) => !!s.rs[e.id]);
+  if (!vis.length) return [];
+  const refreshSet = new Set(normalizeChipRefreshEps(s.chipRefreshEps));
+  const ids = s.players.filter((id) => allScores[id]);
+  const running = Object.fromEntries(ids.map((id) => [id, 0]));
+  const points: EpisodePoint[] = [];
+  for (const ep of vis) {
+    const r = s.rs[ep.id];
+    const perPlayer = (id: string) =>
+      allScores[id].lines
+        .filter(
+          (l) =>
+            l.round === ep.id ||
+            (l.round === "Series" &&
+              (l.label === "Traitors removed" ? ep.final : ep.id === "1")),
+        )
+        .reduce((sum, l) => sum + l.value, 0);
+    for (const id of ids) running[id] += perPlayer(id);
+    const ranks = rankByScore(ids.map((id) => ({ id, score: running[id] })));
+    const rawTwists = (r?.twists || []).map(twistLabel).filter(Boolean);
+    points.push({
+      epId: ep.id,
+      label: `Ep ${ep.id}`,
+      epPts: perPlayer(s.id),
+      total: running[s.id] ?? 0,
+      rank: ranks.get(s.id) ?? 1,
+      playerCount: ids.length,
+      hasTwist: rawTwists.length > 0,
+      twistLabel: rawTwists.join(", "),
+      isRefresh: refreshSet.has(+ep.id),
+    });
+  }
+  return points;
+}
+function chartPanel(allScores: ReturnType<typeof scores>) {
+  const pts = buildChartData(allScores);
+  if (!pts.length) return "";
+  const activeIdx =
+    chartSelectedIdx >= 0 && chartSelectedIdx < pts.length
+      ? chartSelectedIdx
+      : pts.length - 1;
+  const selPt = pts[activeIdx];
+  const tipText = selPt
+    ? `${selPt.label}: ${selPt.epPts > 0 ? "+" : ""}${selPt.epPts} pts · Total ${selPt.total} pts · Rank #${selPt.rank}/${selPt.playerCount}${selPt.isRefresh ? " · Chip refresh" : ""}${selPt.hasTwist ? " · Twist: " + selPt.twistLabel : ""}`
+    : "Tap any episode point to inspect.";
+  return panel(
+    `<div class="chartHead"><h2>Episode progress</h2><div class="modeSwitch" role="group" aria-label="Chart metric"><button type="button" class="pill${chartMode === "points" ? " active" : ""}" data-act="chartMode:points" aria-pressed="${chartMode === "points"}">Points</button><button type="button" class="pill${chartMode === "rank" ? " active" : ""}" data-act="chartMode:rank" aria-pressed="${chartMode === "rank"}">Rank</button></div></div>` +
+      `<div class="chartWrap"><canvas id="epChart" aria-label="Episode by episode ${chartMode === "points" ? "points" : "rank"} chart"></canvas></div>` +
+      `<p id="epChartTip" class="chartTip" role="status" aria-live="polite">${esc(tipText)}</p>` +
+      `<div class="row chartFoot"><details><summary>Episode chart data</summary><div class="chartDataRows">${pts
+        .map(
+          (p) =>
+            `<div class="row line"><span>${esc(p.label)}${p.isRefresh ? " · Chip refresh" : ""}${p.hasTwist ? " · " + esc(p.twistLabel) : ""}</span><strong>${p.total} pts · #${p.rank}</strong></div>`,
+        )
+        .join("")}</div></details>${btn("card:chart", "Share chart", "quiet")}</div>`,
+  );
+}
+function wireChart() {
+  const canvas = document.getElementById("epChart") as HTMLCanvasElement | null;
+  if (!canvas || page !== "League") return;
+  const pts = buildChartData(scores());
+  if (!pts.length) return;
+  const w = Math.max(260, Math.min(640, canvas.parentElement?.clientWidth || 320));
+  const h = w < 380 ? 220 : 260;
+  const selIdx =
+    chartSelectedIdx >= 0 && chartSelectedIdx < pts.length
+      ? chartSelectedIdx
+      : pts.length - 1;
+  chartHits = drawEpisodeChart(canvas, pts, chartMode, selIdx, w, h);
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  if (canvas.dataset.wired) return;
+  canvas.dataset.wired = "1";
+  const selectAt = (clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    let best = -1,
+      bestDist = Infinity;
+    for (const hit of chartHits) {
+      const dist = Math.hypot(hit.x - x, hit.y - y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = hit.idx;
+      }
+    }
+    if (best >= 0 && best !== chartSelectedIdx) {
+      chartSelectedIdx = best;
+      const curPts = buildChartData(scores());
+      const cur = curPts[best];
+      const cw = Math.max(260, Math.min(640, canvas.parentElement?.clientWidth || 320));
+      const ch = cw < 380 ? 220 : 260;
+      chartHits = drawEpisodeChart(canvas, curPts, chartMode, best, cw, ch);
+      const tip = document.getElementById("epChartTip");
+      if (tip && cur) {
+        tip.textContent = `${cur.label}: ${cur.epPts > 0 ? "+" : ""}${cur.epPts} pts · Total ${cur.total} pts · Rank #${cur.rank}/${cur.playerCount}${cur.isRefresh ? " · Chip refresh" : ""}${cur.hasTwist ? " · Twist: " + cur.twistLabel : ""}`;
+      }
+    }
+  };
+  canvas.addEventListener("pointerdown", (ev) => selectAt(ev.clientX, ev.clientY));
+  canvas.addEventListener("mousemove", (ev) => {
+    if (ev.buttons === 0) selectAt(ev.clientX, ev.clientY);
+  });
+}
 let cardFile: File | undefined,
   cardTitle = "";
+function spoilerCapNote() {
+  const vis = visible().filter((e) => !!s.rs[e.id]);
+  const last = vis[vis.length - 1];
+  return last
+    ? `Includes results up to Episode ${last.id} — may spoil friends who haven’t caught up.`
+    : "No episodes scored yet.";
+}
 function sharing() {
   return panel(
     '<h3>Share the scores</h3><p>Preview a card before sharing. Only player names and scores appear, with no cast, picks or invite link.</p><div class="chips">' +
-      btn("card:mine", "My scorecard") +
+      btn("card:episode", "This episode") +
       btn("card:week", "This week") +
-      btn("card:last", "Last week") +
-      '</div><section id="preview" hidden><canvas aria-label="Scorecard preview"></canvas><div class="chips">' +
+      btn("card:series", "Full series") +
+      btn("card:chart", "Points chart") +
+      '</div><dialog id="shareDialog" class="shareDialog" closedby="any" aria-labelledby="shareDialogTitle"><div class="dialogHead"><h3 id="shareDialogTitle">Share preview</h3>' +
+      btn("closeCard", "Close", "quiet", "Close share preview") +
+      '</div><div class="chips shareModes" role="group" aria-label="Card timeframe">' +
+      (["episode", "week", "series", "chart"] as const)
+        .map(
+          (m) =>
+            `<button type="button" class="pill${shareMode === m ? " active" : ""}" data-act="card:${m}" aria-pressed="${shareMode === m}">${m === "episode" ? "Episode" : m === "week" ? "Week" : m === "series" ? "Series" : "Chart"}</button>`,
+        )
+        .join("") +
+      '</div><p class="spoilerNote" id="shareSpoilerNote">' +
+      esc(spoilerCapNote()) +
+      '</p><div class="shareCanvasWrap"><canvas id="shareCanvas" aria-label="Share card preview"></canvas></div><div class="chips">' +
       btn("sendCard", "Share image", "primary") +
-      btn("saveCard", "Save PNG") +
-      btn("closeCard", "Close", "quiet") +
-      "</div></section>",
+      btn("copyCard", "Copy PNG") +
+      btn("saveCard", "Save PNG", "quiet") +
+      "</div></dialog>",
   );
+}
+function wireShareDialog(dialog: HTMLDialogElement) {
+  if (dialog.dataset.wired) return;
+  dialog.dataset.wired = "1";
+  dialog.addEventListener("close", () => {
+    cardFile = undefined;
+  });
+  // Fallback for browsers without <dialog closedby="any"> support (e.g. Safari)
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      const inside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!inside) dialog.close();
+    });
+  }
 }
 async function preview(which: string) {
   if (sealed() || page !== "League") return;
-  const box = document.getElementById("preview")!,
-    canvas = box.querySelector("canvas")!;
+  const dialog = document.getElementById(
+    "shareDialog",
+  ) as HTMLDialogElement | null;
+  const canvas = document.getElementById(
+    "shareCanvas",
+  ) as HTMLCanvasElement | null;
+  if (!dialog || !canvas) return;
+  wireShareDialog(dialog);
+  const mode: "episode" | "week" | "series" | "chart" =
+    which === "episode" || which === "week" || which === "chart"
+      ? which
+      : "series";
+  shareMode = mode;
+  dialog.querySelectorAll<HTMLButtonElement>(".shareModes button").forEach((b) => {
+    const active = b.dataset.act === "card:" + mode;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", String(active));
+  });
+  const noteEl = document.getElementById("shareSpoilerNote");
+  const spoilerNote = spoilerCapNote();
+  if (noteEl) noteEl.textContent = spoilerNote;
   cardFile = undefined;
-  box.hidden = true;
-  const all = scores(),
-    mine = all[s.id],
-    start = week(day(now() - (which === "last" ? 7 : 0) * 86400000));
-  const rows = weeklyRows(all, visible(), start);
-  const rank = 1 + rows.filter((x) => x.total > mine.total).length;
-  let card: Card;
-  if (which === "mine") {
-    card = {
-      title: cap(s.id),
-      sub: "League rank " + rank + " of " + rows.length,
-      rows: [
-        ["League total", mine.total + " pts"],
-        [
-          "Episode picks",
-          Object.values(mine.log).reduce((a, b) => a + b, 0) + " pts",
-        ],
-        ["Series predictions", mine.pre + " pts"],
-        ["Average per episode", String(mine.avg)],
-        [
-          day(now()) < opening
-            ? "Daily games (from 1 Jan)"
-            : "Daily games · this week",
-          mine.weekly + " pts",
-        ],
-      ],
-      note: "Daily games compete for the separate Games Champion trophy.",
-    };
-  } else {
-    const fmt = (n: number) =>
-      new Date(Date.parse(start) + n * 86400000).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        timeZone: "Europe/London",
-      });
-    const top = rows.slice(0, 8);
-    if (!top.some((x) => x.id === s.id))
-      top[7] = rows.find((x) => x.id === s.id)!;
-    card = {
-      title: "Weekly standings",
-      sub: fmt(0) + " to " + fmt(6) + " · League points earned",
-      rows: top.map((x) => [
-        1 + rows.filter((y) => y.weekly > x.weekly).length + ".   " + x.id,
-        x.weekly + " pts",
-      ]),
-      note:
-        rows.length > 8
-          ? "Selected places · " + rows.length + " players"
-          : "Daily games are scored separately for Games Champion.",
-    };
+  if (!dialog.open) {
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
   }
-  if (demo) card.note = "Rehearsal · fictional league";
-  const file = await paint(card, canvas);
-  if (!box.isConnected || sealed()) return;
-  cardTitle = "Trust No One · " + card.title;
+  const all = scores();
+  let file: File;
+  if (mode === "chart") {
+    const pts = buildChartData(all);
+    file = await exportChartPng({
+      points: pts,
+      mode: chartMode,
+      leagueName: s.leagueName || "Trust No One",
+      playerName: cap(s.id),
+      note: demo ? "Rehearsal · fictional league" : spoilerNote,
+      canvas,
+    });
+    cardTitle = "Trust No One · " + cap(s.id) + " progress";
+  } else {
+    const vis = visible();
+    const card: Card = buildRecapCard({
+      mode,
+      scores: all,
+      episodes: vis,
+      players: s.players,
+      viewerId: s.id,
+      leagueName: s.leagueName || "Trust No One",
+      weekStart: week(day(now())),
+      formatCap: cap,
+      spoilerNote,
+      demo,
+    });
+    file = await paint(card, canvas);
+    cardTitle = "Trust No One · " + card.title;
+  }
+  if (!dialog.isConnected || !dialog.open || sealed()) return;
   cardFile = file;
-  box.hidden = false;
-  box.scrollIntoView({ block: "center" });
 }
 function league() {
   let all = scores(),
@@ -1703,6 +2127,8 @@ function league() {
       "League standings · " +
         (s.seen ? "after Episode " + s.seen : "before Episode 1"),
     ) +
+    freshnessBadge() +
+    chartPanel(all) +
     formPanel +
     gamesStat +
     personal() +
@@ -1756,7 +2182,8 @@ function league() {
       "<h3>Your points · " +
         all[s.id].total +
         "</h3>" +
-        breakdown(all[s.id].lines),
+        pointsSourceBar(all[s.id].lines, all[s.id].games) +
+        groupedBreakdown(all[s.id].lines),
     ) +
     visible()
       .reverse()
@@ -1768,6 +2195,7 @@ function league() {
           " · " +
           (r ? "Results & picks" : "Awaiting results") +
           "</summary>" +
+          commissionerNote(e) +
           (r
             ? '<p class="flip">' +
               Object.entries(r)
@@ -2092,71 +2520,96 @@ function admin() {
           .join(""),
     );
   } else if (adminTab === "Episodes") {
-    sectionBody = panel(
-      "<h2>Episode schedule</h2>" +
-        (s.isSeriesAdmin && !demo
-          ? '<div id="monitor">' + monitorPanel() + "</div>"
-          : "") +
-        (!s.isSeriesAdmin && !demo
-          ? "<p>The episode schedule is maintained centrally for all leagues and updates automatically.</p>"
-          : "") +
-        (!s.eps.length && (s.isSeriesAdmin || demo)
-          ? btn("seed", "Install the first five dates", "primary")
-          : "") +
-        s.eps
-          .map(
-            (a, i) =>
-              '<div class="row line epRow"><span>Ep ' +
-              a.id +
-              " · " +
-              time(a) +
-              (a.final ? " · Final" : "") +
-              (a.noBan ? " · Banishment closed" : "") +
-              (a.closed ? " · Murder closed" : "") +
-              "</span>" +
-              (s.isSeriesAdmin || demo
-                ? btn("edit:" + i, "Manage", "", "Manage Episode " + a.id)
-                : "") +
-              "</div>",
-          )
-          .join("") +
-        (s.isSeriesAdmin || demo
-          ? btn("edit:" + s.eps.length, "Add episode") +
-            '<form id="schedule"><h3>Episode ' +
-            (draft + 1) +
-            "</h3>" +
-            input(
-              "date",
-              "Air date",
-              e?.date,
-              'type="date" required ' +
-                (e && lock(e) <= now() ? "readonly" : ""),
-            ) +
-            sel(
-              "noBan",
-              "Banishment pick",
-              ["Open", "Closed"],
-              e?.noBan ? "Closed" : "Open",
-              true,
-            ) +
-            sel(
-              "closed",
-              "Murder pick",
-              ["Open", "Closed"],
-              e?.closed ? "Closed" : "Open",
-              true,
-            ) +
-            sel(
-              "final",
-              "Stage",
-              ["Regular", "Final"],
-              e?.final ? "Final" : "Regular",
-              true,
-            ) +
-            submit("Save schedule") +
-            "</form>"
-          : ""),
+    const refreshEps = normalizeChipRefreshEps(s.chipRefreshEps);
+    const roundRanges: string[] = [];
+    let startEp = 1;
+    refreshEps.forEach((epNum, idx) => {
+      const label = ["Round I", "Round II", "Round III", "Round IV", "Round V"][idx];
+      roundRanges.push(`${label}: Ep ${startEp}–${epNum - 1}`);
+      startEp = epNum;
+    });
+    roundRanges.push(
+      `${["Round I", "Round II", "Round III", "Round IV", "Round V"][refreshEps.length]}: Ep ${startEp}+`,
     );
+    const lockedEp = !!(e && lock(e) <= now());
+    sectionBody =
+      panel(
+        "<h2>Episode schedule</h2>" +
+          (s.isSeriesAdmin && !demo
+            ? '<div id="monitor">' + monitorPanel() + "</div>"
+            : "") +
+          (!s.isSeriesAdmin && !demo
+            ? "<p>The episode schedule is maintained centrally for all leagues and updates automatically.</p>"
+            : "") +
+          (!s.eps.length && (s.isSeriesAdmin || demo)
+            ? btn("seed", "Install the first five dates", "primary")
+            : "") +
+          s.eps
+            .map(
+              (a, i) =>
+                '<div class="row line epRow"><span>Ep ' +
+                a.id +
+                " · " +
+                time(a) +
+                (a.final ? " · Final" : "") +
+                (a.noBan ? " · Banishment closed" : "") +
+                (a.closed ? " · Murder closed" : "") +
+                (a.note?.trim() ? " · Note" : "") +
+                "</span>" +
+                (s.isSeriesAdmin || demo
+                  ? btn("edit:" + i, "Manage", "", "Manage Episode " + a.id)
+                  : "") +
+                "</div>",
+            )
+            .join("") +
+          (s.isSeriesAdmin || demo
+            ? btn("edit:" + s.eps.length, "Add episode") +
+              '<form id="schedule"><h3>Episode ' +
+              (draft + 1) +
+              "</h3>" +
+              input(
+                "date",
+                "Air date",
+                e?.date,
+                'type="date" required ' + (lockedEp ? "readonly" : ""),
+              ) +
+              input(
+                "lockTime",
+                "Lock time (UK · GMT/BST-aware)",
+                e ? millisToUkTime(lock(e)) : "20:00",
+                'type="time" required ' + (lockedEp ? "readonly" : ""),
+              ) +
+              sel(
+                "noBan",
+                "Banishment pick",
+                ["Open", "Closed"],
+                e?.noBan ? "Closed" : "Open",
+                true,
+              ) +
+              sel(
+                "closed",
+                "Murder pick",
+                ["Open", "Closed"],
+                e?.closed ? "Closed" : "Open",
+                true,
+              ) +
+              sel(
+                "final",
+                "Stage",
+                ["Regular", "Final"],
+                e?.final ? "Final" : "Regular",
+                true,
+              ) +
+              `<label for="field-note">Commissioner’s note (optional · max 280 chars)<textarea id="field-note" name="note" maxlength="280" rows="2" placeholder="Optional house ruling or cliffhanger note">${esc(e?.note || "")}</textarea></label>` +
+              submit("Save schedule") +
+              "</form>"
+            : ""),
+      ) +
+      (s.isSeriesAdmin || demo
+        ? panel(
+            `<h2>Chip refresh episodes</h2><p>Set up to 4 episodes where the 4 standard chips refresh globally (Poisoned Chalice stays once per series).</p><p><small>${esc(roundRanges.join(" · "))}</small></p><form id="chipSettings">${input("chipRefreshEps", "Refresh episodes (comma-separated, e.g. 6 or 6, 10)", refreshEps.join(", "), 'placeholder="6" inputmode="numeric"')}${submit("Save chip refreshes")}</form>`,
+          )
+        : "");
   } else if (adminTab === "Results") {
     const watchedEps = s.eps.filter((a) => +a.id <= s.seen);
     const epPicker = watchedEps.length
@@ -2422,11 +2875,16 @@ function render() {
         document.documentElement.style.setProperty("--nav-h", h + "px");
     });
   }
+  if (page === "League" && !sealed()) wireChart();
+  const shareDlg = document.getElementById(
+    "shareDialog",
+  ) as HTMLDialogElement | null;
+  if (shareDlg) wireShareDialog(shareDlg);
   lastPage = here;
 }
 function draw() {
   app.classList.remove("cloak");
-  if (document.querySelector("#preview:not([hidden])")) cardFile = undefined;
+  if (isShareOpen()) cardFile = undefined;
   if (demo) localStorage.rehearsal = JSON.stringify(s);
   if (!s.id || justJoined || flow === "create1" || flow === "create2") {
     recap = undefined;
@@ -2465,9 +2923,7 @@ function draw() {
         toast("Live sync paused. Refresh to reconnect.");
       },
       (submitted, players) => {
-        synced = new Date().toLocaleTimeString("en-GB");
-        const el = document.getElementById("syncTime");
-        if (el) el.textContent = synced;
+        markSynced();
         if (players.slice().sort().join() !== s.players.slice().sort().join()) {
           if (page === "Admin" && adminTab === "League" && !busy) run(refresh);
           return;
@@ -2478,6 +2934,7 @@ function draw() {
         s.submitted = submitted;
         if (changed && page === "Admin" && adminTab === "League") render();
       },
+      () => markSynced(),
     );
   }
   for (const e of s.eps) if (lock(e) <= now()) clearDraft(e);
@@ -2672,6 +3129,7 @@ async function refresh() {
   if (cloud) {
     try {
       if (!(await cloud.load(s))) s = blank();
+      else markSynced();
     } catch (err) {
       if (!s.id) await cloud.logout();
       throw err;
@@ -2784,6 +3242,7 @@ function results(e: Episode) {
     : [];
   return (
     hero("Episode " + e.id, r ? "The castle has spoken" : "Results to follow") +
+    commissionerNote(e) +
     (r
       ? panel(
           "<h2>" +
@@ -2995,10 +3454,43 @@ async function action(a: string) {
     scrollTo(0, 0);
     return;
   }
+  if (cmd === "chartMode") {
+    chartMode = v === "rank" ? "rank" : "points";
+    render();
+    return;
+  }
   if (cmd === "card") return preview(v);
   if (cmd === "closeCard") {
-    document.getElementById("preview")!.hidden = true;
+    const dlg = document.getElementById(
+      "shareDialog",
+    ) as HTMLDialogElement | null;
+    if (dlg) {
+      if (typeof dlg.close === "function" && dlg.open) dlg.close();
+      else dlg.removeAttribute("open");
+    }
     cardFile = undefined;
+    return;
+  }
+  if (
+    cmd === "copyCard" &&
+    cardFile &&
+    !sealed() &&
+    page === "League"
+  ) {
+    try {
+      if (
+        typeof ClipboardItem !== "undefined" &&
+        navigator.clipboard?.write
+      ) {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": cardFile }),
+        ]);
+        toast("PNG copied to clipboard");
+        return;
+      }
+    } catch {}
+    download(cardFile);
+    toast("Clipboard copy unavailable — image saved instead.");
     return;
   }
   if (
@@ -3042,7 +3534,7 @@ async function action(a: string) {
     const e = s.eps.find((a) => lock(a) > now());
     const link = s.code ? url() : location.origin + location.pathname;
     const text = e
-      ? `🗡️ Trust No One reminder: Episode ${e.id} picks lock at ${time(e)}! Get your predictions in before 8pm:\n${link}`
+      ? `🗡️ Trust No One reminder: Episode ${e.id} picks lock ${time(e)}! Get your predictions in before ${fmtUkShortTime(lock(e))} UK:\n${link}`
       : `🗡️ Trust No One: check the latest standings and daily games:\n${link}`;
     const waiting = e
       ? s.players.filter((i) => s.submitted[i] !== e.id && !s.ps[e.id]?.[i])
@@ -3787,7 +4279,14 @@ async function form(f: HTMLFormElement) {
       f.setAttribute("aria-busy", "true");
       f.inert = true;
       try {
-        await cloud.save(e, s.id, p, s.ps[e.id]?.[s.id], s.leagueId);
+        await cloud.save(
+          e,
+          s.id,
+          p,
+          s.ps[e.id]?.[s.id],
+          s.leagueId,
+          s.chipRefreshEps,
+        );
       } finally {
         f.inert = false;
         f.removeAttribute("aria-busy");
@@ -3806,6 +4305,43 @@ async function form(f: HTMLFormElement) {
     toast(`Predictions sealed ✓ You can edit until ${fmtLockTime(lock(e))}.`);
     return;
   }
+  if (f.getAttribute("id") === "chipSettings") {
+    const raw = (d.chipRefreshEps || "").trim();
+    const parsed = raw
+      ? split(raw).map((v) => {
+          if (!/^\d+$/.test(v))
+            throw Error("Enter whole episode numbers (2 to 30), separated by commas.");
+          return Number(v);
+        })
+      : [];
+    if (parsed.length > 4)
+      throw Error("You can set at most 4 chip-refresh episodes.");
+    if (parsed.some((n) => n < 2 || n > 30))
+      throw Error("Each chip-refresh episode must be between 2 and 30.");
+    if (new Set(parsed).size !== parsed.length)
+      throw Error("Remove duplicate episode numbers.");
+    const nextEps = normalizeChipRefreshEps(parsed);
+    const oldEps = normalizeChipRefreshEps(s.chipRefreshEps);
+    const changed = JSON.stringify(nextEps) !== JSON.stringify(oldEps);
+    const hasActivity = s.eps.some(
+      (ep) =>
+        Object.keys(s.ps[ep.id] || {}).length > 0 ||
+        Object.values(s.submitted).some((sub) => +sub >= +ep.id),
+    );
+    if (
+      changed &&
+      hasActivity &&
+      !(await ask(
+        "Changing chip-refresh episodes affects future chip rounds and will not retroactively re-key chips already saved. Continue?",
+      ))
+    )
+      return;
+    if (cloud) await cloud.saveSettings(nextEps);
+    s.chipRefreshEps = nextEps;
+    record(
+      "Updated chip refresh episodes · " + (nextEps.join(", ") || "none"),
+    );
+  }
   if (f.getAttribute("id") === "cast") {
     let names = split(d.cast);
     if (!names.length) throw Error("Add cast names.");
@@ -3822,12 +4358,25 @@ async function form(f: HTMLFormElement) {
     s.cast = names;
   }
   if (f.getAttribute("id") === "schedule") {
+    const existing = s.eps[draft];
+    const cleanNote = (d.note || "").trim().slice(0, 280);
+    const existingLocked = !!(existing && lock(existing) <= now());
+    const existingUkTime = existing ? millisToUkTime(lock(existing)) : "20:00";
+    const lockTime = d.lockTime || existingUkTime;
+    const lockMs =
+      existingLocked &&
+      d.date === existing.date &&
+      lockTime === existingUkTime
+        ? lock(existing)
+        : ukDateTimeToMillis(d.date, lockTime);
     let e: Episode = {
       id: String(draft + 1),
       date: d.date,
+      lock: lockMs,
       noBan: d.noBan === "Closed",
       closed: d.closed === "Closed",
       final: d.final === "Final",
+      ...(cleanNote ? { note: cleanNote } : {}),
     };
     if (
       (draft && s.eps[draft - 1].date >= e.date) ||
@@ -3838,16 +4387,16 @@ async function form(f: HTMLFormElement) {
       throw Error("Check the episode order and final.");
     if (
       !demo &&
-      s.eps[draft] &&
-      lock(s.eps[draft]) <= now() &&
-      e.date !== s.eps[draft].date
+      existing &&
+      lock(existing) <= now() &&
+      (e.date !== existing.date || lockMs !== lock(existing))
     )
       throw Error("A locked episode cannot be reopened.");
     if (
-      s.eps[draft] &&
-      (e.final !== s.eps[draft].final ||
-        e.closed !== s.eps[draft].closed ||
-        !!e.noBan !== !!s.eps[draft].noBan) &&
+      existing &&
+      (e.final !== existing.final ||
+        e.closed !== existing.closed ||
+        !!e.noBan !== !!existing.noBan) &&
       !(await ask(
         "Changing the stage, banishment, or murder setting after picks may have been submitted can affect wagers, chips, or picks for Episode " +
           e.id +
@@ -3856,7 +4405,7 @@ async function form(f: HTMLFormElement) {
     )
       return;
     if (cloud) {
-      if (!s.eps[draft] && s.eps.length) {
+      if (!existing && s.eps.length) {
         if (!(await cloud.appendDates(s.eps, [e], true))) {
           await refresh();
           throw Error(
@@ -3865,7 +4414,7 @@ async function form(f: HTMLFormElement) {
         }
       } else await cloud.schedule(e);
     }
-    record("Updated episode " + e.id + " · " + e.date);
+    record("Updated episode " + e.id + " · " + e.date + " " + lockTime);
     s.eps[draft] = e;
   }
   if (f.getAttribute("id") === "result") {
@@ -4147,7 +4696,8 @@ function updateReviewPanel(f: HTMLFormElement) {
       `<div class="row line"><span>Final wagers</span><strong>${esc(finalBits.join(" · ") || "None selected")}</strong> <button type="button" class="quiet" data-review-target="final">Edit</button></div>`,
     );
   }
-  const nextHtml = sections.join("");
+  const nextNote = commissionerNote(next());
+  const nextHtml = nextNote + sections.join("");
   if ((box as HTMLElement).dataset.reviewHtml !== nextHtml) {
     (box as HTMLElement).dataset.reviewHtml = nextHtml;
     box.innerHTML = nextHtml;
@@ -4206,6 +4756,7 @@ let today = day(now());
 setInterval(() => {
   if (document.hidden) return;
   clockTick();
+  updateFreshnessDom();
   if (!busy && s.id && !document.hidden) {
     if (incoming) {
       const old = s.games.filter((g) => g.date === today);
@@ -4214,7 +4765,7 @@ setInterval(() => {
       if (JSON.stringify(old) !== JSON.stringify(rows)) {
         s.games = [...s.games.filter((g) => g.date !== today), ...rows];
         if (
-          (page === "League" && !app.querySelector("#preview:not([hidden])")) ||
+          (page === "League" && !isShareOpen()) ||
           (page === "Games" &&
             !app.querySelector('#puzzle, [data-act="game:back"]'))
         )
@@ -4242,7 +4793,7 @@ setInterval(() => {
       pending &&
       page !== "Admin" &&
       !editing &&
-      !app.querySelector("#preview:not([hidden])") &&
+      !isShareOpen() &&
       !app.querySelector("#puzzle,[name=left]")
     ) {
       pending = false;
@@ -4898,6 +5449,14 @@ document.addEventListener("visibilitychange", async () => {
     if (match && match[1] !== loadedScript)
       toast("New version available · Refresh the page to update.");
   } catch {}
+});
+
+let chartResizeTimer: any;
+window.addEventListener("resize", () => {
+  clearTimeout(chartResizeTimer);
+  chartResizeTimer = setTimeout(() => {
+    if (page === "League" && !sealed()) wireChart();
+  }, 150);
 });
 
 run(async () => {

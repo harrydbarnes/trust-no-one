@@ -652,3 +652,86 @@ test("daily share card only uses today's scores and aggregates the streak", () =
   assert.match(text, /7\/40 · #2 today · 2 day streak/);
   assert.doesNotMatch(text, /secretName|10\/10|Cauldron/);
 });
+
+import {
+  chipRoundLabel,
+  chipRoundPrefix,
+  formatRefreshEps,
+  key,
+  millisToUkTime,
+  normalizeChipRefreshEps,
+  ukDateTimeToMillis,
+} from "./engine.ts";
+import { buildRecapCard, pickDisplayRows, rankByScore } from "./cards.ts";
+
+test("multiple chip-refresh episodes assign Rounds A-E and keep Chalice on S4", () => {
+  assert.deepEqual(normalizeChipRefreshEps(undefined), [6]);
+  assert.deepEqual(normalizeChipRefreshEps([]), []);
+  assert.deepEqual(normalizeChipRefreshEps([14, 6, 10, 10, 1, 35, 18, 22]), [6, 10, 14, 18]);
+  assert.equal(chipRoundPrefix("5", [6, 10, 14, 18]), "A");
+  assert.equal(chipRoundPrefix("6", [6, 10, 14, 18]), "B");
+  assert.equal(chipRoundPrefix("10", [6, 10, 14, 18]), "C");
+  assert.equal(chipRoundPrefix("14", [6, 10, 14, 18]), "D");
+  assert.equal(chipRoundPrefix("18", [6, 10, 14, 18]), "E");
+  assert.equal(chipRoundLabel("10", [6, 10]), "Round III");
+  assert.equal(formatRefreshEps([6]), "episode 6");
+  assert.equal(formatRefreshEps([6, 10, 14]), "episodes 6, 10 and 14");
+  assert.equal(formatRefreshEps([]), "");
+  assert.equal(key({ id: "10" }, "Dagger", [6, 10]), "C0");
+  assert.equal(key({ id: "10" }, "Poisoned Chalice", [6, 10]), "S4");
+  assert.equal(key({ id: "5" }, "Betrayal", []), "A3");
+});
+
+test("ukDateTimeToMillis handles GMT and BST correctly and round-trips", () => {
+  const winter = ukDateTimeToMillis("2027-01-01", "19:30");
+  assert.equal(winter, Date.UTC(2027, 0, 1, 19, 30));
+  assert.equal(millisToUkTime(winter), "19:30");
+  const summer = ukDateTimeToMillis("2027-07-01", "20:00");
+  assert.equal(summer, Date.UTC(2027, 6, 1, 19, 0));
+  assert.equal(millisToUkTime(summer), "20:00");
+  const midnight = ukDateTimeToMillis("2027-01-02", "00:15");
+  assert.equal(millisToUkTime(midnight), "00:15");
+});
+
+test("recap cards compute tie-aware rank deltas, Top riser/scorer, and include viewer outside top 9", () => {
+  const ids = Array.from({ length: 12 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
+  const eps = [
+    { id: "1", date: "2027-01-01", final: false, closed: true, noBan: true },
+    { id: "2", date: "2027-01-02", final: false, closed: false, noBan: false },
+  ];
+  const ps = { 1: {}, 2: {} };
+  for (const id of ids) {
+    ps[1][id] = { ban: "", kill: "", offer: "", original: ["A", "B", "C"], count: 3, removed: 4, side: "", stake: 0, last: [], target: "ban", chip: "", rival: "", extra: "" };
+    ps[2][id] = { ban: id === "p12" ? "A" : "X", kill: id === "p12" ? "B" : "Y", offer: "", original: [], count: 0, removed: 0, side: "", stake: 0, last: [], target: "ban", chip: "", rival: "", extra: "" };
+  }
+  const rs = {
+    1: { ban: [], kill: [], offer: [], original: ["A", "B", "C"], removed: 4, side: "", last: [], departed: [] },
+    2: { ban: ["A"], kill: ["B"], offer: [], original: [], removed: 4, side: "", last: [], departed: [] },
+  };
+  const all = tally(ids, eps, ps, rs, [], "2027-01-02");
+  const ranks = rankByScore([
+    { id: "a", score: 20 },
+    { id: "b", score: 20 },
+    { id: "c", score: 10 },
+  ]);
+  assert.deepEqual([ranks.get("a"), ranks.get("b"), ranks.get("c")], [1, 1, 3]);
+  const shown = pickDisplayRows(ids.map((id) => ({ id })), "p12", 10);
+  assert.equal(shown.length, 10);
+  assert.equal(shown[9].id, "p12");
+  const card = buildRecapCard({
+    mode: "series",
+    scores: all,
+    episodes: eps,
+    players: ids,
+    viewerId: "p12",
+    leagueName: "Test Castle",
+    weekStart: "2026-12-28",
+    formatCap: (x) => x.toUpperCase(),
+    spoilerNote: "Includes results up to Episode 2.",
+  });
+  assert.match(card.highlight || "", /Top scorer: P12/);
+  assert.equal(card.rows.length, 10);
+  assert.equal(card.rows[0].me, true);
+  assert.equal(card.note, "Includes results up to Episode 2.");
+});
+
