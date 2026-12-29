@@ -23,7 +23,7 @@ rules_version = '2';
 //   - resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
 //   - players/{i}: { uid: string, seen: int, joined: timestamp, submittedEp?: string(<=10) }
 //   - players/{i}/chips/{k}: { e: string }
-//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyExit?, earlyReturn?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor? }
+//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyRemoval?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor? }
 //   - episodes/{e}/hidden/{i}: { active: bool }
 //   - games/{date}/scores/{key}: { id: string, game: string, date: string, points: int(0..10) }
 //
@@ -119,13 +119,11 @@ service cloud.firestore {
     function validPickBase(p, e, i) {
       let cast = get(/databases/$(db)/documents/config/cast).data.names;
       let noBan = ep(e).get('noBan', false);
-      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyExit', 'earlyReturn', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor'])
+      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyRemoval', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor'])
         && p.original is list && p.original.size() <= 5
         && p.get('extra', '') is string && p.get('extra', '').size() <= 60
         && p.get('rival', '') is string && p.get('rival', '').size() <= 20
-        && (!('earlyExit' in p) || p.earlyExit in ['', 'Yes', 'No'])
-        && (!('earlyReturn' in p) || p.earlyReturn in ['', 'Yes', 'No'])
-        && (p.get('earlyExit', '') == 'Yes' || p.get('earlyReturn', '') == '')
+        && (!('earlyRemoval' in p) || p.earlyRemoval in ['', 'None', 'Returns', 'No return'])
         && (!('secretPair' in p) || p.secretPair in ['', 'Yes', 'No'])
         && (!('plainSight' in p) || p.plainSight in ['', 'Yes', 'No'])
         && (!('anyRecruit' in p) || p.anyRecruit in ['', 'Yes', 'No'])
@@ -141,7 +139,7 @@ service cloud.firestore {
         && p.removed is int && p.removed >= 0 && p.removed <= 50
         && (e != '1' || (p.original.size() >= 3 && (p.original.size() == 3 || p.count >= p.original.size()) && p.original.toSet().size() == p.original.size() && cast.hasAll(p.original)))
         && p.last is list && p.last.size() <= 2 && p.last.toSet().size() == p.last.size() && cast.hasAll(p.last)
-        && p.stake is int && p.stake >= 0 && p.stake <= 30
+        && p.stake is int && p.stake >= 0 && p.stake <= 20
         && p.side in ['Faithful', 'Traitors'];
     }
 

@@ -161,9 +161,9 @@
             <div class="chipPreview" role="group" aria-label="Preview chips">
               <button type="button" class="active" data-chip-info="Double one pick (10 → 20 pts, rare 15 → 30). Lose 5 if wrong." aria-pressed="true">Dagger</button>
               <button type="button" data-chip-info="Add a second name to one pick. Either correct call earns 5 pts (+5 if rare)." aria-pressed="false">Split Vote</button>
-              <button type="button" data-chip-info="Triple both picks (60 pts instead of 20) if both banishment and murder are right." aria-pressed="false">Clean Sweep</button>
-              <button type="button" data-chip-info="Steal 5 pts from a chosen rival if you call the banishment and they miss." aria-pressed="false">Betrayal</button>
-              <button type="button" data-chip-info="Once per series: get either pick right to cancel everyone else’s positive episode points." aria-pressed="false">Poisoned Chalice</button>
+              <button type="button" data-chip-info="Triple both picks (capped at 60 pts, including rare bonuses) if both banishment and murder are right." aria-pressed="false">Clean Sweep</button>
+              <button type="button" data-chip-info="Steal 5 pts from a chosen rival if you call the banishment and they miss. Victims lose at most 10 pts per episode." aria-pressed="false">Betrayal</button>
+              <button type="button" data-chip-info="Once per series: get either pick right to halve everyone else’s positive episode points (rounded down)." aria-pressed="false">Poisoned Chalice</button>
             </div>
             <p class="chipDesc">Double one pick (10 → 20 pts, rare 15 → 30). Lose 5 if wrong.</p>
           </article>
@@ -195,24 +195,28 @@
       <details>
         <summary>Full scoring, chips &amp; late starts</summary>
         <p>
-          Rare calls earn 5 extra. A recruitment guess earns 20 if correct and
-          costs 5 if wrong. Episode 1 also includes Yes/No twist predictions
-          (+5 each, 0 wrong): “Yes” calls score live as twists happen, “No”
-          calls settle at the Final, and unrevealed outcomes stay redacted
-          until you catch up.
+          Rare calls earn 5 extra (Clean Sweep is capped at 60 for banishment
+          and murder combined). A recruitment guess earns 20 if correct, costs 5
+          if an offer or ultimatum happens with a different recipient, and is
+          void if none is offered. Episode 1 also includes twist predictions (+5
+          each, 0 wrong), including a three-way early removal call; unrevealed
+          outcomes stay redacted until you catch up.
         </p>
         <p>
           Standard chips refresh at episode 6. Poisoned Chalice is once per
-          series. Wagers replace chips in the final.
+          series (halves other players’ positive episode scores, rounded down;
+          successful Chalice users are exempt and multiple Chalices don’t
+          stack). Wagers (up to 20 pts) replace chips in the final, and each
+          correct prize winner earns 15 pts (−5 if wrong).
         </p>
         <p>
           Joining late? Catch up first. Your first estimate of the number of
           Traitors removed earns half points.
         </p>
         <p>
-          Daily games earn up to 40 game points a day (best five days each week)
-          for the separate Games Champion trophy and do not affect league
-          standings.
+          Daily games earn up to 40 game points a day. Games Champion sums each
+          week’s best five days (your raw total is kept as a personal stat) and
+          does not affect league standings.
         </p>
       </details>
     </dialog>

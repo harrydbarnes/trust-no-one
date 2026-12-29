@@ -798,20 +798,65 @@ textarea {
   scroll-margin: 90px 0 170px;
 }
 #picks {
-  padding-bottom: 140px;
+  padding-bottom: 160px;
 }
 .savebar {
   position: sticky;
   bottom: 8px;
-  z-index: 3;
+  z-index: 6;
   padding: 8px 12px;
   background: #0f1d1c;
   border: 1px solid var(--line);
   border-radius: 12px;
   text-align: center;
+  box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.45);
 }
 .savebar button.primary {
   margin: 4px 0 0;
+}
+.formStatus {
+  margin-top: 10px;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.formStatus:empty {
+  display: none;
+}
+.formStatus.is-loading {
+  color: #a9bdb8;
+  justify-content: center;
+}
+.formStatus.is-slow {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1a2f2c;
+  border: 1px solid #d9c59c66;
+  color: #ece7dc;
+}
+.formStatus.is-error {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #2b1417;
+  border: 1px solid #8f2a32;
+  color: #f6d8da;
+}
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #55716c;
+  border-top-color: #d9c59c;
+  border-radius: 50%;
+  animation: tno-spin 0.8s linear infinite;
+}
+@keyframes tno-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 /* Menu: under the header on wide screens, fixed to the bottom on phones */
 main nav.primaryNav {
@@ -821,6 +866,21 @@ main nav.primaryNav {
   background: #0f1d1c;
 }
 @media (max-width: 799px) {
+  main {
+    padding: 8px 0 12px;
+  }
+  .hero {
+    padding: 8px 0 6px;
+    margin-bottom: 8px;
+  }
+  .hero h1 {
+    margin: 2px 0 4px;
+    font-size: clamp(1.35rem, 6vw, 1.9rem);
+  }
+  .panel {
+    padding: 12px;
+    margin-bottom: 10px;
+  }
   @container scroll-state((scrolled: bottom) and (scrollable: top)) {
     header {
       transform: translateY(-100%);
@@ -845,14 +905,28 @@ main nav.primaryNav {
     border-top: 1px solid var(--line);
     border-bottom: 0;
   }
+  body.has-primary-nav,
   body:has(main nav.primaryNav) {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--nav-h, calc(74px + env(safe-area-inset-bottom, 0px))) + 12px);
   }
+  body.has-primary-nav .savebar,
   body:has(main nav.primaryNav) .savebar {
-    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--nav-h, calc(74px + env(safe-area-inset-bottom, 0px))) + 8px);
   }
+  body.has-primary-nav #toast:not(:empty),
   body:has(main nav.primaryNav) #toast:not(:empty) {
-    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--nav-h, calc(74px + env(safe-area-inset-bottom, 0px))) + 86px);
+  }
+  .invite-card {
+    max-height: 150px;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+  .steps button {
+    font-size: clamp(10px, 2.8vw, 13px);
+    padding-inline: 2px;
+    min-height: 44px;
   }
   body:has(main nav.primaryNav):has(.savebar) #toast:not(:empty) {
     bottom: calc(198px + env(safe-area-inset-bottom, 0px));
@@ -860,12 +934,13 @@ main nav.primaryNav {
   main nav.primaryNav button {
     min-width: 0;
     padding-inline: 2px;
-    font-size: clamp(12px, 4vw, 15px);
+    font-size: clamp(11px, 3.6vw, 15px);
   }
   /* Make room for the keyboard while typing */
   body.keyboard main nav.primaryNav {
     display: none;
   }
+  body.keyboard.has-primary-nav .savebar,
   body.keyboard:has(main nav.primaryNav) .savebar {
     bottom: calc(6px + var(--keyboard, 0px));
   }
@@ -1925,3 +2000,58 @@ dialog::backdrop {
   margin: 8px 0 0;
 }
 
+.reassure {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #172d2a;
+  border: 1px solid #3d5c57;
+  margin: 8px 0 12px;
+}
+.countRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+}
+.countRow .pill {
+  flex: 1 1 90px;
+  min-height: 44px;
+}
+.origHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 8px;
+  color: var(--gold);
+}
+.origGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.castTile {
+  min-height: 46px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #142624;
+  color: #ece7dc;
+  font-weight: 500;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.castTile.active {
+  background: #274842;
+  border-color: var(--gold);
+  color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold);
+}
+.epChecklist {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.formStatus button {
+  min-height: 44px;
+}
