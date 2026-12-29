@@ -312,7 +312,8 @@ function join() {
             : catchingUp || hasCast || !upcoming
               ? btn("enterGame", nextAction, "primary")
               : `<div class="stack">${btn("ics", "Add deadline to calendar", "primary")}${btn("enterGame", "Enter the castle")}${btn("demo", "Try a rehearsal", "quiet")}</div>`
-        }`,
+        }
+        ${!closedGames() ? `<details class="trialInvite"><summary>Survive between episodes · optional games</summary><p>Four spoiler-free trials reset at midnight UK. Earn up to 40 game points daily. Weekly leaders win 10 league points each.</p>${btn("explore", "Explore the castle", "primary")}${btn("later", "Maybe later", "quiet")}</details>` : ""}`,
       )}</div>`
     );
   }
@@ -1792,7 +1793,9 @@ function draw() {
             ? ""
             : '<div class="grid">' +
               ranking("daily", "Today") +
-              ranking("weekly", "This week") +
+              (day(now()) < "2027-01-01"
+                ? ""
+                : ranking("weekly", "This week · best five days")) +
               "</div>")
       : sealed()
         ? seal()
@@ -1825,7 +1828,7 @@ function draw() {
     tabs
       .map(
         (t) =>
-          `<button type="button" data-act="${esc(t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${esc(t)}</button>`,
+          `<button type="button" data-act="${esc(t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${esc(t)}${t === "Games" && !closedGames() ? `<small class="navCount"> ${completed}/4</small>` : ""}</button>`,
       )
       .join("") +
     "</nav>" +
@@ -2292,6 +2295,15 @@ async function action(a: string) {
     render();
     return;
   }
+  if (cmd === "later") {
+    app.querySelector("details.trialInvite")?.removeAttribute("open");
+    return;
+  }
+  if (cmd === "explore") {
+    await loadRooms();
+    justJoined = null;
+    cmd = "Games";
+  }
   if (cmd === "enterGame") {
     justJoined = null;
     page = "Picks";
@@ -2606,17 +2618,25 @@ async function action(a: string) {
     localStorage.invite = s.code;
     return;
   }
-  if (cmd === "dailyCard") {
-    const rows = s.games.filter((g) => g.date === day(now()) && g.id === s.id);
-    return saveCard(
-      "The castle trials",
-      [
-        day(now()),
-        ...rows.map((g) => g.game + " · " + g.points + "/10"),
-        scores()[s.id].daily + "/40",
-      ],
-      "daily-trials",
-    );
+  if (cmd === "dailyShare" || cmd === "dailyCard") {
+    const lines = rooms!.shareLines(s.games, s.id, day(now()));
+    if (cmd === "dailyCard")
+      return saveCard("The castle trials", lines, "daily-trials");
+    const text = [
+      "🏰 Trust No One · Castle trials",
+      ...lines,
+      "Reckon you can beat me?",
+    ].join("\n");
+    if (navigator.share)
+      try {
+        await navigator.share({ text });
+        return;
+      } catch (err: any) {
+        if (err.name === "AbortError") return;
+      }
+    await navigator.clipboard.writeText(text);
+    toast("Spoiler-free results copied");
+    return;
   }
   if (cmd === "puzzles" || cmd === "Games") {
     await loadRooms();
@@ -2693,11 +2713,15 @@ async function gameAction(v: string) {
   });
   render();
   if (finished) scrollTo(0, 0);
-  if (v === "submit")
+  if (v === "submit" && !matchMedia("(pointer: coarse)").matches)
     app
       .querySelector<HTMLInputElement>("[name=word]")
       ?.focus({ preventScroll: true });
-  if (["Cipher", "Tables", "Spot", "Cauldron", "back"].includes(v))
+  if (
+    ["Cipher", "Tables", "Spot", "Cauldron", "back", "start", "help"].includes(
+      v,
+    )
+  )
     scrollTo(0, 0);
 }
 async function form(f: HTMLFormElement) {
@@ -3219,15 +3243,6 @@ async function start() {
   }
   render();
 }
-run(async () => {
-  try {
-    await start();
-  } catch (e) {
-    render();
-    throw e;
-  }
-});
-
 // Running count of required picks beside the save button
 function countPicks() {
   const out = document.querySelector("#picked");
@@ -3697,4 +3712,13 @@ document.addEventListener("visibilitychange", async () => {
     if (match && match[1] !== loadedScript)
       toast("New version available · Refresh the page to update.");
   } catch {}
+});
+
+run(async () => {
+  try {
+    await start();
+  } catch (e) {
+    render();
+    throw e;
+  }
 });

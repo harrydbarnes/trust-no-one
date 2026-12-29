@@ -63,6 +63,12 @@ export function week(d: string) {
     .toISOString()
     .slice(0, 10);
 }
+export function bestDays(days: Record<string, number>) {
+  return Object.values(days)
+    .sort((a, b) => b - a)
+    .slice(0, 5)
+    .reduce((a, b) => a + b, 0);
+}
 export function tally(
   ids: string[],
   episodes: Episode[],
@@ -94,6 +100,7 @@ export function tally(
     ]),
   );
   const weeks: Record<string, Record<string, number>> = {};
+  const dailyTotals = new Map<string, Record<string, number>>();
   const final = episodes.find((e) => e.final);
   const currentWeek = week(today);
   for (const g of games) {
@@ -102,10 +109,14 @@ export function tally(
     if (g.date === today) s.daily += g.points;
     if (g.date < opening || (final && g.date > final.date)) continue;
     let w = week(g.date),
-      row = (weeks[w] ??= {});
-    row[g.id] = (row[g.id] || 0) + g.points;
+      row = (weeks[w] ??= Object.create(null));
+    const id = w + ":" + g.id;
+    const days = dailyTotals.get(id) || {};
+    days[g.date] = (days[g.date] || 0) + g.points;
+    dailyTotals.set(id, days);
+    row[g.id] = bestDays(days);
     s.games += g.points;
-    if (w === currentWeek) s.weekly += g.points;
+    if (w === currentWeek) s.weekly = row[g.id];
   }
   for (let [w, row] of Object.entries(weeks))
     if (

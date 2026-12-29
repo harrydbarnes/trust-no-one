@@ -1,3 +1,13 @@
+import {
+  mystery,
+  statement,
+  candidates,
+  conflict,
+  seats,
+  armourScore,
+  cipherScore,
+  tableScore,
+} from "./trials.ts";
 import { ask, trials } from "./experience.ts";
 import data from "./puzzles.json" with { type: "json" };
 import dictionary from "./words5.json" with { type: "json" };
@@ -9,8 +19,6 @@ const rosters = [
   ["Nico", "Wren", "Nina", "Basil", "Iris"],
   ["Jasper", "Lena", "Grace", "Rory", "Casper"],
 ];
-const suspects = rosters[0];
-const mysterySeed = () => (idx < 30 ? (idx + 20) % 30 : idx);
 export function streak(d: string, rows: { date: string; game: string }[]) {
   const byDay = new Map<string, Set<string>>();
   for (const r of rows) {
@@ -36,61 +44,227 @@ export function streak(d: string, rows: { date: string; game: string }[]) {
   };
 }
 
-function originalMystery(seed: number) {
-  let n = seed + 372;
-  const roll = (m: number) => {
-    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
-    return Math.floor((n / 4294967296) * m);
-  };
-  while (true) {
-    let liar = roll(5);
-    let clues = suspects.map((_, i) => {
-      let other = (i + 1 + roll(4)) % 5;
-      return { other, accuse: (i === liar) !== (other === liar) };
-    });
-    let solutions = suspects.filter((_, j) =>
-      clues.every(
-        ({ other, accuse }, i) => ((other === j) === accuse) === (i !== j),
-      ),
-    );
-    if (
-      solutions.length === 1 &&
-      clues.some((c) => c.accuse) &&
-      clues.filter((c) => c.accuse).length > 1
-    )
-      return { liar, clues };
+const meta: Record<string, string[]> = {
+  Cipher: [
+    "The library",
+    "Intercept a five-letter message from the Traitors.",
+    "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
+  ],
+  Tables: [
+    "The great hall",
+    "Find four secret links between sixteen words.",
+    "M11 24a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M18 5h12 M18 43h12 M5 18v12 M43 18v12 M24 16v16 M16 24h16",
+  ],
+  Spot: [
+    "The council",
+    "Read five statements. Find who’s lying.",
+    "M4 42Q8 6 24 4Q40 6 44 42L30 38L24 44L18 38Z M13 25Q24 9 35 25Q31 39 24 39Q17 39 13 25Z M18 26l3 1 M30 26l-3 1",
+  ],
+  Cauldron: [
+    "The armoury",
+    "Forge words using the gold letter.",
+    "M24 4L42 10Q42 35 24 44Q6 35 6 10Z M24 11L28 17L24 32L20 17Z M16 29h16 M24 29v8",
+  ],
+};
+const art = (k: string) =>
+  '<svg class="engraving" viewBox="0 0 48 48" aria-hidden="true"><path d="' +
+  meta[k][2] +
+  '"/></svg>';
+const levels = ["Open", "Guarded", "Secret", "Cryptic"];
+const explain: Record<string, string> = {
+  Cipher:
+    '<div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter">O</span></div>For example, if the message is CHIRP and you try CROWN, C is correct and R belongs elsewhere. Filled means right place. Dashed means right letter, wrong place. Underlined means absent or no copies left. Guess any valid five-letter word. The answer belongs in the castle.<p>Six tries. Score 10, 9, 8, 6, 4 or 2 points. Miss all six for zero.</p>',
+  Tables:
+    '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four words and seat them together. Watch for words that fit two tables. The links range from simple sets to hidden phrases.<p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
+  Spot: '<div class="example">“Both are on the same side.”</div>If the speaker is Faithful, the pair share a role. If the speaker is a Traitor, their roles differ. Faithful always tell the truth. Traitors always lie. An “if” statement is false only when its condition holds and its conclusion fails.<p>Mark your suspicions, then accuse the required number together. Score 10 first time, 5 second time or zero after two misses.</p>',
+  Cauldron:
+    '<div class="example">SHI<b>E</b>LD · ST<b>E</b><b>E</b>L</div>Use only the seven letters shown. Include the gold letter in every word. Repeat letters freely. Four or more letters, no proper names.<p>1 point per word. Use all seven different letters in one word for a one-off bonus point. At 10 points your score is sealed automatically. You can pause until midnight UK time or bank a smaller score early.</p>',
+};
+let guide = false;
+function notes(k: string) {
+  try {
+    return JSON.parse(localStorage.getItem(prefix + k) || "null");
+  } catch {
+    return null;
   }
 }
-// Twelve turns per seat in each 60-puzzle cycle. Keep the six published
-// puzzles (23–28 December, seeds 20–25) intact for players mid-game.
-const seats = Array.from({ length: 60 }, (_, i) => i % 5);
-let shuffleSeed = 5713;
-for (let i = seats.length - 1; i > 0; i--) {
-  shuffleSeed = (Math.imul(1664525, shuffleSeed) + 1013904223) >>> 0;
-  const j = Math.floor((shuffleSeed / 4294967296) * (i + 1));
-  [seats[i], seats[j]] = [seats[j], seats[i]];
+const lesson = () =>
+  "lesson2:" + prefix.slice(0, prefix.lastIndexOf(date)) + mode;
+function progress(k: string, z: any) {
+  if (!z) return "";
+  if (z.points != null) return "Save result";
+  if (k === "Cipher") return 6 - z.guesses.length + " tries left";
+  if (k === "Tables") return z.solved.length + "/4 tables seated";
+  if (k === "Spot") return 2 - z.errors + " attempts left";
+  return armourScore(z.guesses) + "/10 points forged";
 }
-for (let i = 20; i <= 25; i++) {
-  const seat = originalMystery(i).liar;
-  const j = seats.findIndex((v, k) => v === seat && (k < 20 || k >= i));
-  [seats[i], seats[j]] = [seats[j], seats[i]];
+export function shareLines(rows: any[], user: string, d: string) {
+  const totals = new Map<string, number>();
+  const mine = rows.filter((g) => g.date === d && g.id === user);
+  for (const g of rows)
+    if (g.date === d) totals.set(g.id, (totals.get(g.id) || 0) + g.points);
+  const total = totals.get(user) || 0;
+  const rank = 1 + [...totals.values()].filter((v) => v > total).length;
+  return [
+    new Date(d).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      timeZone: "Europe/London",
+    }),
+    ...Object.keys(labels).map(
+      (k) =>
+        labels[k] +
+        " · " +
+        (mine.find((g) => g.game === k)?.points ?? "–") +
+        "/10",
+    ),
+    total +
+      "/40 · #" +
+      rank +
+      " today · " +
+      streak(
+        d,
+        rows.filter((g) => g.id === user),
+      ).current +
+      " day streak",
+  ];
 }
-export function mystery(seed: number) {
-  const original = originalMystery(seed);
-  const liar = seats[seed % seats.length];
-  // Rotate speakers and the people they refer to together.
-  const shift = (liar - original.liar + 5) % 5;
-  const clues = original.clues.map((_, i) => {
-    const clue = original.clues[(i + 5 - shift) % 5];
-    return { ...clue, other: (clue.other + shift) % 5 };
-  });
-  return { liar, clues };
+function hub(
+  rows: any[],
+  history: ReturnType<typeof streak>,
+  total: number,
+  now: number,
+  closed: boolean,
+) {
+  const keys = Object.keys(labels),
+    saved = (k: string) => done.find((g) => g.game === k);
+  const ongoing = keys
+    .filter((k) => !saved(k) && notes(k))
+    .sort((a, b) => (notes(b).t || 0) - (notes(a).t || 0));
+  const next = ongoing[0] || keys.find((k) => !saved(k));
+  function comparison(k: string) {
+    const points = saved(k).points;
+    const peers = rows.filter(
+      (g) => g.date === date && g.game === k && g.id !== id,
+    );
+    const best = trialStats(
+      rows.filter((g) => g.date < date),
+      k,
+      id,
+      date,
+    ).best;
+    return (
+      "<strong>Sealed · " +
+      points +
+      "/10</strong><p>" +
+      (peers.length
+        ? "#" +
+          (1 + peers.filter((g) => g.points > points).length) +
+          " of " +
+          (peers.length + 1) +
+          " finishers"
+        : "First to finish") +
+      (best !== null && points > best
+        ? " · New personal best!"
+        : points === 10
+          ? " · Perfect score!"
+          : "") +
+      "</p>"
+    );
+  }
+  const recent =
+    finished && saved(finished)
+      ? '<section class="panel finish" role="status"><h2>' +
+        labels[finished] +
+        "</h2>" +
+        comparison(finished) +
+        answer(finished) +
+        (next ? button(next, "Next trial · " + labels[next], "primary") : "") +
+        button("back", "Show all games") +
+        "</section>"
+      : "";
+  return (
+    recent +
+    '<section class="trialHead"><div class="eyebrow">' +
+    new Date(date).toLocaleDateString("en-GB", {
+      weekday: "long",
+      day: "numeric",
+      month: "short",
+      timeZone: "Europe/London",
+    }) +
+    (date < "2027-01-01" ? " · Practice only" : " · Best five days count") +
+    "</div><h1>" +
+    (total === 40
+      ? "Perfect day ✦"
+      : done.length === 4
+        ? "All four sealed"
+        : "The castle trials") +
+    "</h1><strong>" +
+    done.length +
+    "/4 sealed · " +
+    total +
+    "/40 pts · " +
+    history.current +
+    " day streak</strong><p>" +
+    (done.length
+      ? "Streak secured."
+      : "Finish one to start or keep your streak.") +
+    " New trials at midnight UK.</p>" +
+    (ongoing.length && !recent
+      ? button(ongoing[0], "Continue · " + labels[ongoing[0]], "primary")
+      : "") +
+    (done.length
+      ? '<button data-act="dailyShare" class="primary">Share results</button> <button data-act="dailyCard">Save card</button>'
+      : "") +
+    '</section><div class="rooms">' +
+    keys
+      .sort((a, b) => Number(!!saved(a)) - Number(!!saved(b)))
+      .map((k) => {
+        const [room, desc] = meta[k],
+          z = notes(k),
+          stats = trialStats(rows, k, id, date);
+        return (
+          '<section class="room ' +
+          k +
+          '"><div class="row"><div><small class="eyebrow">' +
+          room +
+          "</small><h3>" +
+          labels[k] +
+          "</h3></div>" +
+          art(k) +
+          "</div>" +
+          (saved(k)
+            ? comparison(k) +
+              "<details><summary>Review solution</summary>" +
+              answer(k) +
+              "</details>"
+            : "<p>" +
+              desc +
+              "</p><small>" +
+              (progress(k, z) || "Up to 10 pts") +
+              " · " +
+              stats.others +
+              " finished" +
+              (stats.best === null ? "" : " · Best " + stats.best + "/10") +
+              "</small>" +
+              button(k, z ? "Resume →" : "Play →", "primary")) +
+          "</section>"
+        );
+      })
+      .join("") +
+    '</div><div class="streak trialRecord"><div><strong>' +
+    history.best +
+    "</strong>Best streak</div><div><strong>" +
+    history.full +
+    "</strong>Full days</div></div>" +
+    trials(rows, id, now, closed)
+  );
 }
 const labels: Record<string, string> = {
   Cipher: "Cipher",
   Tables: "Four Tables",
   Spot: "Spot the Traitor",
-  Cauldron: "Cauldron",
+  Cauldron: "The Armoury",
 };
 let date = "",
   id = "",
@@ -98,12 +272,12 @@ let date = "",
   prefix = "",
   idx = 0,
   x: any,
-  done: any[],
-  practice = false;
+  done: any[];
 const button = (v: string, t: string, c = "") =>
   `<button type="button" data-act="game:${v}" class="${c}">${t}</button>`;
 const key = () => prefix + mode;
-const persist = () => localStorage.setItem(key(), JSON.stringify(x));
+const persist = () =>
+  localStorage.setItem(key(), JSON.stringify({ ...x, t: Date.now() }));
 const field = (limit: number) =>
   `<form id="puzzle"><label>Your word<input name="word" maxlength="${limit}" required pattern="[a-zA-Z]+" autocomplete="off"></label><button class="primary">Submit word</button></form>`;
 function hints(guess: string) {
@@ -156,28 +330,55 @@ function tiles(): string[] {
 }
 function answer(k: string) {
   if (k === "Spot") {
-    const { liar, clues } = mystery(mysterySeed()),
+    const { answer, clues, count } = mystery(idx),
       names = rosters[idx % 4];
-    const witnesses = clues.flatMap((c, j) =>
-      c.other === liar && c.accuse ? [names[j]] : [],
-    );
+    const describe = (m: number) =>
+      seats(m)
+        .map((i) => names[i])
+        .join(" and ");
     return (
       "<p>" +
-      names[liar] +
-      " lied. " +
-      witnesses.join(" and ") +
-      " correctly accused " +
-      names[liar] +
-      ", who falsely accused " +
-      names[clues[liar].other] +
-      ". Every other statement fits.</p>"
+      describe(answer) +
+      (count === 1 ? " lied." : " both lied.") +
+      "</p>" +
+      clues
+        .map(
+          (c, j) =>
+            "<small>" +
+            names[j] +
+            " · " +
+            (seats(answer).includes(j) ? "False" : "True") +
+            " · " +
+            statement(c, names) +
+            "</small><br>",
+        )
+        .join("") +
+      "<details><summary>Why no other answer works</summary>" +
+      candidates(count)
+        .filter((m) => m !== answer)
+        .map((m) => {
+          const j = conflict(clues, m);
+          return (
+            "<p>If " +
+            describe(m) +
+            " were guilty, " +
+            names[j] +
+            (seats(m).includes(j)
+              ? " would be a Traitor telling the truth."
+              : " would be Faithful but lying.") +
+            "</p>"
+          );
+        })
+        .join("") +
+      "</details>"
     );
   }
   if (k === "Cauldron") {
-    const found =
-      JSON.parse(localStorage.getItem(prefix + k) || "{}").guesses || [];
+    const found = notes(k)?.guesses || [];
     return (
-      "<details><summary>More possible words</summary>" +
+      "<p>All seven letters · " +
+      pots[idx][1].find((v: string) => new Set(v).size === 7) +
+      "</p><details><summary>More possible words</summary>" +
       pots[idx][1]
         .filter((w: string) => !found.includes(w))
         .slice(0, 16)
@@ -221,13 +422,19 @@ export function games(
   now = Date.now(),
   closed = false,
 ) {
-  const storage = demo
-    ? "practice" + i + d
-    : "live:" + (leagueId || i) + ":" + d + ":";
-  if (prefix !== storage) mode = finished = "";
+  const storage =
+    "trials2:" +
+    (demo ? "practice" + i + d : "live:" + (leagueId || i) + ":" + d + ":");
+  if (prefix !== storage) {
+    mode = finished = "";
+    // The cipher is unchanged. Other trials now have different boards.
+    const key = storage + "Cipher",
+      legacy = localStorage.getItem(key.slice("trials2:".length));
+    if (legacy && !localStorage.getItem(key)) localStorage.setItem(key, legacy);
+  }
   date = d;
   id = i;
-  practice = demo;
+
   prefix = storage;
   idx =
     ((((Date.parse(d) - Date.UTC(2026, 11, 23)) / 86400000) % 60) + 60) % 60;
@@ -238,57 +445,11 @@ export function games(
     rows.filter((g) => g.id === i),
   );
   const total = done.reduce((n, g) => n + g.points, 0);
-  const titles: Record<string, string[]> = {
-    Cipher: ["The library", "Decipher a five-letter word in six guesses.", "✒"],
-    Tables: [
-      "The great hall",
-      "Seat sixteen words at four hidden tables.",
-      "♜",
-    ],
-    Spot: ["The council", "Examine five statements. Expose one liar.", "♟"],
-    Cauldron: ["The kitchens", "Brew ten words with a shared letter.", "♨"],
-  };
-  const top = `<div class="hall"><div class="eyebrow">Daily games · ${new Date(d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" })}</div>
- <h1>${done.length === 4 ? "All four rooms complete" : "The castle trials"}</h1>
- <div class="row"><span>${done.length} of 4 rooms</span><strong>${total} / 40 points</strong></div>
- <progress max="40" value="${total}" aria-label="Daily points"></progress>
- <div class="streak"><div><strong>${history.current}</strong>Day streak</div><div><strong>${history.best}</strong>Best streak</div><div><strong>${history.full}</strong>Full days</div></div>
- <small>${done.length === 4 ? "All four sealed. Come back tomorrow." : done.length ? "Streak secured. Finish all four for a full day." : "Finish any trial today to keep your streak."}</small>
- <p>Game points are separate. Weekly leaders earn 10 league points each on Monday. The last week ends at the final deadline.</p></div>`;
-  if (!mode || done.some((g) => g.game === mode))
-    return (
-      (finished && done.some((g) => g.game === finished)
-        ? `<section class="panel finish"><div class="eyebrow">${labels[finished]}</div><h2>${done.find((g) => g.game === finished).points}/10 game points</h2>${answer(finished)}${
-            done.length < 4
-              ? button(
-                  Object.keys(labels).find(
-                    (k) => !done.some((g) => g.game === k),
-                  )!,
-                  "Next trial",
-                  "primary",
-                )
-              : "<strong>All four rooms complete ✓</strong>"
-          }${button("back", "Show all games")}</section>`
-        : "") +
-      top +
-      (done.length === 4
-        ? '<button class="primary" data-act="dailyCard">Save spoiler-free results card</button>'
-        : "") +
-      trials(rows, i, now, closed) +
-      '<div class="rooms">' +
-      Object.keys(labels)
-        .map((k) => {
-          const saved = done.find((g) => g.game === k),
-            begun = localStorage.getItem(prefix + k);
-          const [room, desc, symbol] = titles[k];
-          const { others, best } = trialStats(rows, k, i, d);
-          const record = best === null ? "" : " · Your best " + best + "/10";
-          return `<section class="room ${saved ? "complete" : ""}"><div class="row"><small class="eyebrow">${room}</small><span class="sigil" aria-hidden="true">${saved ? "✓" : symbol}</span></div><h3>${labels[k]}</h3><p>${desc}</p><small class="trialStats">${others} other ${others === 1 ? "player" : "players"} finished today${record}</small>${saved ? "<strong>Sealed · " + saved.points + " / 10</strong>" + answer(k) : button(k, begun ? "Resume →" : "Enter →", "primary")}</section>`;
-        })
-        .join("") +
-      "</div>"
-    );
-  x = JSON.parse(localStorage.getItem(key()) || "null") || {
+  if (!mode || done.some((g) => g.game === mode)) {
+    mode = "";
+    return hub(rows, history, total, now, closed);
+  }
+  x = notes(mode) || {
     guesses: [],
     selected: [],
     solved: [],
@@ -297,10 +458,23 @@ export function games(
   let html =
     button("back", "‹ All games") +
     '<div class="eyebrow roomTitle">' +
-    titles[mode][0] +
+    meta[mode][0] +
     " · Up to 10 points</div><h2>" +
     labels[mode] +
     "</h2>";
+  if (guide || !localStorage.getItem(lesson()))
+    return (
+      '<section class="panel lesson">' +
+      html +
+      art(mode) +
+      "<h3>" +
+      meta[mode][1] +
+      "</h3>" +
+      explain[mode] +
+      button("start", notes(mode) ? "Resume" : "Start trial", "primary") +
+      "</section>"
+    );
+  html += button("help", "How to play", "quiet");
   if (x.points != null)
     return (
       html +
@@ -311,7 +485,7 @@ export function games(
     );
   if (mode === "Cipher")
     html +=
-      "<p>Five-letter castle word · " +
+      "<p>Intercept the Traitors’ five-letter message · " +
       (6 - x.guesses.length) +
       " tries left. A filled tile is correct; a dashed circle is misplaced.</p>" +
       '<div class="guesses">' +
@@ -355,27 +529,38 @@ export function games(
         .join("") +
       button("erase", "Delete") +
       "</div>";
-  if (mode === "Spot")
+  if (mode === "Spot") {
+    const { count, clues } = mystery(idx);
+    const marks = x.marks || [];
     html +=
-      "<p>Exactly one liar. Everyone else tells the truth. Choose the liar. " +
+      "<p>" +
+      (count === 1 ? "One Traitor lies." : "Two Traitors both lie.") +
+      " All Faithful tell the truth. " +
       (2 - x.errors) +
-      " attempts left.</p>" +
-      mystery(mysterySeed())
-        .clues.map(
-          ({ other, accuse }, j) =>
-            '<div class="line">' +
-            (x.cleared === j
-              ? "✓ " + suspects[j] + " · Faithful"
-              : button("suspect" + j, suspects[j])) +
-            " “" +
-            ((idx + j) % 3 === 0 && idx !== 0
-              ? (accuse ? "Don’t trust " : "I trust ") + suspects[other]
-              : suspects[other] +
-                " is " +
-                (accuse ? "a Traitor" : "Faithful")) +
-            ".”</div>",
+      " attempts left.</p><small>Tap a name to cycle through suspect, Faithful and unmarked.</small>" +
+      clues
+        .map(
+          (c, j) =>
+            '<div class="testimony">' +
+            button(
+              "mark" + j,
+              suspects[j] + " · " + ["?", "Suspect", "Faithful"][marks[j] || 0],
+              ["", "accused", "trusted"][marks[j] || 0],
+            ) +
+            "<span>“" +
+            statement(c, suspects) +
+            "”</span></div>",
         )
-        .join("");
+        .join("") +
+      '<p role="status">' +
+      (x.note || "") +
+      "</p>" +
+      button(
+        "accuse",
+        "Accuse · " + marks.filter((m: number) => m === 1).length + "/" + count,
+        "primary",
+      );
+  }
   if (mode === "Tables")
     html +=
       "<p>Choose four related words. " +
@@ -390,6 +575,8 @@ export function games(
             '<p class="solved group' +
             k +
             '">' +
+            levels[k] +
+            " · " +
             tables[idx][k][0] +
             " · " +
             tables[idx][k][1].join(", ") +
@@ -422,19 +609,35 @@ export function games(
       ).join("") +
       '</div><div class="row"><strong>' +
       x.guesses.length +
-      " / 10 words</strong>" +
+      " words · " +
+      armourScore(x.guesses) +
+      "/10 pts</strong>" +
       button("erase", "⌫ Delete") +
       "</div>" +
       field(24) +
       "<p>" +
       x.guesses.join(" · ") +
+      (x.guesses.some((w: string) => new Set(w).size === 7)
+        ? " · All seven! +1"
+        : "") +
+      '</p><p role="status">' +
+      (x.guesses.length >= 8
+        ? "Nearly there. The armoury is yours."
+        : x.guesses.length >= 5
+          ? "Halfway to a full set."
+          : x.guesses.length >= 3
+            ? "Three forged. The shield is taking shape."
+            : "Use every letter in one word for +1.") +
       "</p>" +
-      button(
-        "finish",
-        "Bank " +
-          x.guesses.length +
-          (x.guesses.length === 1 ? " point" : " points"),
-      );
+      button("back", "Pause until later", "primary") +
+      (x.guesses.length
+        ? button(
+            "finish",
+            "Bank " +
+              armourScore(x.guesses) +
+              (armourScore(x.guesses) === 1 ? " point" : " points"),
+          )
+        : "");
   return '<section class="panel">' + html + "</section>";
 }
 export async function play(
@@ -442,6 +645,7 @@ export async function play(
   save: (g: string, date: string, points: number) => Promise<void>,
 ) {
   if (Object.hasOwn(labels, v)) {
+    guide = false;
     finished = "";
     mode = v;
     return;
@@ -452,6 +656,17 @@ export async function play(
     return;
   }
   if (!mode) return;
+  if (v === "help") {
+    guide = true;
+    return;
+  }
+  if (v === "start") {
+    localStorage.setItem(lesson(), "yes");
+    guide = false;
+    persist();
+    return;
+  }
+  if (guide || !localStorage.getItem(lesson())) return;
   if (mode === "Cipher" && (v.startsWith("key") || v === "erase")) {
     const input = document.querySelector<HTMLInputElement>("[name=word]")!;
     input.value =
@@ -478,23 +693,58 @@ export async function play(
       if (!real.has(w) && w !== words[idx])
         throw Error("Not in the word list.");
       x.guesses.push(w);
-      if (w === words[idx]) x.points = Math.min(10, 14 - 2 * x.guesses.length);
+      if (w === words[idx]) x.points = cipherScore(x.guesses.length);
       else if (x.guesses.length === 6) x.points = 0;
     } else {
+      if (w.length < 4) throw Error("Use at least four letters.");
+      if (!w.includes(pots[idx][0][0]))
+        throw Error("Include the gold " + pots[idx][0][0].toUpperCase() + ".");
+      if ([...w].some((c) => !pots[idx][0].includes(c)))
+        throw Error("Use only letters on the shield.");
       if (!pots[idx][1].includes(w))
-        throw Error("Check the letters, length and dictionary.");
+        throw Error("That word isn’t in this dictionary. Try another.");
       x.guesses.push(w);
-      if (x.guesses.length === 10) x.points = 10;
+      if (armourScore(x.guesses) === 10) x.points = 10;
     }
   }
-  if (v === "finish" && (await ask("Finish today’s Cauldron?")))
-    x.points = x.guesses.length;
-  if (v.startsWith("suspect")) {
-    if (+v.slice(7) === mystery(mysterySeed()).liar)
-      x.points = x.errors ? 5 : 10;
+  if (v === "finish") {
+    if (
+      !(await ask(
+        "Bank " +
+          armourScore(x.guesses) +
+          "/10 and end today’s Armoury? You cannot add more words after banking. Cancel to keep playing or pause instead.",
+      ))
+    )
+      return;
+    x.points = armourScore(x.guesses);
+  }
+  if (v.startsWith("mark")) {
+    const j = +v.slice(4);
+    x.marks ??= [];
+    x.marks[j] = ((x.marks[j] || 0) + 1) % 3;
+  }
+  if (v === "accuse") {
+    const { answer, count } = mystery(idx);
+    const accusation = (x.marks || []).reduce(
+      (m: number, v: number, j: number) => (v === 1 ? m | (1 << j) : m),
+      0,
+    );
+    if (seats(accusation).length !== count)
+      throw Error(
+        "Mark exactly " + count + " suspect" + (count === 1 ? "" : "s") + ".",
+      );
+    if (x.previous === accusation)
+      throw Error("You’ve tried that accusation. No attempt lost.");
+    if (accusation === answer) x.points = x.errors ? 5 : 10;
+    else if (++x.errors === 2) x.points = 0;
     else {
-      x.cleared = +v.slice(7);
-      if (++x.errors === 2) x.points = 0;
+      x.previous = accusation;
+      x.note =
+        "Incorrect · reconsider " +
+        seats(accusation)
+          .map((j) => rosters[idx % 4][j])
+          .join(" and ") +
+        ". One attempt left.";
     }
   }
   if (v === "shuffle") x.shuffle = (x.shuffle || 0) + 1;
@@ -508,7 +758,7 @@ export async function play(
   }
   if (v === "group") {
     if (x.selected.length !== 4) throw Error("Pick four words.");
-    const attempt = x.selected.toSorted().join("|");
+    const attempt = x.selected.slice().sort().join("|");
     x.attempts ??= [];
     if (x.attempts.includes(attempt))
       throw Error("You already tried that group. No mistake charged.");
@@ -529,8 +779,8 @@ export async function play(
         : "Those four don’t belong together.";
     }
     x.selected = [];
-    if (x.errors === 4) x.points = 0;
-    if (x.solved.length === 4) x.points = 10 - 2 * x.errors;
+    if (x.errors === 4 || x.solved.length === 4)
+      x.points = tableScore(x.solved.length, x.errors);
   }
   persist();
   if (x.points != null) {

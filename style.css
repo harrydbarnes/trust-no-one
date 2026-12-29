@@ -1553,3 +1553,160 @@ dialog::backdrop {
 #picks[aria-busy="true"] .savebar button.primary {
   opacity: 0.8;
 }
+.trialInvite {
+  margin-top: 1rem;
+}
+.trialHead {
+  margin: 1rem 0;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.trialHead h1 {
+  font-size: clamp(1.7rem, 6vw, 2.6rem);
+  margin: 0.25rem 0;
+}
+.trialHead p,
+.room small {
+  font-size: 0.89rem;
+  color: #c0d2cd;
+  margin: 0.3rem 0;
+}
+.room small {
+  display: block;
+  margin-bottom: 8px;
+}
+.room .eyebrow {
+  font-size: 0.74rem;
+}
+.room .row {
+  flex-wrap: nowrap;
+}
+.room.Spot {
+  background: linear-gradient(120deg, #382428, #201b21);
+}
+.room.Tables {
+  background: linear-gradient(120deg, #383123, #231f1c);
+}
+.room.Cipher {
+  background: linear-gradient(120deg, #243440, #141f2c);
+}
+.engraving {
+  width: 48px;
+  height: 48px;
+  stroke: var(--gold);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex-shrink: 0;
+}
+.example {
+  padding: 14px 10px;
+  background: #0d1c1b;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 12px;
+  letter-spacing: 0.05em;
+}
+.example b,
+.navCount {
+  color: var(--gold);
+}
+.navCount {
+  font-size: 0.76rem;
+}
+@media (max-width: 650px) {
+  .navCount {
+    display: block;
+    line-height: 1;
+  }
+}
+.testimony {
+  display: grid;
+  grid-template-columns: minmax(105px, 34%) 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.testimony button {
+  font-size: 0.9rem;
+  padding: 0.5rem;
+  min-height: 46px;
+}
+.testimony span {
+  font-size: 0.94rem;
+}
+.accused {
+  background: #702f39;
+  border-color: #de9390;
+}
+.trusted {
+  background: #245445;
+  border-color: #85c2ac;
+}
+.tiles button {
+  font-size: clamp(0.72rem, 2.6vw, 0.98rem);
+  padding: 5px 2px;
+  min-height: 45px;
+}
+@media (min-width: 375px) and (max-width: 629px) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guesses > div:last-child .letter {
+    animation: turnLetter 0.36s both;
+  }
+  .guesses > div:last-child .letter:nth-child(2) {
+    animation-delay: 0.05s;
+  }
+  .guesses > div:last-child .letter:nth-child(3) {
+    animation-delay: 0.1s;
+  }
+  .guesses > div:last-child .letter:nth-child(4) {
+    animation-delay: 0.15s;
+  }
+  .guesses > div:last-child .letter:nth-child(5) {
+    animation-delay: 0.2s;
+  }
+  @keyframes turnLetter {
+    from {
+      transform: rotateX(90deg);
+      opacity: 0.2;
+    }
+  }
+  .cipherKeys button:active,
+  .orb:active {
+    scale: 0.91;
+  }
+  .lesson .engraving {
+    animation: revealSeal 0.4s ease-out;
+  }
+  .solved:last-of-type {
+    animation: seatGroup 0.32s ease-out;
+  }
+  @keyframes seatGroup {
+    from {
+      transform: scaleX(0.88);
+      opacity: 0.35;
+    }
+  }
+}
+
+.trialRecord {
+  grid-template-columns: 1fr 1fr;
+}
+.room details {
+  overflow-wrap: anywhere;
+}
+.finish button {
+  margin: 4px;
+}
+.testimony button {
+  overflow-wrap: anywhere;
+}
+.trialHead button {
+  margin: 4px;
+}

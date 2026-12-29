@@ -92,7 +92,15 @@ test("weekly ties count once on Monday", () => {
   assert.equal(a.a.total, 10);
   assert.equal(a.b.total, 10);
 });
-import { mystery } from "./games.ts";
+import {
+  mystery,
+  seats,
+  conflict,
+  candidates,
+  cipherScore,
+  tableScore,
+  armourScore,
+} from "./trials.ts";
 import data from "./puzzles.json" with { type: "json" };
 test("sixty valid puzzle sets with unique logic solutions", () => {
   const [words, tables, pots] = JSON.parse(atob(data));
@@ -102,16 +110,53 @@ test("sixty valid puzzle sets with unique logic solutions", () => {
     assert.equal(words[i].length, 5);
     assert.equal(new Set(tables[i].flatMap((g) => g[1])).size, 16);
     assert.ok(pots[i][1].length >= 10);
-    const { clues, liar } = mystery(i);
-    perSeat[liar]++;
-    assert.deepEqual(
-      [0, 1, 2, 3, 4].filter((k) =>
-        clues.every((c, j) => ((c.other === k) === c.accuse) === (j !== k)),
+    const [letters, answers] = pots[i];
+    assert.equal(new Set(letters).size, 7);
+    assert.ok(answers.some((w) => new Set(w).size === 7));
+    assert.ok(
+      answers.every(
+        (w) =>
+          w.length >= 4 &&
+          w.includes(letters[0]) &&
+          [...w].every((c) => letters.includes(c)),
       ),
-      [liar],
     );
+    const { clues, answer, count } = mystery(i);
+    for (const seat of seats(answer)) perSeat[seat]++;
+    assert.deepEqual(
+      candidates(count).filter((mask) => conflict(clues, mask) < 0),
+      [answer],
+    );
+    assert.ok(clues.filter((c) => c.kind >= 2).length >= 3);
   }
-  assert.deepEqual(perSeat, [12, 12, 12, 12, 12]);
+  assert.deepEqual(perSeat, [16, 16, 16, 16, 16]);
+});
+test("partial credit, one seven-letter bonus and score caps", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(cipherScore), [10, 9, 8, 6, 4, 2]);
+  assert.equal(tableScore(3, 4), 6);
+  assert.deepEqual(
+    [0, 1, 2, 3].map((n) => tableScore(4, n)),
+    [10, 9, 8, 8],
+  );
+  assert.equal(armourScore(["kitchen", "chicken", "kitchens".slice(0, 7)]), 4);
+  assert.equal(armourScore(Array(10).fill("kitchen")), 10);
+});
+test("best five daily totals decide a full week, including a shared win", () => {
+  const rows = [];
+  for (const id of ["a", "b"])
+    for (let i = 4; i <= (id === "a" ? 10 : 8); i++)
+      for (const game of ["Cipher", "Tables"])
+        rows.push({
+          date: "2027-01-" + String(i).padStart(2, "0"),
+          game,
+          id,
+          points: i > 8 ? 1 : 5,
+        });
+  const board = (d) => tally(["a", "b"], [], {}, {}, rows, d);
+  assert.equal(board("2027-01-10").a.weekly, 50);
+  assert.equal(board("2027-01-10").a.games, 54);
+  assert.equal(board("2027-01-11").a.bonus, 10);
+  assert.equal(board("2027-01-11").b.bonus, 10);
 });
 test("every point reconciles including the player losing a transfer", () => {
   for (const chip of [
@@ -348,4 +393,28 @@ test("only append fresh, consecutive UK evening listings with a known stage", ()
   }
   delete dates[2];
   assert.deepEqual(additions(feed, existing, now), []);
+});
+
+test("the castle rotates through 40 solo and 20 paired councils", () => {
+  const all = Array.from({ length: 60 }, (_, i) => mystery(i));
+  assert.equal(all.filter((b) => b.count === 2).length, 20);
+  assert.equal(new Set(all.map((b) => JSON.stringify(b.clues))).size, 60);
+  for (const { clues } of all)
+    clues.forEach((c, i) => {
+      assert.notEqual(c.a, i);
+      assert.notEqual(c.b, i);
+      assert.notEqual(c.a, c.b);
+    });
+});
+import { shareLines } from "./games.ts";
+test("daily share card only uses today's scores and aggregates the streak", () => {
+  const rows = [
+    { date: "2027-01-02", game: "Cipher", id: "me", points: 10 },
+    { date: "2027-01-03", game: "Cauldron", id: "me", points: 7 },
+    { date: "2027-01-03", game: "Spot", id: "secretName", points: 10 },
+  ];
+  const text = shareLines(rows, "me", "2027-01-03").join(" ");
+  assert.match(text, /The Armoury · 7\/10/);
+  assert.match(text, /7\/40 · #2 today · 2 day streak/);
+  assert.doesNotMatch(text, /secretName|10\/10|Cauldron/);
 });

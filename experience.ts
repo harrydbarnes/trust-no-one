@@ -1,4 +1,4 @@
-import { day, week, opening } from "./engine.ts";
+import { day, week, opening, bestDays } from "./engine.ts";
 export function ask(message: string): Promise<boolean> {
   const d = document.createElement("dialog");
   d.className = "decision";
@@ -20,15 +20,24 @@ export function trials(rows: any[], id: string, now: number, closed: boolean) {
     start = week(today),
     yesterday = day(now - 86400000);
   const periods: Record<string, Record<string, number>> = {};
+  const daily = new Map<string, Record<string, number>>();
   const mine: Record<string, number> = {};
   for (const g of rows) {
+    if (g.date > today) continue;
     if (g.id === id) mine[g.date] = (mine[g.date] || 0) + g.points;
     for (const period of [
       "day" + g.date,
       ...(g.date >= opening ? [week(g.date)] : []),
     ]) {
       const board = (periods[period] ??= Object.create(null));
-      board[g.id] = (board[g.id] || 0) + g.points;
+      if (period.startsWith("day")) board[g.id] = (board[g.id] || 0) + g.points;
+      else {
+        const key = period + ":" + g.id,
+          days = daily.get(key) || {};
+        days[g.date] = (days[g.date] || 0) + g.points;
+        daily.set(key, days);
+        board[g.id] = bestDays(days);
+      }
     }
   }
   const leaders = (key: string, label: string) => {
@@ -57,8 +66,9 @@ export function trials(rows: any[], id: string, now: number, closed: boolean) {
     "<p>Best day · " +
     Math.max(0, ...Object.values(mine)) +
     '/40 · New games in <span id="midnight"></span></p>' +
-    leaders("day" + yesterday, "Yesterday") +
+    leaders("day" + yesterday, "Yesterday’s winners") +
     leaders(prior, "Last week · +10 each") +
+    "<p>Best five days count each week, or all days in a shorter week. Joint leaders with a positive score each earn 10 league points on Monday. The last bonus settles with the final result.</p>" +
     "</section>"
   );
 }
