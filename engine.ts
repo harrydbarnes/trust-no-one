@@ -84,11 +84,88 @@ export type Episode = {
   closed: boolean;
   noBan?: boolean;
   lock?: any;
+  note?: string;
 };
+export const DEFAULT_CHIP_REFRESH_EPS = [6];
+export function normalizeChipRefreshEps(input?: unknown): number[] {
+  if (!Array.isArray(input)) return [...DEFAULT_CHIP_REFRESH_EPS];
+  const valid = input
+    .map((v) => Number(v))
+    .filter((n) => Number.isInteger(n) && n >= 2 && n <= 30);
+  return [...new Set(valid)].sort((a, b) => a - b).slice(0, 4);
+}
+export function chipRoundIndex(
+  epId: string | number,
+  refreshEps: number[] = DEFAULT_CHIP_REFRESH_EPS,
+): number {
+  const n = +epId;
+  const eps = normalizeChipRefreshEps(refreshEps);
+  let idx = 0;
+  for (const r of eps) if (n >= r) idx++;
+  return Math.min(4, idx);
+}
+export const chipRoundPrefix = (
+  epId: string | number,
+  refreshEps: number[] = DEFAULT_CHIP_REFRESH_EPS,
+) => ["A", "B", "C", "D", "E"][chipRoundIndex(epId, refreshEps)];
+export const chipRoundLabel = (
+  epId: string | number,
+  refreshEps: number[] = DEFAULT_CHIP_REFRESH_EPS,
+) => ["Round I", "Round II", "Round III", "Round IV", "Round V"][
+  chipRoundIndex(epId, refreshEps)
+];
+export function formatRefreshEps(
+  refreshEps: number[] = DEFAULT_CHIP_REFRESH_EPS,
+): string {
+  const eps = normalizeChipRefreshEps(refreshEps);
+  if (!eps.length) return "";
+  if (eps.length === 1) return "episode " + eps[0];
+  return (
+    "episodes " + eps.slice(0, -1).join(", ") + " and " + eps[eps.length - 1]
+  );
+}
 export const lock = (e: Episode) =>
-  e.lock?.toMillis?.() ?? Date.parse(e.date + "T20:00Z");
-export const key = (e: Episode, c: string) =>
-  (c === chips[4] ? "S" : +e.id <= 5 ? "A" : "B") + chips.indexOf(c);
+  typeof e.lock === "number"
+    ? e.lock
+    : (e.lock?.toMillis?.() ?? Date.parse(e.date + "T20:00Z"));
+const ukPartsFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/London",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export function ukDateTimeToMillis(date: string, hhmm = "20:00"): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const t = /^(\d{2}):(\d{2})$/.exec(hhmm || "20:00");
+  if (!m || !t) return Date.parse(date + "T20:00Z");
+  const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]);
+  const read = (ms: number) => {
+    const out: Record<string, number> = {};
+    for (const p of ukPartsFmt.formatToParts(ms)) {
+      if (p.type !== "literal") out[p.type] = +p.value;
+    }
+    return Date.UTC(out.year, out.month - 1, out.day, out.hour % 24, out.minute);
+  };
+  const first = guess - (read(guess) - guess);
+  return first - (read(first) - guess);
+}
+export function millisToUkTime(ms: number): string {
+  const out: Record<string, string> = {};
+  for (const p of ukPartsFmt.formatToParts(ms)) {
+    if (p.type !== "literal") out[p.type] = p.value;
+  }
+  const hh = out.hour === "24" ? "00" : out.hour || "20";
+  return `${hh}:${out.minute || "00"}`;
+}
+export const key = (
+  e: Episode,
+  c: string,
+  refreshEps: number[] = DEFAULT_CHIP_REFRESH_EPS,
+) =>
+  (c === chips[4] ? "S" : chipRoundPrefix(e.id, refreshEps)) + chips.indexOf(c);
 export const names = (p: PickRow, k: string) =>
   [
     k === "ban" ? p.ban : p.kill,

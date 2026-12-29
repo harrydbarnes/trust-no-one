@@ -1115,3 +1115,142 @@ test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExi
     await env.cleanup();
   }
 });
+
+test("config/settings chipRefreshEps validates schema and controls chip rounds A-E", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    const adminDb = env.authenticatedContext("adm").firestore();
+    const playerDb = env.authenticatedContext("plr").firestore();
+    const anonDb = env.unauthenticatedContext().firestore();
+    const ep = (offset) => ({
+      lock: new Date(Date.now() + offset),
+      final: false,
+      closed: false,
+    });
+    await env.withSecurityRulesDisabled(async (c) => {
+      const d = c.firestore();
+      await setDoc(doc(d, "admins/adm"), { ok: true });
+      await setDoc(doc(d, "config/cast"), { names: ["A", "B", "C", "D"] });
+      for (const n of ["1", "5", "6", "10", "14", "18"]) {
+        await setDoc(doc(d, "episodes/" + n), ep(60000));
+      }
+      for (const prev of ["4", "5", "9", "13", "17"]) {
+        await setDoc(doc(d, "results/" + prev), { ban: ["C"], kill: ["D"] });
+      }
+    });
+    const prepEp = (n) =>
+      env.withSecurityRulesDisabled(async (c) => {
+        await setDoc(doc(c.firestore(), "players/plr"), {
+          uid: "plr",
+          seen: n - 1,
+        });
+      });
+
+    // Auth & schema checks
+    await assertFails(getDoc(doc(anonDb, "config/settings")));
+    await assertSucceeds(getDoc(doc(playerDb, "config/settings")));
+    await assertFails(
+      setDoc(doc(playerDb, "config/settings"), { chipRefreshEps: [6] }),
+    );
+    await assertFails(setDoc(doc(adminDb, "config/settings"), {}));
+    await assertFails(
+      setDoc(doc(adminDb, "config/settings"), {
+        chipRefreshEps: [6],
+        extra: true,
+      }),
+    );
+    await assertFails(
+      setDoc(doc(adminDb, "config/settings"), { chipRefreshEps: [1] }),
+    );
+    await assertFails(
+      setDoc(doc(adminDb, "config/settings"), { chipRefreshEps: [31] }),
+    );
+    await assertFails(
+      setDoc(doc(adminDb, "config/settings"), { chipRefreshEps: [10, 6] }),
+    );
+    await assertFails(
+      setDoc(doc(adminDb, "config/settings"), { chipRefreshEps: [6, 6] }),
+    );
+    await assertFails(
+      setDoc(doc(adminDb, "config/settings"), {
+        chipRefreshEps: [4, 8, 12, 16, 20],
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(adminDb, "config/settings"), { chipRefreshEps: [] }),
+    );
+    await assertSucceeds(
+      setDoc(doc(adminDb, "config/settings"), {
+        chipRefreshEps: [6, 10, 14, 18],
+      }),
+    );
+    await assertFails(deleteDoc(doc(adminDb, "config/settings")));
+
+    const writeChipPick = (e, prefix) => {
+      const token = prefix + "0";
+      const w = writeBatch(playerDb);
+      w.set(doc(playerDb, "episodes/" + e + "/picks/plr"), {
+        ban: "A",
+        kill: "B",
+        offer: "",
+        original: [],
+        removed: 0,
+        count: 0,
+        chip: "Dagger",
+        target: "ban",
+        token,
+        last: [],
+        stake: 0,
+        side: "Faithful",
+      });
+      w.set(doc(playerDb, "episodes/" + e + "/hidden/plr"), { active: false });
+      w.set(doc(playerDb, "players/plr/chips/" + token), { e });
+      return w.commit();
+    };
+    await prepEp(5);
+    await assertFails(writeChipPick("5", "B"));
+    await assertSucceeds(writeChipPick("5", "A"));
+    await prepEp(6);
+    await assertFails(writeChipPick("6", "A"));
+    await assertSucceeds(writeChipPick("6", "B"));
+    await prepEp(10);
+    await assertSucceeds(writeChipPick("10", "C"));
+    await prepEp(14);
+    await assertSucceeds(writeChipPick("14", "D"));
+    await prepEp(18);
+    await assertSucceeds(writeChipPick("18", "E"));
+
+    // Poisoned Chalice stays once per series even across refresh boundary
+    const writeChalice = (e) => {
+      const w = writeBatch(playerDb);
+      w.set(doc(playerDb, "episodes/" + e + "/picks/plr"), {
+        ban: "A",
+        kill: "B",
+        offer: "",
+        original: [],
+        removed: 0,
+        count: 0,
+        chip: "",
+        target: "ban",
+        token: "",
+        last: [],
+        stake: 0,
+        side: "Faithful",
+      });
+      w.set(doc(playerDb, "episodes/" + e + "/hidden/plr"), { active: true });
+      w.set(doc(playerDb, "players/plr/chips/S4"), { e });
+      return w.commit();
+    };
+    await prepEp(5);
+    await assertSucceeds(writeChalice("5"));
+    await prepEp(10);
+    await assertFails(writeChalice("10"));
+  } finally {
+    await env.cleanup();
+  }
+});
+

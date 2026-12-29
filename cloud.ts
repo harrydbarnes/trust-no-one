@@ -26,7 +26,16 @@ import {
   serverTimestamp,
   Timestamp,
 } from "firebase/firestore";
-import { chips, key, lock, day, type Episode, type PickRow } from "./engine";
+import {
+  chips,
+  DEFAULT_CHIP_REFRESH_EPS,
+  key,
+  lock,
+  day,
+  normalizeChipRefreshEps,
+  type Episode,
+  type PickRow,
+} from "./engine";
 
 const app = initializeApp(JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG));
 const auth = initializeAuth(app, {
@@ -570,11 +579,12 @@ export async function load(target: any) {
       return false;
     }
   }
-  const [members, eps, cast, cfg, seriesAdmin, leagueDoc, hostDoc] =
+  const [members, eps, cast, settings, cfg, seriesAdmin, leagueDoc, hostDoc] =
     await Promise.all([
       list(scope(leagueId, "players")),
       list("episodes"),
       read("config/cast"),
+      read("config/settings").catch(() => undefined),
       leagueId ? Promise.resolve(undefined) : read("config/private"),
       read("admins/" + uid),
       leagueId ? read("leagues/" + leagueId) : Promise.resolve(undefined),
@@ -610,6 +620,7 @@ export async function load(target: any) {
     submitted,
     code: leagueId ? leagueDoc?.code || acc?.code || "" : cfg?.code || "",
     cast: cast?.names || [],
+    chipRefreshEps: normalizeChipRefreshEps(settings?.chipRefreshEps),
     players: Object.keys(members).filter((i) => members[i].uid !== null),
     late: Object.keys(members).filter(
       (i) =>
@@ -708,12 +719,13 @@ export async function save(
   p: PickRow,
   old?: PickRow,
   leagueId = "",
+  refreshEps: number[] = DEFAULT_CHIP_REFRESH_EPS,
 ) {
   let w = writeBatch(db),
     prefix = scope(leagueId, "episodes/" + e.id),
     hidden = p.chip === chips[4],
     ledger = scope(leagueId, "players/" + i + "/chips/");
-  let token = p.chip && !hidden ? key(e, p.chip) : "";
+  let token = p.chip && !hidden ? key(e, p.chip, refreshEps) : "";
   w.set(ref(prefix + "/picks/" + i), {
     ...p,
     chip: hidden ? "" : p.chip,
@@ -722,8 +734,8 @@ export async function save(
   w.set(ref(prefix + "/hidden/" + i), { active: hidden });
   w.update(ref(scope(leagueId, "players/" + i)), { submittedEp: e.id });
   if (old?.chip && old.chip !== p.chip)
-    w.delete(ref(ledger + key(e, old.chip)));
-  if (p.chip) w.set(ref(ledger + key(e, p.chip)), { e: e.id });
+    w.delete(ref(ledger + key(e, old.chip, refreshEps)));
+  if (p.chip) w.set(ref(ledger + key(e, p.chip, refreshEps)), { e: e.id });
   await w.commit();
 }
 
@@ -731,6 +743,11 @@ export const seen = (id: string, n: number, leagueId = "") =>
   updateDoc(ref(scope(leagueId, "players/" + id)), { seen: n });
 
 export const put = (path: string, data: any) => setDoc(ref(path), data);
+
+export const saveSettings = (chipRefreshEps: number[]) =>
+  put("config/settings", {
+    chipRefreshEps: normalizeChipRefreshEps(chipRefreshEps),
+  });
 
 export const saveGameScore = (
   date: string,
@@ -740,8 +757,15 @@ export const saveGameScore = (
   leagueId = "",
 ) => put(scope(leagueId, "games/" + date + "/scores/" + id + "_" + game), row);
 
-export const schedule = (e: Episode) =>
-  put("episodes/" + e.id, { ...e, lock: Timestamp.fromMillis(lock(e)) });
+export const schedule = (e: Episode) => {
+  const cleanNote = (e.note || "").trim().slice(0, 280);
+  const { note: _drop, ...rest } = e;
+  return put("episodes/" + e.id, {
+    ...rest,
+    lock: Timestamp.fromMillis(lock(e)),
+    ...(cleanNote ? { note: cleanNote } : {}),
+  });
+};
 
 export async function rotate(
   code: string,
@@ -810,6 +834,7 @@ export function observe(
   scores: (rows: any[]) => void,
   offline: () => void,
   roster: (submitted: Record<string, string>, players: string[]) => void,
+  onSync?: () => void,
 ) {
   const today = day(Date.now());
   const leagueId: string = s.leagueId || "";
@@ -832,12 +857,14 @@ export function observe(
   };
   const sorted = (eps: any[]) =>
     eps
-      .map(({ id, date, final, closed, noBan }) => [
-        id,
-        date,
-        final,
-        closed,
-        !!noBan,
+      .map((ep) => [
+        ep.id,
+        ep.date,
+        ep.final,
+        ep.closed,
+        !!ep.noBan,
+        lock(ep),
+        ep.note || "",
       ])
       .sort();
   const dates = compare(sorted(s.eps)),
@@ -847,8 +874,10 @@ export function observe(
       collection(db, "episodes"),
       options,
       (x) => {
-        if (!x.metadata.fromCache && !x.metadata.hasPendingWrites)
+        if (!x.metadata.fromCache && !x.metadata.hasPendingWrites) {
+          onSync?.();
           dates(sorted(x.docs.map((d) => d.data())));
+        }
       },
       offline,
     ),
@@ -859,6 +888,7 @@ export function observe(
       options,
       (x) => {
         if (!x.metadata.fromCache && !x.metadata.hasPendingWrites) {
+          onSync?.();
           const active = x.docs.filter((d) => d.data().uid !== null);
           roster(
             Object.fromEntries(
@@ -879,6 +909,7 @@ export function observe(
   );
   const watchedPaths = [
     "config/cast",
+    "config/settings",
     leagueId ? "leagues/" + leagueId : "config/private",
     ...s.eps.slice(0, s.seen).map((e: Episode) => "results/" + e.id),
   ];
@@ -886,25 +917,31 @@ export function observe(
     const checkVal = compare(
       name === "config/cast"
         ? s.cast
-        : name === "config/private" || name === "leagues/" + leagueId
-          ? s.code
-          : s.rs[name.split("/")[1]],
+        : name === "config/settings"
+          ? normalizeChipRefreshEps(s.chipRefreshEps)
+          : name === "config/private" || name === "leagues/" + leagueId
+            ? s.code
+            : s.rs[name.split("/")[1]],
     );
     stops.push(
       onSnapshot(
         ref(name),
         options,
         (x) => {
-          if (!x.metadata.fromCache && !x.metadata.hasPendingWrites)
+          if (!x.metadata.fromCache && !x.metadata.hasPendingWrites) {
+            onSync?.();
             checkVal(
               name === "config/cast"
                 ? x.data()?.names || []
-                : name === "config/private" || name === "leagues/" + leagueId
-                  ? x.data()?.code
-                  : x.data(),
+                : name === "config/settings"
+                  ? normalizeChipRefreshEps(x.data()?.chipRefreshEps)
+                  : name === "config/private" || name === "leagues/" + leagueId
+                    ? x.data()?.code
+                    : x.data(),
             );
+          }
         },
-        offline,
+        name === "config/settings" ? () => {} : offline,
       ),
     );
   }
@@ -913,8 +950,10 @@ export function observe(
       collection(db, scope(leagueId, "games/" + today + "/scores")),
       options,
       (x) => {
-        if (!x.metadata.hasPendingWrites && !x.metadata.fromCache)
+        if (!x.metadata.hasPendingWrites && !x.metadata.fromCache) {
+          onSync?.();
           scores(x.docs.map((d) => d.data()));
+        }
       },
       offline,
     ),

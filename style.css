@@ -2055,3 +2055,314 @@ dialog::backdrop {
 .formStatus button {
   min-height: 44px;
 }
+
+/* Freshness badge (no refresh button) */
+.freshBadge {
+  margin: -4px 0 12px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.freshBadge > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  min-height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 184, 153, 0.35);
+  background: rgba(23, 46, 43, 0.72);
+  color: #b9d9c8;
+  font-size: 0.78rem;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.freshBadge > summary::-webkit-details-marker {
+  display: none;
+}
+.freshDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7eb899;
+  flex-shrink: 0;
+}
+.freshBadge.is-stale > summary {
+  border-color: rgba(224, 179, 92, 0.55);
+  color: #f0d28d;
+}
+.freshBadge.is-stale .freshDot {
+  background: #e0b35c;
+}
+.freshBadge > p {
+  margin: 6px 2px 0;
+  font-size: 0.8rem;
+  color: #b9c5c2;
+}
+
+/* Commissioner note */
+.commNote {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--gold);
+  border-radius: 0 10px 10px 0;
+  background: rgba(31, 58, 54, 0.82);
+}
+.commNote .eyebrow {
+  margin-bottom: 4px;
+}
+.commNote p {
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+/* Home standings peek */
+.peekHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.peekHead strong {
+  color: var(--gold);
+  font-size: 0.9rem;
+}
+.peekBoard {
+  margin: 0 0 8px;
+}
+.peekBoard li.peekBreak {
+  justify-content: center;
+  padding: 2px 0;
+  border: 0;
+  opacity: 0.6;
+}
+
+/* Slim segmented points-source split bar */
+.splitBar {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+  margin: 6px 0 8px;
+  background: rgba(236, 231, 220, 0.12);
+}
+.splitBar span {
+  display: block;
+  min-width: 4px;
+}
+.seg-ep {
+  background: #7eb899;
+}
+.seg-chip {
+  background: #d9c59c;
+}
+.seg-series {
+  background: #9db6d6;
+}
+.splitLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.8rem;
+  color: #cdd6d3;
+  margin-bottom: 8px;
+}
+.splitLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.splitLegend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.splitNote {
+  margin: 0 0 10px;
+  font-size: 0.78rem;
+  color: #aab9b5;
+}
+
+/* Grouped points breakdown accordion */
+.bdAccordion {
+  display: grid;
+  gap: 8px;
+}
+.bdAccordion > details {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(20, 38, 36, 0.75);
+}
+.bdAccordion > details > summary {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bdAccordion > details > summary > strong {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.bdAccordion > details > summary::-webkit-details-marker {
+  display: none;
+}
+.bdAccordion > details > summary::before {
+  content: "▸";
+  display: inline-block;
+  flex-shrink: 0;
+  color: var(--gold);
+  transition: transform 0.2s;
+}
+.bdAccordion > details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.bdAccordion > details > summary > span {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.modTag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  border: 1px solid rgba(217, 197, 156, 0.45);
+  color: var(--gold);
+  background: rgba(217, 197, 156, 0.12);
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bdAccordion > details::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition: block-size 0.25s ease-in-out, content-visibility 0.25s ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+  .bdAccordion > details:not([open])::details-content {
+    block-size: 0;
+  }
+}
+
+/* Interactive episode progress chart */
+.chartHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.chartHead h2 {
+  margin: 0;
+}
+.modeSwitch {
+  display: inline-flex;
+  gap: 6px;
+}
+.chartWrap {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #0f1d1c;
+}
+.chartWrap canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.chartTip {
+  margin: 8px 0 6px;
+  font-size: 0.84rem;
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+.chartFoot {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chartFoot details {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+}
+.chartDataRows {
+  margin-top: 6px;
+}
+
+/* Share preview modal dialog */
+dialog.shareDialog {
+  width: min(94vw, 520px);
+  max-height: 92dvh;
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #0f1d1c;
+  color: #ece7dc;
+}
+dialog.shareDialog::backdrop {
+  background: rgba(5, 10, 10, 0.72);
+  backdrop-filter: blur(2px);
+}
+dialog.shareDialog .dialogHead h3 {
+  margin: 0;
+}
+.shareModes {
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.spoilerNote {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(224, 179, 92, 0.12);
+  border: 1px solid rgba(224, 179, 92, 0.35);
+  color: #f0d28d;
+  font-size: 0.82rem;
+}
+.shareCanvasWrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+#shareCanvas {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+@media (max-width: 360px) {
+  .freshBadge > summary {
+    font-size: 0.74rem;
+    padding: 4px 9px;
+  }
+  dialog.shareDialog {
+    padding: 12px;
+  }
+  dialog.shareDialog .chips button {
+    padding: 8px 10px;
+    font-size: 0.82rem;
+  }
+}
+
