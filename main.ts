@@ -830,7 +830,7 @@ function picks() {
              .join(""),
        )
      : panel(
-         "<h2>Play a chip</h2><p>Choose None to save without a chip for later. Standard chips refresh in episode 6.</p>" +
+         "<h2>Play a chip</h2><p>Tap a selected chip again to deselect and save it for later. Standard chips refresh in episode 6.</p>" +
            sel(
              "chip",
              "Choose a chip",
@@ -3499,7 +3499,7 @@ function grids() {
       }
       label.after(box);
     });
-  // Quick-tap pills for Original Traitors count (3/4/Other) and Traitors removed (3..7/Other)
+  // Quick-tap pills for Original Traitors count (3/4/5/Other) and Traitors removed (3..7/Other)
   app
     .querySelectorAll<HTMLInputElement>(
       "#picks input:is([name=count], [name=removed]):not([data-grid])",
@@ -3507,7 +3507,7 @@ function grids() {
     .forEach((el) => {
       el.dataset.grid = "1";
       const presets =
-        el.name === "count" ? ["3", "4"] : ["3", "4", "5", "6", "7"];
+        el.name === "count" ? ["3", "4", "5"] : ["3", "4", "5", "6", "7"];
       const box = document.createElement("div");
       box.className = "chips numPills";
       box.setAttribute("role", "group");

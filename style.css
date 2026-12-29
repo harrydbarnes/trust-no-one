@@ -324,7 +324,7 @@ nav .active {
 }
 #toast:not(:empty) {
   position: fixed;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   background: #ece7dc;
@@ -852,7 +852,7 @@ main nav.primaryNav {
     bottom: calc(66px + env(safe-area-inset-bottom, 0px));
   }
   body:has(main nav.primaryNav) #toast:not(:empty) {
-    bottom: 150px;
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
   }
   main nav.primaryNav button {
     min-width: 0;
@@ -1646,11 +1646,11 @@ dialog::backdrop {
   border-color: #85c2ac;
 }
 .tiles button {
-  font-size: clamp(0.72rem, 2.6vw, 0.98rem);
-  padding: 5px 2px;
+  font-size: clamp(0.76rem, 2.7vw, 0.98rem);
+  padding: 5px 4px;
   min-height: 45px;
 }
-@media (min-width: 375px) and (max-width: 629px) {
+@media (min-width: 480px) and (max-width: 629px) {
   .tiles {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -1725,10 +1725,10 @@ dialog::backdrop {
   background: none;
 }
 .dialogClose {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   font-size: 24px;
   line-height: 1;
@@ -1787,8 +1787,8 @@ dialog::backdrop {
   margin: 8px 0 10px;
 }
 .chipPreview button {
-  min-height: 36px;
-  padding: 5px 10px;
+  min-height: 44px;
+  padding: 6px 12px;
   font-size: 13px;
   border-radius: 999px;
 }
@@ -1812,16 +1812,17 @@ dialog::backdrop {
 }
 .storyNav .storyPrev,
 .storyNav .storyNext {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 12px;
   font-size: 14px;
 }
 .storyDots {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
 .storyDot {
+  position: relative;
   width: 10px;
   height: 10px;
   min-width: 10px;
@@ -1831,6 +1832,11 @@ dialog::backdrop {
   background: #31504c;
   border: 0;
   transition: width 0.2s, background 0.2s;
+}
+.storyDot::after {
+  content: "";
+  position: absolute;
+  inset: -14px -5px;
 }
 .storyDot.active {
   width: 22px;

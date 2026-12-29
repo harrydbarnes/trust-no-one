@@ -279,7 +279,7 @@ const key = () => prefix + mode;
 const persist = () =>
   localStorage.setItem(key(), JSON.stringify({ ...x, t: Date.now() }));
 const field = (limit: number) =>
-  `<form id="puzzle"><label>Your word<input name="word" maxlength="${limit}" required pattern="[a-zA-Z]+" autocomplete="off"></label><button class="primary">Submit word</button></form>`;
+  `<form id="puzzle"><label>Your word<input name="word" maxlength="${limit}" required pattern=" *[a-zA-Z]+ *" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></label><button class="primary">Submit word</button></form>`;
 function hints(guess: string) {
   let letters = words[idx].split(""),
     a = guess.split(""),
@@ -686,7 +686,8 @@ export async function play(
   if (v === "submit") {
     let w = document
       .querySelector<HTMLInputElement>("[name=word]")!
-      .value.toLowerCase();
+      .value.trim()
+      .toLowerCase();
     if (x.guesses.includes(w)) throw Error("Already guessed.");
     if (mode === "Cipher") {
       if (w.length !== 5) throw Error("Use five letters.");
