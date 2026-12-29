@@ -854,6 +854,9 @@ main nav.primaryNav {
   body:has(main nav.primaryNav) #toast:not(:empty) {
     bottom: calc(150px + env(safe-area-inset-bottom, 0px));
   }
+  body:has(main nav.primaryNav):has(.savebar) #toast:not(:empty) {
+    bottom: calc(198px + env(safe-area-inset-bottom, 0px));
+  }
   main nav.primaryNav button {
     min-width: 0;
     padding-inline: 2px;
@@ -1262,6 +1265,20 @@ dialog::backdrop {
   margin: 0;
   padding: 4px 10px;
   font-size: 13px;
+}
+.introStrip .row {
+  margin: 0;
+}
+.epRow {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.epRow span {
+  flex: 1;
+  min-width: 0;
+}
+.epRow button {
+  flex-shrink: 0;
 }
 .numPills {
   margin: 6px 0 8px;

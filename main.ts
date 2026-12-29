@@ -1617,7 +1617,7 @@ function admin() {
         s.eps
           .map(
             (a, i) =>
-              '<div class="row line"><span>Ep ' +
+              '<div class="row line epRow"><span>Ep ' +
               a.id +
               " · " +
               time(a) +
@@ -2457,6 +2457,7 @@ function simulate() {
       kill: e.closed ? [] : cast.slice(1, 2),
     };
   }
+  toast("");
   page = "Picks";
   render();
 }
@@ -3921,7 +3922,7 @@ function grids() {
   syncPickHelpers();
   app
     .querySelectorAll<HTMLInputElement>(
-      "#result input:not([type=number]):not([data-grid])",
+      "#result input:not([type=number]):not([type=checkbox]):not([data-grid])",
     )
     .forEach((el) => {
       el.dataset.grid = "1";
