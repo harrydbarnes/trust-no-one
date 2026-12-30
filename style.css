@@ -1057,6 +1057,21 @@ header #help {
   min-height: 44px;
   padding: 0;
 }
+#help .helpLabel {
+  display: none;
+}
+@media (min-width: 22.5em) {
+  header #help {
+    width: auto;
+    padding: 0 10px;
+  }
+  #help .helpSymbol {
+    display: none;
+  }
+  #help .helpLabel {
+    display: inline;
+  }
+}
 /* How to play */
 dialog#guide {
   width: min(92vw, 520px);
