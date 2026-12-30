@@ -14,17 +14,17 @@ const symbols = {
 const icon = (k: keyof typeof symbols) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${symbols[k]}"/></svg>`;
 const awards = {
-  original: ["Each starting Traitor", "+10"],
+  original: ["Each starting Traitor", "+5"],
   ban: ["Correct banishment", "+10"],
   kill: ["Correct murder", "+10"],
   rare: ["Rare pick (Lone Wolf)", "+5 extra"],
   offer: ["Correct recruitment pick", "+20"],
   shield: ["Correct Shield winner", "+5"],
-  twist: ["Each correct twist", "+5"],
+  twist: ["Each correct twist", "+3"],
   set: ["All starting Traitors, no extras", "+10 extra"],
   count: ["Correct starting count", "+5"],
-  removed: ["Traitors removed by the Final", "+20"],
-  close: ["One away from the total", "+10"],
+  removed: ["Traitors removed by the Final", "+10"],
+  close: ["One away from the total", "+5"],
 };
 const points = (...keys: (keyof typeof awards)[]) =>
   `<dl class="pointList">${keys.map((k) => `<div><dt>${awards[k][0]}</dt><dd>${awards[k][1]}</dd></div>`).join("")}</dl>`;
@@ -38,14 +38,14 @@ const previews = [
   [
     "split",
     "Pick two names for one outcome.",
-    "Either right · +5 pts",
+    "Either right · +7 pts",
     "A rare correct pick earns another 5. Only one counts.",
   ],
   [
     "sweep",
     "Call both the murder and banishment.",
-    "20 → 60 pts",
-    "Get both right for 60, including rare bonuses. Getting just one right scores normally.",
+    "20 → 40 pts",
+    "Get both right for a +20 bonus (plus any rare bonuses). Getting just one right scores normally.",
   ],
   [
     "rival",
@@ -57,7 +57,7 @@ const previews = [
     "cup",
     "Halve everyone else’s episode points (secret chip).",
     "Rivals’ 20 → 10 pts",
-    "Get either banishment or murder right to cut other players’ positive episode scores in half (rounded down). Successful Chalice players are safe.",
+    "Get either banishment or murder right to cut other players’ positive episode scores in half (capped at 15 pts lost, rounded in their favour). Successful Chalice players are safe.",
   ],
 ] as const;
 const gameIcon = (path: string) =>
@@ -158,7 +158,7 @@ export function guideDeck(
  <article class="storySlide storyFinal">
  <h2>${icon("crown")}Win the Round Table</h2>
  <h3>League Champion</h3><p>Finish with the most prediction points across the series to win your league.</p>
- <h3>The Final</h3><p>Wager up to <strong>20 points</strong> on the winning side, and optionally pick up to two prize winners (<strong>+15</strong> right, <strong>−5</strong> wrong).</p>
+ <h3>The Final</h3><p>Wager up to <strong>15 points</strong> on the winning side, and optionally pick up to two prize winners (<strong>+10</strong> right, <strong>−5</strong> wrong).</p>
  <p class="guideHint">Want more bragging rights between episodes? Chase the separate <strong>Games Champion</strong> trophy in the daily Castle Trials.</p>
  </article></div>
  <div class="storyNav"><button type="button" class="quiet storyPrev" disabled>Back</button>
@@ -190,12 +190,12 @@ export function fullRules(eps: number[], deadline: string) {
       "Chips and refunds",
       `<p>Play at most one chip per regular episode (not the Final or episodes without departures). Each standard chip is available once per round. ${refresh(eps)} Poisoned Chalice is available once per series.</p>
  ${previews.map((_, i) => chipExample(i)).join("")}
- <p>Chalice halves gains once, rounding down. Multiple Chalices don’t stack. Series points and negative scores are safe.</p>
+ <p>Chalice halves gains once, capped at 15 points lost and rounded in the affected player’s favour. Multiple Chalices don’t stack. Series points and negative scores are safe.</p>
  <h3>Voided picks</h3><p>Dagger and Split Vote return if their outcome is void. Betrayal returns if there’s no banishment. Clean Sweep returns if either departure is void. Chalice returns if both are void.</p>`,
     ),
     section(
       "The Final",
-      `<p>Wagers replace chips. Back the Faithful or Traitors with up to 20 of your available points. Gain your stake if right, lose it if wrong. Stake zero to sit out.</p><p>Choose up to two prize winners separately. Each correct pick earns 15 and each miss costs 5.</p>`,
+      `<p>Wagers replace chips. Back the Faithful or Traitors with up to 15 of your available points. Gain your stake if right, lose it if wrong. Stake zero to sit out.</p><p>Choose up to two prize winners separately. Each correct pick earns 10 and each miss costs 5.</p>`,
     ),
     section(
       "Daily games",
@@ -203,7 +203,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Joining late",
-      `<p>Catch up first. You can’t enter locked episodes. Your first estimate of Traitors removed earns half points at the Final, 10 for an exact match or 5 if one away.</p><p>Future picks score normally.</p>`,
+      `<p>Catch up first. You can’t enter locked episodes. Your first estimate of Traitors removed earns half points at the Final, 5 for an exact match or 2 if one away.</p><p>Future picks score normally.</p>`,
     ),
     section(
       "Deadlines and spoilers",

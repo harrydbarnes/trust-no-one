@@ -865,9 +865,9 @@ function twistOutcome(k: TwistKey) {
 const info = [
   "Double one pick. Lose 5 if wrong.",
   "Add a second name to one pick. Either earns 5.",
-  "Triple both picks if both are right (capped at 60 pts, including rare bonuses).",
+  "Get both banishment and murder right for a +20 bonus (40 pts, plus any rare bonuses).",
   "Steal 5 if you call the banishment and your rival misses (victims lose at most 10 per episode).",
-  "Get either pick right to halve other players’ positive episode scores (rounded down). Once per series.",
+  "Get either pick right to halve other players’ positive episode scores (capped at 15 pts lost, rounded in their favour). Once per series.",
 ];
 // Only the player's own form fields stay on this device. Never submit on restore.
 type Draft = {
@@ -1250,7 +1250,7 @@ function epWelcomeBanner(e: Episode) {
       "Welcome to Episode 1. There’s usually no banishment or murder in the first episode, so you’re predicting the starting Traitors and series twists today.";
   } else if (e.final) {
     msg =
-      "Welcome to the Final. Chips are replaced by your All In wager (up to 20 pts) and optional prize winner picks.";
+      "Welcome to the Final. Chips are replaced by your All In wager (up to 15 pts) and optional prize winner picks.";
   } else if (e.noBan && e.closed) {
     msg = `Welcome to Episode ${e.id}. Banishment and murder picks are closed tonight; only optional recruitment is open.`;
   } else if (e.noBan) {
@@ -1396,7 +1396,7 @@ function picks() {
          panel(
            '<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2>' +
              `<p class="reassure">Nobody knows yet. Go with your gut. You can change everything until <strong>${esc(fmtLockTime(lock(e)))}</strong>. Later episodes are much quicker.</p>` +
-             '<p>First, how many starting Traitors will be picked at the start? <strong>5 pts</strong> for the right count, <strong>10 pts</strong> per right name, and <strong>+10</strong> for all of them.</p>' +
+             '<p>First, how many starting Traitors will be picked at the start? <strong>5 pts</strong> for the right count, <strong>5 pts</strong> per right name, and <strong>+10</strong> for all of them.</p>' +
              `<div class="countRow" role="group" aria-label="Number of starting Traitors">${[3, 4, 5]
                .map(
                  (n) =>
@@ -1426,7 +1426,7 @@ function picks() {
              '<div class="grid">' +
              input(
                "removed",
-               "Total Traitors removed by the end · 20 pts, 10 if one out",
+               "Total Traitors removed by the end · 5 pts, 2 if one out",
                p.removed,
                'type="number" min="0" max="50" required',
              ) +
@@ -1441,7 +1441,7 @@ function picks() {
          "Twists",
          "twists",
          panel(
-           '<div class="eyebrow">Series twists · +5 each, 0 wrong</div><h2>What twists are coming?</h2><p>Locked before Episode 1 airs. Unrevealed twists stay redacted until you catch up.</p><div class="twistGrid">' +
+           '<div class="eyebrow">Series twists · +3 each, 0 wrong</div><h2>What twists are coming?</h2><p>Locked before Episode 1 airs. Unrevealed twists stay redacted until you catch up.</p><div class="twistGrid">' +
              twistList
                .map(
                  (t) =>
@@ -1466,7 +1466,7 @@ function picks() {
            "<h2>Late arrival</h2>" +
              input(
                "removed",
-               "Total Traitors removed by the end · 10 pts, 5 if one out",
+               "Total Traitors removed by the end · 5 pts, 2 if one out",
                p.removed,
                'type="number" min="0" max="50" required',
              ),
@@ -1540,14 +1540,14 @@ function picks() {
              ) +
              input(
                "stake",
-               "Stake · up to " + Math.max(0, Math.min(points, 20)) + " points",
+               "Stake · up to " + Math.max(0, Math.min(points, 15)) + " points",
                p.stake,
                'type="number" required min="0" max="' +
-                 Math.max(0, Math.min(points, 20)) +
+                 Math.max(0, Math.min(points, 15)) +
                  '"',
              ) +
              '<p id="stakePreview" aria-live="polite"></p>' +
-             "<p>Last Ones Standing · +15 per winner, −5 per miss</p>" +
+             "<p>Last Ones Standing · +10 per winner, −5 per miss</p>" +
              [0, 1]
                .map((i) =>
                  sel("last" + i, "Prize winner " + (i + 1), cast, p.last[i]),
@@ -1703,10 +1703,10 @@ function extras() {
     k = chips.indexOf(c);
   const examples = [
     "Double one pick’s points: 10 becomes 20, or 15 becomes 30 if rare. A miss costs 5.",
-    "Pick two different names for one outcome. Either right earns 5, plus 5 if rare.",
-    "Get both banishment and murder right to triple them (capped at 60 pts, including rare bonuses). Getting just one right scores normally.",
+    "Pick two different names for one outcome. Either right earns 7, plus 5 if rare.",
+    "Get both banishment and murder right for a +20 bonus (40 pts, plus any rare bonuses). Getting just one right scores normally.",
     "Pick a league rival. If you call the banishment right and they play but miss it, you steal 5 points from them (victims lose at most 10 pts per episode).",
-    "Secret chip, once per series. Get either pick right to halve other players’ positive episode scores (rounded down). Successful Chalice players are safe and multiple Chalices don’t stack.",
+    "Secret chip, once per series. Get either pick right to halve other players’ positive episode scores (capped at 15 pts lost, rounded in their favour). Successful Chalice players are safe and multiple Chalices don’t stack.",
   ];
   box.innerHTML =
     (k >= 0

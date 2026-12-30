@@ -390,23 +390,17 @@ export function tally(
               ),
           );
           s.lone += +rare;
-          let base = split ? 5 : 10;
+          let base = split ? 7 : 10;
           addOrd(category + (split ? " · Split Vote" : ""), base);
           bmPoints += base;
           if (rare) {
             addOrd("Lone Wolf · " + category, 5);
             bmPoints += 5;
           }
-          let multiplier = dagger ? 2 : p.chip === chips[2] && b && m ? 3 : 1;
-          if (multiplier > 1) {
-            let bonus = (base + (rare ? 5 : 0)) * (multiplier - 1);
-            if (p.chip === chips[2] && b && m && bmPoints + bonus > 60) {
-              bonus = Math.max(0, 60 - bmPoints);
-            }
-            if (bonus > 0) {
-              addOrd(p.chip + " · " + category, bonus);
-              bmPoints += bonus;
-            }
+          if (dagger) {
+            const bonus = base + (rare ? 5 : 0);
+            addOrd(p.chip + " · " + category, bonus);
+            bmPoints += bonus;
           }
         } else
           addOrd(
@@ -414,14 +408,18 @@ export function tally(
             dagger ? -5 : 0,
           );
       }
+      if (p.chip === chips[2] && b && m) {
+        addOrd("Clean Sweep · bonus", 20);
+        bmPoints += 20;
+      }
       if (e.final) {
-        let stake = Math.min(Math.max(0, s.total), 20, p.stake);
+        let stake = Math.min(Math.max(0, s.total), 15, p.stake);
         if (stake)
           addFinal("All In · " + p.side, p.side === r.side ? stake : -stake);
         for (let name of p.last)
           addFinal(
             "Last Ones Standing · " + name,
-            r.last.includes(name) ? 15 : -5,
+            r.last.includes(name) ? 10 : -5,
           );
       }
       epOrd[i] = ordPoints;
@@ -456,19 +454,20 @@ export function tally(
         }
       }
     }
-    // Poisoned Chalice pass: halve non-exempt players' positive episode totals (rounding remaining down)
+    // Poisoned Chalice pass: halve non-exempt players' positive episode totals (capped at 15 lost, rounded in victim's favour)
     for (let i of active) {
       let totalEp = (epOrd[i] || 0) + (epFinalExtra[i] || 0);
       if (poison.length && !poison.includes(i) && totalEp > 0) {
-        const kept = Math.floor(totalEp / 2);
-        const cut = totalEp - kept;
-        scores[i].lines.push({
-          round: e.id,
-          label: "Poisoned Chalice · episode halved",
-          value: -cut,
-        });
-        epOrd[i] = (epOrd[i] || 0) - cut;
-        totalEp = kept;
+        const cut = Math.min(15, Math.floor(totalEp / 2));
+        if (cut > 0) {
+          scores[i].lines.push({
+            round: e.id,
+            label: "Poisoned Chalice · episode halved",
+            value: -cut,
+          });
+          epOrd[i] = (epOrd[i] || 0) - cut;
+          totalEp -= cut;
+        }
       }
       scores[i].log[e.id] = (scores[i].log[e.id] || 0) + totalEp;
       scores[i].formPts += epOrd[i] || 0;
@@ -492,7 +491,7 @@ export function tally(
               " · " +
               hits +
               " correct",
-            10 * hits,
+            5 * hits,
           );
           if (
             hits === r.original.length &&
@@ -508,7 +507,7 @@ export function tally(
           const hadExit =
             seenTwists.has("earlyExit") || epTwists.has("earlyExit");
           if (epTwists.has("earlyReturn")) {
-            const value = p.earlyRemoval === "Returns" ? 5 : 0;
+            const value = p.earlyRemoval === "Returns" ? 3 : 0;
             delta += value;
             s.lines.push({
               round: e.id,
@@ -521,7 +520,7 @@ export function tally(
               : hadExit
                 ? "No return"
                 : "None";
-            const value = p.earlyRemoval === outcome ? 5 : 0;
+            const value = p.earlyRemoval === outcome ? 3 : 0;
             delta += value;
             s.lines.push({
               round: e.id,
@@ -537,17 +536,17 @@ export function tally(
           if (!pick) continue;
           if (seenTwists.has(t.key)) continue;
           if (epTwists.has(t.key)) {
-            const value = pick === "Yes" ? 5 : 0;
+            const value = pick === "Yes" ? 3 : 0;
             delta += value;
             s.lines.push({ round: e.id, label: t.short, value });
           } else if (e.final) {
-            const value = pick === "No" ? 5 : 0;
+            const value = pick === "No" ? 3 : 0;
             delta += value;
             s.lines.push({ round: e.id, label: t.short, value });
           }
         }
         if (e.final) {
-          const value = [20, 10][Math.abs(p.removed - r.removed)] || 0;
+          const value = [10, 5][Math.abs(p.removed - r.removed)] || 0;
           delta += value;
           s.lines.push({ round: "Series", label: "Traitors removed", value });
         }
@@ -557,7 +556,7 @@ export function tally(
         // Late joiners: only the removed count is still unknown, at half value
         const first = episodes.map((a) => picks[a.id]?.[i]).find(Boolean);
         if (first?.removed != null) {
-          const value = [10, 5][Math.abs(first.removed - r.removed)] || 0;
+          const value = [5, 2][Math.abs(first.removed - r.removed)] || 0;
           s.pre += value;
           s.total += value;
           s.lines.push({ round: "Series", label: "Traitors removed", value });
