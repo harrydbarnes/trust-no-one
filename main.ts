@@ -602,7 +602,7 @@ function join() {
       ).replace('class="hero compact"', 'class="hero compact flowStepHero"') +
       `<div class="join">${panel(
         `<p>Give your private league a name. You’ll get a private invite link to share with friends immediately.</p>
-        <form id="createStep1" method="post">${input("leagueName", "League name", newLeagueName, 'required maxlength="60" placeholder="The Barnes Round Table"')}${submit("Continue")}</form>
+        <form id="createStep1" method="post">${input("leagueName", "League name", newLeagueName, 'required maxlength="60" placeholder="The Castle Round Table"')}${submit("Continue")}</form>
         ${btn("flow:home", s.id ? "← Back to league" : "← Back", "quiet")}`,
       )}</div>`
     );
@@ -617,7 +617,7 @@ function join() {
         <p>You’ll automatically become the host of <strong>${esc(newLeagueName)}</strong> so you can invite friends and manage members. Cast, schedule and official results are managed centrally by the Series Administrator, so you only need to run your own league.</p>
         ${cloud?.signedIn() ? `<p class="draftNote"><small>You’re already signed in on this device. Your existing PIN works for this league too.</small></p>` : ""}
         <form id="createStep2" method="post">
-        ${input("id", "Your display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" placeholder="e.g. Harry"')}
+        ${input("id", "Your display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" placeholder="e.g. Alex"')}
         ${cloud?.signedIn() ? "" : input("pin", "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="new-password"')}
         ${cloud?.signedIn() ? "" : `<details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Your PIN lets you sign back in on any device. It’s converted into a secure password on your device before signing in, so nobody else can see it. You’ll also get a personal recovery code.</p></details>`}
         ${submit("Create league")}</form>
