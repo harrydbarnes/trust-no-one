@@ -959,7 +959,7 @@ function remember(form: HTMLFormElement) {
 }
 function restoreOrigGrid(form: HTMLFormElement) {
   const grid = form.querySelector(".origGrid");
-  if (!grid) return;
+  if (!grid && !form.querySelector(".diceBox")) return;
   const rawCount = Number(
     form.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3,
   );
@@ -971,6 +971,14 @@ function restoreOrigGrid(form: HTMLFormElement) {
     b.classList.toggle("active", active);
     b.setAttribute("aria-pressed", String(active));
   });
+  const dice = (form.querySelector<HTMLInputElement>('[name="dice"]')?.value || "")
+    .split(",").map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 30);
+  if (!grid) {
+    renderDiceDisplay(form, dice);
+    const roll = form.querySelector<HTMLButtonElement>("[data-roll-dice]");
+    if (roll && dice.length) roll.textContent = "🎲 Re-roll seats";
+    return;
+  }
   const selected = [0, 1, 2, 3, 4]
     .map(
       (i) =>
@@ -1004,6 +1012,16 @@ function restoreForm() {
     }
   }
   fill(form);
+  // A draft may have been rolled before the cast appeared.
+  if (d?.fields.dice && !("o0" in d.fields) && form.querySelector(".origGrid")) {
+    const rolled = resolveOriginalTraitors({
+      ...empty(), count: Number(d.fields.count), dice: d.fields.dice.split(",").map(Number),
+    }, seatOrder());
+    rolled.names.forEach((name, i) => {
+      const field = form.querySelector<HTMLInputElement>("input[name=o" + i + "]");
+      if (field) field.value = name;
+    });
+  }
   restoreOrigGrid(form);
   extras();
   const box = form.querySelector("#extras");
@@ -1060,7 +1078,7 @@ function summary(e: Episode, p: PickRow) {
                 ? "🎲 Seats " +
                   p.dice.map((n) => "#" + n).join(", ") +
                   " (filled when cast is announced)"
-                : "Not chosen yet (cast pending)";
+                : "No names selected. Edit before the deadline to earn name points.";
             return (
               "<details open><summary>Series predictions</summary>" +
               row("Originals", origLabel) +
@@ -1437,7 +1455,7 @@ function picks() {
                        `<input type="hidden" name="o${i}" value="${esc(selectedOrig[i] || "")}">`,
                    )
                    .join("")
-               : `<div class="diceBox"><p><strong>Cast not announced yet.</strong> Roll the dice to claim ${origCountVal} numbered seats now — when the cast is announced, each seat is filled fairly and automatically, and you can still swap names until the lock.</p><div class="row"><button type="button" class="primary" data-roll-dice="1">${savedDice.length ? "🎲 Re-roll seats" : "🎲 Roll dice for seats"}</button></div><div id="origDiceDisplay" class="diceSeats">${savedDice.length ? savedDice.map((n) => `<span class="diceSeat">Seat #${n}</span>`).join("") : "<small>No seats rolled yet (optional — you can also wait for cast names).</small>"}</div></div>`) +
+               : `<div class="diceBox"><p><strong>Cast not announced yet.</strong> Roll the dice to claim <span id="diceCount">${origCountVal}</span> numbered seats now. When the cast is announced, each seat is filled fairly and automatically, and you can still swap names until the lock.</p><div class="row"><button type="button" class="primary" data-roll-dice="1">${savedDice.length ? "🎲 Re-roll seats" : "🎲 Roll dice for seats"}</button></div><div id="origDiceDisplay" class="diceSeats">${savedDice.length ? savedDice.map((n) => `<span class="diceSeat">Seat #${n}</span>`).join("") : "<small>No seats rolled yet (optional — you can also wait for cast names).</small>"}</div></div>`) +
              '<div class="grid">' +
              input(
                "removed",
@@ -2354,7 +2372,7 @@ function league() {
                           : p.chip,
                         p.extra,
                         p.rival,
-                        p.original.join(", "),
+                        resolveOriginalTraitors(p, seatOrder()).names.join(", "),
                         e.id === "1" &&
                           "Originals " + p.count + " · Removed " + p.removed,
                         ...(e.id === "1"
@@ -3312,7 +3330,7 @@ const labels: Record<string, string> = {
 function movement(e: Episode) {
   const prior = visible().filter((a) => Number(a.id) < Number(e.id));
   const rank = (list: Episode[]) => {
-    const table = tally(s.players, list, s.ps, s.rs, s.games, day(now()));
+    const table = tally(s.players, list, s.ps, s.rs, s.games, day(now()), seatOrder());
     return (
       1 +
       Object.values(table).filter((row) => row.total > table[s.id].total).length
@@ -4668,6 +4686,7 @@ async function form(f: HTMLFormElement) {
         { ...s.rs, [e.id]: r },
         s.games,
         day(now()),
+        seatOrder(),
       );
     const impact = s.players
       .map((i) => cap(i) + " " + before[i].total + " → " + after[i].total)
@@ -4741,6 +4760,7 @@ app.addEventListener("click", (ev) => {
       drop.setAttribute("aria-pressed", "false");
     }
     const diceInput = f.querySelector<HTMLInputElement>('input[name="dice"]');
+    if (diceInput && !diceInput.value) renderDiceDisplay(f, []);
     if (diceInput && diceInput.value) {
       const cur = diceInput.value
         .split(",")
@@ -4751,7 +4771,7 @@ app.addEventListener("click", (ev) => {
       renderDiceDisplay(f, nextDice);
     }
     syncOrigGrid(f);
-    remember(f);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
     return;
   }
   if (targetBtn.dataset.rollDice) {
@@ -4767,7 +4787,7 @@ app.addEventListener("click", (ev) => {
     renderDiceDisplay(f, rolled);
     targetBtn.textContent = "🎲 Re-roll seats";
     updateReviewPanel(f);
-    remember(f);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
     return;
   }
   if (targetBtn.dataset.rollCast) {
@@ -4794,7 +4814,7 @@ app.addEventListener("click", (ev) => {
       b.setAttribute("aria-pressed", String(active));
     });
     syncOrigGrid(f);
-    remember(f);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
     return;
   }
   if (targetBtn.dataset.origPick) {
@@ -4812,7 +4832,7 @@ app.addEventListener("click", (ev) => {
     targetBtn.classList.toggle("active", !active);
     targetBtn.setAttribute("aria-pressed", String(!active));
     syncOrigGrid(f);
-    remember(f);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
     return;
   }
   if (targetBtn.dataset.reviewTarget) {
@@ -4850,6 +4870,8 @@ function rollUniqueSeats(count: number, keep: number[] = [], maxSeat = 22) {
   return out.sort((a, b) => a - b);
 }
 function renderDiceDisplay(f: HTMLFormElement, seats: number[]) {
+  const count = f.querySelector("#diceCount");
+  if (count) count.textContent = f.querySelector<HTMLInputElement>("[name=count]")?.value || "3";
   const box = f.querySelector("#origDiceDisplay");
   if (!box) return;
   box.innerHTML = seats.length
@@ -4889,7 +4911,7 @@ function updateReviewPanel(f: HTMLFormElement) {
   } else if (f.querySelector(".diceBox")) {
     const diceLabel = diceSeats.length
       ? "🎲 " + diceSeats.map((n) => "Seat #" + n).join(", ")
-      : "Waiting for cast";
+      : "No names yet. Roll now or return before lock to earn name points.";
     sections.push(
       `<div class="row line"><span>Original Traitors (${esc(d.count || "3")})</span><strong>${esc(diceLabel)}</strong> <button type="button" class="quiet" data-review-target="orig">Edit</button></div>` +
         `<div class="row line"><span>Total removed</span><strong>${esc(d.removed !== "" && d.removed != null ? d.removed : "—")}</strong></div>`,
