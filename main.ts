@@ -599,7 +599,7 @@ function join() {
         "Create a private league · Step 1 of 2",
         "Gather your Faithful",
         true,
-      ) +
+      ).replace('class="hero compact"', 'class="hero compact flowStepHero"') +
       `<div class="join">${panel(
         `<p>Give your private league a name. You’ll get a private invite link to share with friends immediately.</p>
         <form id="createStep1" method="post">${input("leagueName", "League name", newLeagueName, 'required maxlength="60" placeholder="The Barnes Round Table"')}${submit("Continue")}</form>
@@ -633,7 +633,7 @@ function join() {
         "The Traitors · Series 5",
         signInMode ? "Return to your league" : "Join or sign in",
         true,
-      ).replace('class="hero compact"', 'class="hero compact joinCodeHero"') +
+      ).replace('class="hero compact"', 'class="hero compact flowStepHero"') +
       `<div class="join">${panel(
         `<p>${signInMode ? "Paste your league’s invitation link or code to sign back in." : "Paste the invitation link or code your host shared with you to join or sign back in."}</p>
         <form id="enterCode" method="post">${input("code", "Invitation link or code", "", 'required placeholder="Paste link or code…"')}${submit("Continue")}</form>

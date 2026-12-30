@@ -2468,15 +2468,15 @@ dialog.shareDialog .dialogHead h3 {
   }
 }
 
-/* Give Join or sign in comfortable vertical breathing room on tall mobile screens */
+/* Give Create league step 1 and Join or sign in comfortable vertical breathing room on tall mobile screens */
 @media (max-width: 799px) {
-  .hero.compact.joinCodeHero {
+  .hero.compact.flowStepHero {
     margin-top: clamp(32px, 12vh, 96px);
     margin-top: clamp(32px, 12dvh, 96px);
   }
 }
 @media (max-height: 560px) {
-  .hero.compact.joinCodeHero {
+  .hero.compact.flowStepHero {
     margin-top: 8px;
   }
 }
