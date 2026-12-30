@@ -161,7 +161,9 @@ service cloud.firestore {
     }
 
     function validPickBase(p, e, i) {
-      let cast = get(/databases/$(db)/documents/config/cast).data.names;
+      let cast = exists(/databases/$(db)/documents/config/cast)
+        ? get(/databases/$(db)/documents/config/cast).data.get('names', [])
+        : [];
       let noBan = ep(e).get('noBan', false);
       return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyRemoval', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor', 'dice'])
         && p.original is list && p.original.size() <= 5

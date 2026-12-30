@@ -1321,4 +1321,44 @@ test("pre-cast Episode 1 picks and dice seat validation work in firestore.rules"
   }
 });
 
+test("pre-cast Episode 1 prediction succeeds when config/cast does not exist", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    const playerDb = env.authenticatedContext("plr").firestore();
+    await env.withSecurityRulesDisabled(async (c) => {
+      const d = c.firestore();
+      await setDoc(doc(d, "players/plr"), { uid: "plr", seen: 0 });
+      await setDoc(doc(d, "episodes/1"), {
+        lock: new Date(Date.now() + 60000),
+        final: false,
+        closed: true,
+        noBan: true,
+      });
+    });
 
+    const w = writeBatch(playerDb);
+    w.set(doc(playerDb, "episodes/1/picks/plr"), {
+      ban: "",
+      kill: "",
+      offer: "",
+      original: [],
+      removed: 4,
+      count: 3,
+      chip: "",
+      target: "ban",
+      token: "",
+      last: [],
+      stake: 0,
+      side: "Faithful",
+      dice: [2, 9, 17],
+    });
+    w.set(doc(playerDb, "episodes/1/hidden/plr"), { active: false });
+    await assertSucceeds(w.commit());
+  } finally {
+    await env.cleanup();
+  }
+});
