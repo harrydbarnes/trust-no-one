@@ -1,3 +1,4 @@
+import { playIntro } from "./intro";
 import { guideDeck, fullRules } from "./guide";
 import {
   buildRecapCard,
@@ -628,6 +629,7 @@ function join() {
         ${count > 0 ? `<p class="playerCount"><strong>${count}</strong> player${count === 1 ? "" : "s"} in</p>` : ""}
         <button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button>
         <div class="eyebrow">Break the seal</div>
+        <div class="homeLinks">${btn("intro", "Watch intro", "quiet")} · ${btn("help", "How to play", "quiet")}</div>
       </div></section>
       <div class="join">${btn("signInDirect", "Already playing? Sign in", "quiet")}</div>`;
   }
@@ -636,6 +638,7 @@ function join() {
   if (flow === "invite2" && code) {
     return hero(esc(inviteInfo.leagueName), "How to play", true) +
       `<div class="join inviteLesson">${panel(
+        btn("intro", "▷ Watch intro · 1:16", "quiet") +
         lesson(true) +
         '<div class="skipGuide">' + btn("flow:invite3", "Take my seat →", "quiet") + '</div>' +
         btn("signInDirect", "Already playing? Sign in", "quiet")
@@ -723,6 +726,7 @@ function join() {
         ${cloud ? btn("flow:create1", "Create a league", "primary") : ""}
         ${cloud ? btn("flow:joinCode", "Join a league") : ""}
       </div>
+      <div class="homeLinks">${btn("intro", "▷ Watch intro · 1:16", "quiet")}</div>
       <div class="homeLinks">
         ${btn("help", "How to play", "quiet")} · ${btn("rules", "Full rules", "quiet")}
       </div>
@@ -3736,6 +3740,7 @@ async function action(a: string) {
     }
     return;
   }
+  if (cmd === "intro") return playIntro(() => openGuide());
   if (cmd === "openGate") {
     sfx("seal");
     localStorage.castleOpened = "1";

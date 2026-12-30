@@ -2453,3 +2453,39 @@ dialog.shareDialog .dialogHead h3 {
 
 
 
+
+#introFilm[open] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border: none;
+  border-radius: 0;
+  background: #061211;
+}
+#introFilm::backdrop { background: transparent; }
+#introFilm video { width: 100%; min-height: 0; flex: 1; object-fit: contain; }
+#introFilm div { display: flex; justify-content: center; flex-wrap: wrap; }
+#introFilm button { font-size: .85rem; padding: .5rem; min-height: 44px; }
+#introFilm p { text-align: center; padding: 2rem; }
+@media (prefers-reduced-motion: no-preference) {
+  #introFilm.clearing::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 25% 70%, #94a8a37a, transparent 55%),
+                radial-gradient(ellipse at 80% 40%, #cdd6cc66, transparent 60%);
+    animation: clearingMist 850ms ease-out both;
+  }
+}
+@keyframes clearingMist {
+  from { opacity: 0; transform: translateY(20%); }
+  35% { opacity: 1; }
+  to { opacity: 0; transform: translateY(-25%); }
+}

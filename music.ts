@@ -1,3 +1,5 @@
+let filmPlaying=false;
+export function filmAudio(active:boolean){filmPlaying=active;sync()}
 const b = document.getElementById("sound")!;
 let ctx: AudioContext | undefined,
   gain: GainNode | undefined,
@@ -15,7 +17,7 @@ function sync() {
   b.textContent = muted ? "♫ Off" : "♫ On";
   b.setAttribute("aria-pressed", String(!muted));
   if (!ctx || !gain) return;
-  if (document.hidden || muted) void ctx.suspend();
+  if (document.hidden || muted || filmPlaying) void ctx.suspend();
   else {
     void ctx.resume();
     gain.gain.setTargetAtTime(0.095, ctx.currentTime, 0.65);
