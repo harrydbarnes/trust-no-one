@@ -798,8 +798,60 @@ test("dice-roll seats assign fairly, handle smaller casts and corrections, and s
   // 3 hits (30) + all original (10) + count (5) = 45
   assert.equal(res.total, 45);
   assert.ok(
-    res.lines.some((l) => l.label === "Original Traitors (🎲 dice) · 3 correct"),
+    res.lines.some((l) => l.label === "Starting Traitors (🎲 dice) · 3 correct"),
   );
+});
+
+test("optional Shield winner pick scores +5 flat on Ep 2+ non-Final, supports multiple winners, and 0 on miss", () => {
+  const eps = [
+    { id: "1", date: "2027-01-01", final: false, closed: true, noBan: true },
+    { id: "2", date: "2027-01-02", final: false, closed: false },
+    { id: "3", date: "2027-01-03", final: false, closed: false },
+    { id: "4", date: "2027-01-04", final: true, closed: true, noBan: true },
+  ];
+  const basePick = (shield) => ({
+    ban: "",
+    kill: "",
+    extra: "",
+    target: "ban",
+    chip: "",
+    rival: "",
+    offer: "",
+    shield,
+    original: [],
+    count: 3,
+    removed: 0,
+    side: "Faithful",
+    stake: 0,
+    last: [],
+  });
+  const scores = tally(
+    ["alice", "bob", "cara"],
+    eps,
+    {
+      "1": { alice: basePick("Ada") },
+      "2": {
+        alice: basePick("Bea"),
+        bob: basePick("Cal"),
+        cara: basePick("Dan"),
+      },
+      "3": { alice: basePick("Bea") },
+      "4": { alice: basePick("Bea") },
+    },
+    {
+      "1": { ban: [], kill: [], offer: [], shield: ["Ada"], original: [], removed: 0, side: "", last: [], departed: [] },
+      "2": { ban: [], kill: [], offer: [], shield: ["Bea", "Cal"], original: [], removed: 0, side: "", last: [], departed: [] },
+      "3": { ban: [], kill: [], offer: [], shield: [], original: [], removed: 0, side: "", last: [], departed: [] },
+      "4": { ban: [], kill: [], offer: [], shield: ["Bea"], original: [], removed: 4, side: "Faithful", last: [], departed: [] },
+    },
+    [],
+    "2027-01-05",
+  );
+  assert.equal(scores.alice.total, 5);
+  assert.equal(scores.bob.total, 5);
+  assert.equal(scores.cara.total, 0);
+  assert.ok(scores.alice.lines.some((l) => l.round === "2" && l.label === "Shield · Bea" && l.value === 5));
+  assert.ok(scores.alice.lines.some((l) => l.round === "3" && l.label === "Shield · none won" && l.value === 0));
 });
 
 

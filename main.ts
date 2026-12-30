@@ -808,6 +808,7 @@ const empty = (): PickRow => ({
   kill: "",
   extra: "",
   offer: "",
+  shield: "",
   chip: "",
   rival: "",
   target: "ban",
@@ -1018,6 +1019,7 @@ function summary(e: Episode, p: PickRow) {
       row("Banished", e.noBan ? "Closed" : p.ban) +
       row("Murdered", e.closed ? "Closed" : p.kill) +
       row("Recruitment", p.offer) +
+      row("Shield", p.shield || "") +
       (e.final
         ? row("All In", p.side + " · " + p.stake + " pts") +
           row("Prize winners", p.last.join(", "))
@@ -1047,7 +1049,7 @@ function summary(e: Episode, p: PickRow) {
             return (
               "<details open><summary>Series predictions</summary>" +
               row("Originals", origLabel) +
-              row("Original count", String(p.count)) +
+              row("Starting count", String(p.count)) +
               row("Removed", String(p.removed)) +
               twistList
                 .filter((t) => p[t.key])
@@ -1078,7 +1080,7 @@ function invalidNames(p: Partial<PickRow>) {
   const active = remaining();
   return [
     ...new Set(
-      [p.ban, p.kill, p.offer, p.extra, ...(p.last || [])].filter(
+      [p.ban, p.kill, p.offer, p.shield || "", p.extra, ...(p.last || [])].filter(
         (v): v is string => !!v && !active.includes(v),
       ),
     ),
@@ -1245,7 +1247,7 @@ function epWelcomeBanner(e: Episode) {
   let msg = "";
   if (e.id === "1" && e.noBan && e.closed) {
     msg =
-      "Welcome to Episode 1. There’s usually no banishment or murder in the first episode, so you’re predicting the original Traitors and series twists today.";
+      "Welcome to Episode 1. There’s usually no banishment or murder in the first episode, so you’re predicting the starting Traitors and series twists today.";
   } else if (e.final) {
     msg =
       "Welcome to the Final. Chips are replaced by your All In wager (up to 20 pts) and optional prize winner picks.";
@@ -1394,8 +1396,8 @@ function picks() {
          panel(
            '<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2>' +
              `<p class="reassure">Nobody knows yet. Go with your gut. You can change everything until <strong>${esc(fmtLockTime(lock(e)))}</strong>. Later episodes are much quicker.</p>` +
-             '<p>First, how many original Traitors will be picked at the start? <strong>5 pts</strong> for the right count, <strong>10 pts</strong> per right name, and <strong>+10</strong> for all of them.</p>' +
-             `<div class="countRow" role="group" aria-label="Number of original Traitors">${[3, 4, 5]
+             '<p>First, how many starting Traitors will be picked at the start? <strong>5 pts</strong> for the right count, <strong>10 pts</strong> per right name, and <strong>+10</strong> for all of them.</p>' +
+             `<div class="countRow" role="group" aria-label="Number of starting Traitors">${[3, 4, 5]
                .map(
                  (n) =>
                    `<button type="button" class="pill${origCountVal === n ? " active" : ""}" data-orig-count="${n}" aria-pressed="${origCountVal === n}">${n} Traitors</button>`,
@@ -1408,7 +1410,7 @@ function picks() {
                    ? '<p class="draftNote"><small>🎲 Filled from your dice roll. Change any name below before the lock if you want.</small></p>'
                    : "") +
                  `<div class="origHead"><strong id="origCounter">${selectedOrig.length} of ${origCountVal} selected</strong><button type="button" class="quiet" data-roll-cast="1">🎲 Roll for me</button></div>` +
-                 `<div class="origGrid" role="group" aria-label="Choose original Traitors">${cast
+                 `<div class="origGrid" role="group" aria-label="Choose starting Traitors">${cast
                    .map(
                      (name) =>
                        `<button type="button" class="castTile${selectedOrig.includes(name) ? " active" : ""}" data-orig-pick="${esc(name)}" aria-pressed="${selectedOrig.includes(name)}">${esc(name)}</button>`,
@@ -1510,6 +1512,14 @@ function picks() {
              "Recruitment or ultimatum offer · optional, +20 right, −5 wrong offer, void if none",
              cast,
              p.offer,
+           )) +
+       (e.id === "1" || e.final || !cast.length
+         ? ""
+         : sel(
+             "shield",
+             "Shield winner · optional, +5 right, 0 on miss",
+             cast,
+             p.shield || "",
            )) +
        "</div>",
    ),
@@ -1642,10 +1652,10 @@ function setupSteps(resume = 0) {
           .map((k) => data.get(k))
           .filter(Boolean);
         if (new Set(originals).size !== originals.length)
-          return toast("Choose different original Traitors.");
+          return toast("Choose different starting Traitors.");
         if (originals.length < 3 || originals.length !== count)
           return toast(
-            `Select ${count} original Traitors (${originals.length} of ${count} selected).`,
+            `Select ${count} starting Traitors (${originals.length} of ${count} selected).`,
           );
       }
     }
@@ -1665,7 +1675,7 @@ function setupSteps(resume = 0) {
           event.stopPropagation();
           show(0);
           return toast(
-            `Select ${count} original Traitors (${originals.length} of ${count} selected).`,
+            `Select ${count} starting Traitors (${originals.length} of ${count} selected).`,
           );
         }
       }
@@ -2332,6 +2342,8 @@ function league() {
                         p.ban && "Banished " + p.ban,
                         p.kill && "Murdered " + p.kill,
                         p.offer && "Offer " + p.offer,
+                      p.shield && "Shield " + p.shield,
+                        p.shield && "Shield " + p.shield,
                         ["Dagger", "Split Vote"].includes(p.chip)
                           ? p.chip + " (" + labels[p.target] + ")"
                           : p.chip,
@@ -2765,6 +2777,7 @@ function admin() {
                   input("ban", "Banished", r?.ban) +
                   input("kill", "Murdered", r?.kill) +
                   input("offer", "Recruitment or ultimatum offered", r?.offer) +
+                  (e.id !== "1" && !e.final ? input("shield", "Shield winner(s)", r?.shield) : "") +
                   input("departed", "Other departures", r?.departed) +
                   input(
                     "returned",
@@ -2774,7 +2787,7 @@ function admin() {
                   (e.id === "1"
                     ? input(
                         "original",
-                        "Original Traitors, including secret",
+                        "Starting Traitors, including secret",
                         r?.original,
                       )
                     : "") +
@@ -3272,7 +3285,8 @@ const labels: Record<string, string> = {
   ban: "Banished",
   kill: "Murdered",
   offer: "Offered recruitment",
-  original: "Original Traitors",
+  shield: "Shield winner",
+  original: "Starting Traitors",
   removed: "Traitors removed",
   side: "Winners",
   last: "Prize winners",
@@ -3342,6 +3356,7 @@ function results(e: Episode) {
         r.departed.length && "Other departures · <strong>" + names(r.departed) + "</strong>",
         r.returned?.length && "Returned · <strong>" + names(r.returned) + "</strong>",
         r.offer.length && "Offer · <strong>" + names(r.offer) + "</strong>",
+        r.shield?.length && "Shield · <strong>" + names(r.shield) + "</strong>",
         epTwists.length &&
           "Twists revealed · <strong>" +
             esc(epTwists.map(twistLabel).join(", ")) +
@@ -3408,6 +3423,7 @@ function results(e: Episode) {
                       p.earlyRemoval &&
                         "Early removal: " + earlyRemovalLabel(p.earlyRemoval),
                       p.offer && "Offer " + p.offer,
+                      p.shield && "Shield " + p.shield,
                     ].filter(Boolean);
                     text = bits.join(" · ") || "Series picks locked";
                   } else if (e.noBan) {
@@ -4376,6 +4392,7 @@ async function form(f: HTMLFormElement) {
       ban: e.noBan ? "" : d.ban,
       kill: e.closed ? "" : d.kill || "",
       offer: d.offer || "",
+      shield: e.id !== "1" && !e.final ? d.shield || "" : "",
       extra: d.extra || "",
       rival: d.rival || "",
       chip: e.noBan && e.closed ? "" : d.chip || "",
@@ -4410,12 +4427,12 @@ async function form(f: HTMLFormElement) {
     if (e.id === "1") {
       if (!s.cast.length) {
         if (p.count < 3 || p.count > 5)
-          throw Error("Choose 3, 4 or 5 original Traitors.");
+          throw Error("Choose 3, 4 or 5 starting Traitors.");
         if (p.dice && p.dice.length && p.dice.length !== p.count)
           p.dice = p.dice.slice(0, p.count);
       } else if (p.original.length < 3 || p.original.length !== p.count) {
         throw Error(
-          `Select ${Math.min(5, Math.max(3, p.count || 3))} original Traitors (${p.original.length} selected).`,
+          `Select ${Math.min(5, Math.max(3, p.count || 3))} starting Traitors (${p.original.length} selected).`,
         );
       }
     }
@@ -4579,6 +4596,7 @@ async function form(f: HTMLFormElement) {
         ban: split(d.ban),
         kill: split(d.kill),
         offer: split(d.offer),
+        shield: split(d.shield || ""),
         departed: split(d.departed),
         returned: split(d.returned || ""),
         original: split(d.original || ""),
@@ -4592,6 +4610,7 @@ async function form(f: HTMLFormElement) {
         r.ban,
         r.kill,
         r.offer,
+        r.shield || [],
         r.departed,
         r.returned || [],
         r.original,
@@ -4620,7 +4639,7 @@ async function form(f: HTMLFormElement) {
       for (const n of [...prev.ban, ...prev.kill, ...prev.departed])
         earlierGone.add(n);
     }
-    const repeatOut = [...leaving, ...r.offer, ...r.last].filter(
+    const repeatOut = [...leaving, ...r.offer, ...(r.shield || []), ...r.last].filter(
       (n) => earlierGone.has(n) && !(r.returned || []).includes(n),
     );
     if (
@@ -4681,11 +4700,12 @@ async function form(f: HTMLFormElement) {
           (r.returned?.length ? "\nReturned: " + r.returned.join(", ") : "") +
           "\nRecruitment offered: " +
           (r.offer.join(", ") || "none") +
+          (r.shield?.length ? "\nShield: " + r.shield.join(", ") : "") +
           (r.twists?.length
             ? "\nTwists revealed: " + r.twists.map(twistLabel).join(", ")
             : "") +
           (e.id === "1"
-            ? "\nOriginal Traitors: " +
+            ? "\nStarting Traitors: " +
               (r.original.join(", ") ||
                 "not entered · series picks will not score yet")
             : "") +
@@ -4880,7 +4900,7 @@ function updateReviewPanel(f: HTMLFormElement) {
   const sections: string[] = [];
   if (f.querySelector(".origGrid")) {
     sections.push(
-      `<div class="row line"><span>Original Traitors (${esc(d.count || "3")})</span><strong>${esc(orig.join(", ") || "None selected")}</strong> <button type="button" class="quiet" data-review-target="orig">Edit</button></div>` +
+      `<div class="row line"><span>Starting Traitors (${esc(d.count || "3")})</span><strong>${esc(orig.join(", ") || "None selected")}</strong> <button type="button" class="quiet" data-review-target="orig">Edit</button></div>` +
         `<div class="row line"><span>Total removed</span><strong>${esc(d.removed !== "" && d.removed != null ? d.removed : "—")}</strong></div>`,
     );
   } else if (f.querySelector(".diceBox")) {
@@ -4888,7 +4908,7 @@ function updateReviewPanel(f: HTMLFormElement) {
       ? "🎲 " + diceSeats.map((n) => "Seat #" + n).join(", ")
       : "No names yet. Roll now or return before lock to earn name points.";
     sections.push(
-      `<div class="row line"><span>Original Traitors (${esc(d.count || "3")})</span><strong>${esc(diceLabel)}</strong> <button type="button" class="quiet" data-review-target="orig">Edit</button></div>` +
+      `<div class="row line"><span>Starting Traitors (${esc(d.count || "3")})</span><strong>${esc(diceLabel)}</strong> <button type="button" class="quiet" data-review-target="orig">Edit</button></div>` +
         `<div class="row line"><span>Total removed</span><strong>${esc(d.removed !== "" && d.removed != null ? d.removed : "—")}</strong></div>`,
     );
   } else if (f.querySelector('[data-review-section="late"]')) {
@@ -4914,6 +4934,7 @@ function updateReviewPanel(f: HTMLFormElement) {
     d.ban && `Banished: ${d.ban}`,
     d.kill && `Murdered: ${d.kill}`,
     d.offer && `Recruitment: ${d.offer}`,
+    d.shield && `Shield: ${d.shield}`,
   ].filter(Boolean);
   sections.push(
     `<div class="row line"><span>Episode picks</span><strong>${esc(epBits.join(" · ") || "None selected")}</strong> <button type="button" class="quiet" data-review-target="tonight">Edit</button></div>`,

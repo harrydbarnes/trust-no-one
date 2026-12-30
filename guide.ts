@@ -19,6 +19,7 @@ const awards = {
   kill: ["Correct murder", "+10"],
   rare: ["Rare pick (Lone Wolf)", "+5 extra"],
   offer: ["Correct recruitment pick", "+20"],
+  shield: ["Correct Shield winner", "+5"],
   twist: ["Each correct twist", "+5"],
   set: ["All starting Traitors, no extras", "+10 extra"],
   count: ["Correct starting count", "+5"],
@@ -136,7 +137,7 @@ export function guideDeck(
  </article>
  <article class="storySlide">
  <h2>${icon("coin")}Earn points</h2>
- ${points("original", "ban", "kill", "rare", "offer", "twist")}
+ ${points("original", "ban", "kill", "rare", "offer", "shield", "twist")}
  <p><strong>Lone Wolf:</strong> +5 extra if under a quarter of your league (or only you) picked that name. Most misses cost nothing.</p>
  <p class="guideHint"><strong>Watch at your own pace.</strong> Break the seal after watching to see results and unlock your next picks.</p>
  </article>
@@ -177,8 +178,8 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Episode predictions",
-      points("ban", "kill", "offer") +
-        `<p>Each departure category pays once, even if two people leave. A miss scores zero unless you play Dagger. If nobody leaves in that category, the pick is void.</p><p>Recruitment is optional. Predict who receives an offer or ultimatum, whether they accept or decline. A different recipient costs 5 points. No offer scores zero.</p>`,
+      points("ban", "kill", "offer", "shield") +
+        `<p>Each departure category pays once, even if two people leave. A miss scores zero unless you play Dagger. If nobody leaves in that category, the pick is void.</p><p>Recruitment is optional. Predict who receives an offer or ultimatum, whether they accept or decline. A different recipient costs 5 points. No offer scores zero.</p><p>From Episode 2 onwards (excluding the Final), you can also optionally pick a Shield winner for a flat 5 points. A miss or no Shield won scores zero.</p>`,
     ),
     section(
       "Rare picks",

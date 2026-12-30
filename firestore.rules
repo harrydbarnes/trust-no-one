@@ -24,7 +24,7 @@ rules_version = '2';
 //   - resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
 //   - players/{i}: { uid: string, seen: int, joined: timestamp, submittedEp?: string(<=10) }
 //   - players/{i}/chips/{k}: { e: string }
-//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyRemoval?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor?, dice? }
+//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyRemoval?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor?, dice?, shield? }
 //   - episodes/{e}/hidden/{i}: { active: bool }
 //   - games/{date}/scores/{key}: { id: string, game: string, date: string, points: int(0..10) }
 //
@@ -165,7 +165,7 @@ service cloud.firestore {
         ? get(/databases/$(db)/documents/config/cast).data.get('names', [])
         : [];
       let noBan = ep(e).get('noBan', false);
-      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyRemoval', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor', 'dice'])
+      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyRemoval', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor', 'dice', 'shield'])
         && p.original is list && p.original.size() <= 5
         && (!('dice' in p) || validDiceSeats(p.dice))
         && p.get('extra', '') is string && p.get('extra', '').size() <= 60
@@ -178,6 +178,7 @@ service cloud.firestore {
         && (!('secretTraitor' in p) || p.secretTraitor in ['', 'Yes', 'No'])
         && (noBan ? p.ban == '' : p.ban in cast) && (ep(e).closed ? p.kill == '' : p.kill in cast)
         && (p.offer == '' || p.offer in cast) && p.target in ['ban', 'kill']
+        && (!('shield' in p) || p.shield == '' || (e != '1' && !ep(e).final && p.shield in cast))
         && (!(noBan && ep(e).closed) || p.chip == '')
         && (!noBan || ep(e).closed || p.chip == '' || (p.target == 'kill' && p.chip in ['Dagger', 'Split Vote']))
         && (noBan || !ep(e).closed || p.chip == '' || p.chip == 'Betrayal' || (p.target == 'ban' && p.chip != 'Clean Sweep'))

@@ -52,6 +52,7 @@ export type PickRow = {
   chip: string;
   rival: string;
   offer: string;
+  shield?: string;
   original: string[];
   count: number;
   removed: number;
@@ -128,6 +129,7 @@ export type Result = {
   ban: string[];
   kill: string[];
   offer: string[];
+  shield?: string[];
   original: string[];
   removed: number;
   side: string;
@@ -361,6 +363,13 @@ export function tally(
             r.offer.includes(p.offer) ? 20 : -5,
           );
       }
+      if (p.shield && e.id !== "1" && !e.final) {
+        const won = r.shield || [];
+        addOrd(
+          won.length ? "Shield · " + p.shield : "Shield · none won",
+          won.includes(p.shield) ? 5 : 0,
+        );
+      }
       if (refund(p, r)) addOrd(p.chip + " returned", 0);
       let bmPoints = 0;
       for (let k of ["ban", "kill"] as const) {
@@ -479,7 +488,7 @@ export function tally(
           const pickedOrig = resolved.names;
           let hits = pickedOrig.filter((x) => r.original.includes(x)).length;
           award(
-            (resolved.fromDice ? "Original Traitors (🎲 dice)" : "Original Traitors") +
+            (resolved.fromDice ? "Starting Traitors (🎲 dice)" : "Starting Traitors") +
               " · " +
               hits +
               " correct",
@@ -489,8 +498,8 @@ export function tally(
             hits === r.original.length &&
             pickedOrig.length === r.original.length
           )
-            award("All original Traitors", 10);
-          award("Original count", p.count === r.original.length ? 5 : 0);
+            award("All starting Traitors", 10);
+          award("Starting count", p.count === r.original.length ? 5 : 0);
         }
         // Three-way earlyRemoval twist
         if (p.earlyRemoval && !seenTwists.has("earlyRemovalSettled")) {

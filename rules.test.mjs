@@ -1362,3 +1362,66 @@ test("pre-cast Episode 1 prediction succeeds when config/cast does not exist", a
     await env.cleanup();
   }
 });
+
+test("optional shield pick field is validated by episode type and cast membership", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    const playerDb = env.authenticatedContext("plr").firestore();
+    const future = new Date(Date.now() + 60000);
+    await env.withSecurityRulesDisabled(async (c) => {
+      const d = c.firestore();
+      await setDoc(doc(d, "config/cast"), { names: ["Ada", "Bea", "Cal", "Dion"] });
+      await setDoc(doc(d, "players/plr"), { uid: "plr", seen: 0 });
+      await setDoc(doc(d, "episodes/1"), { lock: future, final: false, closed: false });
+      await setDoc(doc(d, "episodes/2"), { lock: future, final: false, closed: false });
+      await setDoc(doc(d, "episodes/3"), { lock: future, final: true, closed: true });
+    });
+
+    const writePick = async (e, seen, overrides = {}) => {
+      await env.withSecurityRulesDisabled(async (c) => {
+        await setDoc(doc(c.firestore(), "players/plr"), { uid: "plr", seen });
+      });
+      const w = writeBatch(playerDb);
+      const data = {
+        ban: "Ada",
+        kill: e === "3" ? "" : "Bea",
+        offer: "",
+        original: e === "1" ? ["Ada", "Bea", "Cal"] : [],
+        removed: 0,
+        count: e === "1" ? 3 : 0,
+        chip: "",
+        target: "ban",
+        token: "",
+        last: [],
+        stake: 0,
+        side: "Faithful",
+        ...overrides,
+      };
+      w.set(doc(playerDb, `episodes/${e}/picks/plr`), data);
+      w.set(doc(playerDb, `episodes/${e}/hidden/plr`), { active: false });
+      return w.commit();
+    };
+
+    // Regular episode (Ep 2): accepts omitted, empty, or valid cast member; rejects non-cast
+    await assertSucceeds(writePick("2", 1));
+    await assertSucceeds(writePick("2", 1, { shield: "" }));
+    await assertSucceeds(writePick("2", 1, { shield: "Cal" }));
+    await assertFails(writePick("2", 1, { shield: "NotInCast" }));
+
+    // Episode 1: accepts omitted or empty; rejects non-empty shield
+    await assertSucceeds(writePick("1", 0));
+    await assertSucceeds(writePick("1", 0, { shield: "" }));
+    await assertFails(writePick("1", 0, { shield: "Cal" }));
+
+    // Final (Ep 3): accepts omitted or empty; rejects non-empty shield
+    await assertSucceeds(writePick("3", 2));
+    await assertSucceeds(writePick("3", 2, { shield: "" }));
+    await assertFails(writePick("3", 2, { shield: "Cal" }));
+  } finally {
+    await env.cleanup();
+  }
+});
