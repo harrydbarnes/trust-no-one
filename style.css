@@ -1471,10 +1471,9 @@ dialog::backdrop {
   border: 1px solid #6b5835;
 }
 
-/* A gentle entrance for the guide, with a matching exit on browsers
-   that support transitions for the top layer. */
+/* A gentle entrance and matching exit for the guide dialog. */
 @media (prefers-reduced-motion: no-preference) {
-  dialog#guide[open] {
+  dialog#guide[open]:not([data-closing]) {
     animation: guide-arrive 220ms ease-out both;
   }
   @keyframes guide-arrive {
@@ -1487,39 +1486,56 @@ dialog::backdrop {
       transform: translateY(0);
     }
   }
-  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+}
+@supports (transition-behavior: allow-discrete) {
+  dialog#guide {
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 220ms;
+    transition-timing-function: ease;
+    transition-behavior: allow-discrete;
+  }
+  dialog#guide::backdrop {
+    background-color: transparent;
+    transition-property: background-color, display, overlay;
+    transition-duration: 220ms;
+    transition-timing-function: ease;
+    transition-behavior: allow-discrete;
+  }
+  dialog#guide[open]:where(:not([data-closing])) {
+    animation: none;
+    opacity: 1;
+  }
+  dialog#guide[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(0, 0, 0, 0.72);
+  }
+  @media (prefers-reduced-motion: no-preference) {
     dialog#guide {
-      opacity: 0;
       transform: translateY(8px);
-      transition:
-        opacity 220ms ease,
-        transform 220ms ease,
-        display 220ms allow-discrete,
-        overlay 220ms allow-discrete;
     }
-    dialog#guide[open] {
-      animation: none;
-      opacity: 1;
+    dialog#guide[open]:where(:not([data-closing])) {
       transform: translateY(0);
     }
-    dialog#guide::backdrop {
+  }
+  @starting-style {
+    dialog#guide[open]:where(:not([data-closing])) {
+      opacity: 0;
+    }
+    dialog#guide[open]:where(:not([data-closing]))::backdrop {
       background-color: transparent;
-      transition:
-        background-color 220ms ease,
-        display 220ms allow-discrete,
-        overlay 220ms allow-discrete;
     }
-    dialog#guide[open]::backdrop {
-      background-color: rgba(0, 0, 0, 0.72);
-    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
     @starting-style {
-      dialog#guide[open] {
-        opacity: 0;
+      dialog#guide[open]:where(:not([data-closing])) {
         transform: translateY(8px);
       }
-      dialog#guide[open]::backdrop {
-        background-color: transparent;
-      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    dialog#guide,
+    dialog#guide::backdrop {
+      transition-duration: 100ms;
     }
   }
 }
@@ -1806,7 +1822,8 @@ dialog::backdrop {
 }
 
 /* Quick guide shared with the invitation. Only the body scrolls. */
-dialog#guide[open] {display:flex;flex-direction:column;gap:12px;padding:14px clamp(14px,4vw,22px) 8px;overflow:hidden;max-height:92vh;max-height:92dvh}
+dialog#guide {flex-direction:column;gap:12px;padding:14px clamp(14px,4vw,22px) 8px;overflow:hidden;max-height:92vh;max-height:92dvh}
+dialog#guide[open] {display:flex}
 #guide .dialogHead{align-items:center;border-bottom:1px solid var(--line);padding-bottom:9px}
 #guide .dialogHead form,#guide h1{margin:0;padding:0}
 #guide h1{font-size:1.55rem}
@@ -1869,7 +1886,7 @@ dialog#guide[open] {display:flex;flex-direction:column;gap:12px;padding:14px cla
 .storySlide p,.pointList{font-size:14px}
 .pointList div{padding:6px 0}
 .chipPreview button{padding:6px 8px;min-height:40px}
-dialog#guide[open]{gap:5px;padding-top:7px}
+dialog#guide{gap:5px;padding-top:7px}
 #guide .dialogHead{padding-bottom:4px}
 }
 
@@ -2451,5 +2468,69 @@ dialog.shareDialog .dialogHead h3 {
   }
 }
 
+/* Give Join or sign in comfortable vertical breathing room on tall mobile screens */
+@media (max-width: 799px) {
+  .hero.compact.joinCodeHero {
+    margin-top: clamp(32px, 12vh, 96px);
+    margin-top: clamp(32px, 12dvh, 96px);
+  }
+}
+@media (max-height: 560px) {
+  .hero.compact.joinCodeHero {
+    margin-top: 8px;
+  }
+}
 
-
+/* Directional slide transitions for onboarding / join / create flows */
+@keyframes vt-slide-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes vt-slide-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes vt-slide-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes vt-slide-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.3s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+::view-transition-group(site-header) {
+  z-index: 2;
+}
+::view-transition-old(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+html:active-view-transition-type(forward)::view-transition-old(root) {
+  animation-name: vt-slide-to-left;
+}
+html:active-view-transition-type(forward)::view-transition-new(root) {
+  animation-name: vt-slide-from-right;
+}
+html:active-view-transition-type(backward)::view-transition-old(root) {
+  animation-name: vt-slide-to-right;
+}
+html:active-view-transition-type(backward)::view-transition-new(root) {
+  animation-name: vt-slide-from-left;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}

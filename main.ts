@@ -190,6 +190,42 @@ let justJoined: {
   isHost: boolean;
 } | null = null;
 const app = document.querySelector<HTMLElement>("#app")!;
+function navigateFlow(
+  mutate: () => void,
+  direction?: "forward" | "backward",
+) {
+  const update = () => {
+    mutate();
+    render();
+    scrollTo(0, 0);
+  };
+  const doc = document as Document & {
+    startViewTransition?: (opts: {
+      update: () => void;
+      types?: string[];
+    }) => { finished: Promise<void> };
+  };
+  if (
+    !direction ||
+    typeof doc.startViewTransition !== "function" ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+    !window.CSS?.supports?.("selector(:active-view-transition-type(forward))")
+  ) {
+    update();
+    return;
+  }
+  const hdr = document.querySelector<HTMLElement>("header");
+  if (hdr) hdr.style.viewTransitionName = "site-header";
+  try {
+    const vt = doc.startViewTransition({ update, types: [direction] });
+    vt.finished.finally(() => {
+      if (hdr) hdr.style.viewTransitionName = "";
+    });
+  } catch {
+    if (hdr) hdr.style.viewTransitionName = "";
+    update();
+  }
+}
 const now = () => (demo ? s.clock : Date.now());
 const aired = () => s.eps.filter((e) => lock(e) <= now()).length;
 const next = () => s.eps[s.seen];
@@ -597,7 +633,7 @@ function join() {
         "The Traitors · Series 5",
         signInMode ? "Return to your league" : "Join or sign in",
         true,
-      ) +
+      ).replace('class="hero compact"', 'class="hero compact joinCodeHero"') +
       `<div class="join">${panel(
         `<p>${signInMode ? "Paste your league’s invitation link or code to sign back in." : "Paste the invitation link or code your host shared with you to join or sign back in."}</p>
         <form id="enterCode" method="post">${input("code", "Invitation link or code", "", 'required placeholder="Paste link or code…"')}${submit("Continue")}</form>
@@ -3628,29 +3664,50 @@ async function action(a: string) {
     return toast("Reminder copied");
   }
   if (cmd === "flow") {
-    flow = v as FlowStep;
-    if (v === "home") {
-      signInMode = false;
-      selfRecoverMode = false;
-    }
-    render();
-    scrollTo(0, 0);
+    const next = v as FlowStep;
+    const rank: Record<FlowStep, number> = {
+      home: 0,
+      joinCode: 1,
+      create1: 1,
+      invite1: 1,
+      create2: 2,
+      invite2: 2,
+      create3: 3,
+      invite3: 3,
+      invite4: 4,
+    };
+    const dir: "forward" | "backward" | undefined =
+      next === flow
+        ? undefined
+        : rank[next] < rank[flow]
+          ? "backward"
+          : "forward";
+    navigateFlow(
+      () => {
+        flow = next;
+        if (next === "home") {
+          signInMode = false;
+          selfRecoverMode = false;
+        }
+      },
+      dir,
+    );
     return;
   }
   if (cmd === "returnLeague") {
-    signInMode = true;
-    selfRecoverMode = false;
-    flow = code ? "invite3" : "joinCode";
-    render();
-    scrollTo(0, 0);
+    navigateFlow(() => {
+      signInMode = true;
+      selfRecoverMode = false;
+      flow = code ? "invite3" : "joinCode";
+    }, "forward");
     return;
   }
   if (cmd === "signInDirect") {
-    signInMode = true;
-    selfRecoverMode = false;
-    flow = "invite3";
-    render();
-    scrollTo(0, 0);
+    navigateFlow(() => {
+      signInMode = true;
+      selfRecoverMode = false;
+      flow = "invite3";
+    }, "forward");
     return;
   }
   if (cmd === "toggleSignIn") {
@@ -5489,14 +5546,72 @@ switchGuide.onclick = () => {
   showReference(!lessonRoot.hidden);
   help.querySelector<HTMLButtonElement>(".dialogClose")?.focus();
 };
+let supportsDisplayTransition: boolean | undefined;
+function canTransitionDisplay() {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+  if (
+    !window.CSS?.supports?.("transition-behavior", "allow-discrete") ||
+    !document.body
+  )
+    return false;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "transition: display 1s allow-discrete !important; display: block;";
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = "none";
+  supportsDisplayTransition = getComputedStyle(probe).display === "block";
+  probe.remove();
+  return supportsDisplayTransition;
+}
+function supportsTopLayerExit() {
+  return (
+    Boolean(window.CSS?.supports?.("overlay", "auto")) && canTransitionDisplay()
+  );
+}
+async function closeGuide() {
+  if (!help.open) return;
+  if (
+    !supportsTopLayerExit() &&
+    !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches &&
+    typeof help.getAnimations === "function"
+  ) {
+    help.setAttribute("data-closing", "");
+    const animations = help.getAnimations({ subtree: true });
+    if (animations.length > 0) {
+      await Promise.race([
+        Promise.allSettled(animations.map((a) => a.finished)),
+        new Promise((r) => setTimeout(r, 400)),
+      ]);
+    }
+    if (!help.hasAttribute("data-closing")) return;
+    help.removeAttribute("data-closing");
+  }
+  help.close();
+}
 function openGuide(rules = false) {
+  help.removeAttribute("data-closing");
   if (help.open) return;
   showReference(rules);
   help.showModal();
 }
 document.querySelector<HTMLButtonElement>("#help")!.onclick = () => openGuide();
+help.addEventListener("cancel", (e) => {
+  if (supportsTopLayerExit()) return;
+  e.preventDefault();
+  void closeGuide();
+});
+help.querySelector<HTMLButtonElement>(".dialogClose")?.addEventListener(
+  "click",
+  (e) => {
+    if (supportsTopLayerExit()) return;
+    e.preventDefault();
+    void closeGuide();
+  },
+);
 const guideKey = () => "helpSeen:" + (demo ? "demo:" : "live:") + s.id;
 help.onclose = () => {
+  help.removeAttribute("data-closing");
   if (lessonRoot.hidden) return;
   lsSet(guideKey(), "1");
   document.querySelector(".introStrip")?.remove();
@@ -5516,7 +5631,7 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
     pressedOutside = outside(e, help);
   });
   help.addEventListener("pointerup", (e) => {
-    if (pressedOutside && outside(e, help)) help.close();
+    if (pressedOutside && outside(e, help)) void closeGuide();
   });
 }
 
