@@ -553,7 +553,7 @@ function join() {
     return (
       hero("Rehearsal · fictional cast", "Trust No One", false) +
       `<div class="join">${panel(
-        `<h2>Enter the rehearsal castle</h2><p>Practice making predictions, playing chips, and revealing results with a fictional cast.</p>
+        `<h2>Enter the rehearsal castle</h2><p>Practise making predictions, playing chips, and revealing results with a fictional cast.</p>
         <form id="join" method="post">${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username"')}${submit("Enter rehearsal")}</form>`,
       )}${btn("exit", "Leave rehearsal", "quiet")}</div>`
     );
