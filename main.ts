@@ -595,11 +595,11 @@ function join() {
     return (
       hero(
         "The Traitors · Series 5",
-        signInMode ? "Return to your league" : "Join a league",
+        signInMode ? "Return to your league" : "Join or sign in",
         true,
       ) +
       `<div class="join">${panel(
-        `<p>${signInMode ? "Paste your league’s invitation link or code to sign back in." : "Paste the invitation link or code your host shared with you."}</p>
+        `<p>${signInMode ? "Paste your league’s invitation link or code to sign back in." : "Paste the invitation link or code your host shared with you to join or sign back in."}</p>
         <form id="enterCode" method="post">${input("code", "Invitation link or code", "", 'required placeholder="Paste link or code…"')}${submit("Continue")}</form>
         ${btn("flow:home", "← Back", "quiet")}`,
       )}</div>`
@@ -721,14 +721,14 @@ function join() {
       `<p class="tagline">Predict banishments and murders. Outwit your friends.</p>
       <div class="stack">
         ${cloud ? btn("flow:create1", "Create a league", "primary") : ""}
-        ${cloud ? btn("flow:joinCode", "Join a league") : ""}
+        ${cloud ? btn("flow:joinCode", code ? "Join a league" : "Join or sign in") : ""}
       </div>
       <div class="homeLinks">
         ${btn("help", "How to play", "quiet")} · ${btn("rules", "Full rules", "quiet")}
       </div>
       <div class="rehearseLink">${btn("demo", "Try a rehearsal", "quiet")}
       </div>
-      ${cloud ? `<div class="homeReturn">${btn("returnLeague", "Already playing? Return to your league", "quiet")}</div>` : ""}`,
+      ${cloud && code ? `<div class="homeReturn">${btn("returnLeague", "Already playing? Return to your league", "quiet")}</div>` : ""}`,
     )}</div>`
   );
 }
