@@ -1838,7 +1838,7 @@ dialog#guide[open] {display:flex}
 #lesson:not([hidden]),.storyDeck{display:flex;flex-direction:column}
 .storyTrack{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .storyTrack::-webkit-scrollbar{display:none}
-.storySlide{min-width:0;flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;text-align:left;box-sizing:border-box;padding:6px 3px;scrollbar-width:thin;overscroll-behavior-y:contain}
+.storySlide{min-width:0;flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;text-align:left;box-sizing:border-box;padding:6px 12px 6px 3px;scrollbar-width:thin;overscroll-behavior-y:contain}
 .inviteLesson .storySlide{max-height:60vh;max-height:60dvh;overscroll-behavior-y:auto}
 .storySlide h2,.exampleBody strong{display:flex;gap:10px;align-items:center}
 .storySlide h2{margin:0 0 14px;font-size:clamp(1.35rem,5.6vw,1.65rem);line-height:1.15}
@@ -1869,7 +1869,7 @@ dialog#guide[open] {display:flex}
 .storyDot::before{content:"";width:8px;height:8px;border-radius:20px;background:#50716b}
 .storyDot.active::before{width:21px;background:var(--gold)}
 .inviteLesson.lastStep .skipGuide{visibility:hidden}
-#ruleBook{overflow-y:auto;overscroll-behavior:contain;padding-right:3px;scrollbar-width:thin}
+#ruleBook{overflow-y:auto;overscroll-behavior:contain;margin-right:-10px;padding-right:14px;scrollbar-width:thin}
 #ruleBook details{margin:0;background:none;border:0;border-bottom:1px solid var(--line);padding:0;border-radius:0}
 #ruleBook summary{display:flex;justify-content:space-between;align-items:center;padding:15px 0;font-weight:600;color:var(--gold);list-style:none}
 #ruleBook summary::-webkit-details-marker{display:none}
