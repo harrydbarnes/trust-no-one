@@ -5735,11 +5735,16 @@ function initStoryDecks(root: ParentNode) {
     });
     dots.forEach((d, i) => d.addEventListener("click", () => go(i)));
 
-    const buttons = deck.querySelectorAll<HTMLButtonElement>(".chipPreview button");
-    const examples = deck.querySelectorAll<HTMLElement>(".chipDesc .exampleBody");
-    buttons.forEach((b,i) => b.onclick = () => {
-      buttons.forEach((button,j) => button.setAttribute("aria-pressed", String(j === i)));
-      examples.forEach((example,j) => example.setAttribute("aria-hidden", String(j !== i)));
+    ([
+      [".chipPreview", ".chipDesc"],
+      [".gamePreview", ".gameDesc"],
+    ] as const).forEach(([groupSel, descSel]) => {
+      const buttons = deck.querySelectorAll<HTMLButtonElement>(`${groupSel} button`);
+      const examples = deck.querySelectorAll<HTMLElement>(`${descSel} .exampleBody`);
+      buttons.forEach((b, i) => (b.onclick = () => {
+        buttons.forEach((button, j) => button.setAttribute("aria-pressed", String(j === i)));
+        examples.forEach((example, j) => example.setAttribute("aria-hidden", String(j !== i)));
+      }));
     });
     syncUI(0);
   });

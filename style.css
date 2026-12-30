@@ -1855,15 +1855,25 @@ dialog#guide[open] {display:flex}
 .pointList{margin:0 0 14px;font-size:15px}
 .pointList div{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
 .pointList dd{margin:0;white-space:nowrap;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
-.chipPreview{display:flex;flex-wrap:wrap;gap:6px;margin:13px 0}
-.chipPreview button{padding:7px 10px;min-height:42px;font-size:14px;border-radius:30px}
-.chipPreview button[aria-pressed=true],.storyNext.finish{background:var(--gold);color:#0f1d1c}
-.chipDesc{display:grid;border-left:3px solid var(--gold);background:#0c201f;padding:12px 14px;border-radius:3px 10px 10px 3px}
+.chipPreview{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:12px 0}
+.chipPreview button:nth-child(-n+3){grid-column:span 2}
+.chipPreview button:nth-child(n+4){grid-column:span 3}
+.gamePreview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.chipPreview button,.gamePreview button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:44px;padding:9px 6px;font-size:12.5px;line-height:1.15;text-align:center;background:#0f1d1c;border:1px solid var(--line);border-radius:12px;color:#ece7dc}
+.gamePreview button{padding:11px 8px;gap:6px;font-size:13px}
+.chipPreview button svg{width:20px;height:20px;color:var(--gold)}
+.gamePreview button svg.gameArt{width:30px;height:30px;color:var(--gold)}
+.chipPreview button[aria-pressed=true],.gamePreview button[aria-pressed=true],.storyNext.finish{background:var(--gold);border-color:#e6d8c1;color:#0f1d1c}
+.chipPreview button[aria-pressed=true] svg,.gamePreview button[aria-pressed=true] svg{color:#0f1d1c}
+.chipDesc,.gameDesc{display:grid;border-left:3px solid var(--gold);background:#0c201f;padding:12px 14px;border-radius:3px 10px 10px 3px}
 .exampleBody{display:grid;align-content:start;gap:6px;grid-area:1/1}
 .exampleBody[aria-hidden=true]{visibility:hidden;opacity:0}
+.exampleHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.exampleHead .roomTag{font-size:12px;color:var(--gold);white-space:nowrap}
 .exampleBody strong{font-size:16px}
-.exampleBody b{font-size:18px;color:var(--gold)}
-.storySlide .exampleBody p,.storySlide .refreshNote{font-size:14px;line-height:1.4}
+.exampleBody strong svg.gameArt{width:19px;height:19px}
+.exampleBody b{font-size:17px;color:var(--gold)}
+.storySlide .exampleBody p,.storySlide .refreshNote{font-size:13.5px;line-height:1.42}
 .storySlide .refreshNote{margin-top:12px;color:#aec7c1}
 .storyNav{display:grid;align-items:center;grid-template-columns:1fr auto 1fr;gap:5px;border-top:1px solid var(--line);padding-top:10px;margin-top:8px}
 .storyNav button{padding:4px 9px;min-height:44px;font-size:15px}
@@ -1882,11 +1892,12 @@ dialog#guide[open] {display:flex}
 #ruleBook details[open] summary::after{content:"−"}
 #ruleBook details>div{padding:0 2px 18px}
 #ruleBook .exampleBody{padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:10px}
-.storyIntro h3,.storyGames h3,.storyFinal h3{font-size:17px;margin:18px 0 6px}
-.storyIntro p:not(.guideHint),.storyGames p:not(.guideHint),.storyFinal p:not(.guideHint){font-size:15.5px;line-height:1.55}
+.storyIntro h3,.storyFinal h3{font-size:17px;margin:18px 0 6px}
+.storyIntro p:not(.guideHint),.storyFinal p:not(.guideHint){font-size:15.5px;line-height:1.55}
+.storyGames .guideHint{margin-top:12px;font-size:13.5px}
 @media(prefers-reduced-motion:no-preference){
 .storyDot::before{transition:width .2s,background .2s}
-.chipPreview button:active{transform:scale(.97)}
+.chipPreview button:active,.gamePreview button:active{transform:scale(.97)}
 .exampleBody[aria-hidden=true]{transition:opacity .08s,visibility .08s}
 .exampleBody[aria-hidden=false]{transition:opacity .16s .08s,visibility .16s .08s}
 .storySlide[aria-hidden=false] dd,#ruleBook details[open]>div{animation:guide-arrive .22s ease-out}
@@ -1898,10 +1909,12 @@ dialog#guide[open] {display:flex}
 .storyNav .storyDot{width:24px}
 .storySlide h2{margin-bottom:9px}
 .storySlide p,.pointList{font-size:14px}
-.storyIntro h3,.storyGames h3,.storyFinal h3{font-size:15.5px;margin:13px 0 4px}
-.storyIntro p:not(.guideHint),.storyGames p:not(.guideHint),.storyFinal p:not(.guideHint){font-size:14px}
+.storyIntro h3,.storyFinal h3{font-size:15.5px;margin:13px 0 4px}
+.storyIntro p:not(.guideHint),.storyFinal p:not(.guideHint){font-size:14px}
 .pointList div{padding:6px 0}
-.chipPreview button{padding:6px 8px;min-height:40px}
+.chipPreview button{padding:7px 4px;font-size:12px}
+.gamePreview button{padding:9px 6px;font-size:12.5px}
+.gamePreview button svg.gameArt{width:26px;height:26px}
 dialog#guide{gap:5px;padding-top:7px}
 #guide .dialogHead{padding-bottom:4px}
 }

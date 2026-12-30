@@ -59,9 +59,45 @@ const previews = [
     "Halve others’ positive episode scores. Successful Chalice players keep theirs.",
   ],
 ] as const;
+const gameIcon = (path: string) =>
+  `<svg class="gameArt" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+const gamePreviews = [
+  [
+    "Cipher",
+    "The library",
+    "6 tries · up to 10 pts",
+    "Intercept a five-letter message from the Traitors. Filled means right place, dashed means right letter in the wrong place.",
+    "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
+  ],
+  [
+    "Four Tables",
+    "The great hall",
+    "4 groups · up to 10 pts",
+    "Find four secret links between sixteen words and seat each group together. Up to four mistakes allowed.",
+    "M11 24a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M18 5h12 M18 43h12 M5 18v12 M43 18v12 M24 16v16 M16 24h16",
+  ],
+  [
+    "Spot the Traitor",
+    "The council",
+    "2 attempts · up to 10 pts",
+    "Read five statements and find who’s lying. Faithful always tell the truth; Traitors always lie.",
+    "M4 42Q8 6 24 4Q40 6 44 42L30 38L24 44L18 38Z M13 25Q24 9 35 25Q31 39 24 39Q17 39 13 25Z M18 26l3 1 M30 26l-3 1",
+  ],
+  [
+    "The Armoury",
+    "The armoury",
+    "1 pt per word · sealed at 10",
+    "Forge words of four or more letters using the seven letters shown, always including the gold letter.",
+    "M24 4L42 10Q42 35 24 44Q6 35 6 10Z M24 11L28 17L24 32L20 17Z M16 29h16 M24 29v8",
+  ],
+] as const;
 function chipExample(i: number, preview = false) {
   const [symbol, action, example, note] = previews[i];
   return `<div class="exampleBody" ${preview ? `aria-hidden="${i !== 0}"` : ""}><strong>${icon(symbol)}${chips[i]}</strong><p>${action}</p><b>${example}</b><p>${note}</p></div>`;
+}
+function gameExample(i: number) {
+  const [name, room, score, desc, path] = gamePreviews[i];
+  return `<div class="exampleBody" aria-hidden="${i !== 0}"><div class="exampleHead"><strong>${gameIcon(path)}${name}</strong><span class="roomTag">${room}</span></div><b>${score}</b><p>${desc}</p></div>`;
 }
 const refresh = (eps: number[]) => {
   const label = formatRefreshEps(eps);
@@ -106,18 +142,17 @@ export function guideDeck(
  </article>
  <article class="storySlide">
  <h2>Play a chip</h2>
- <p>Play one in any regular episode (not the Final or episodes without departures), or save it. Tap to preview.</p>
- <div class="chipPreview" role="group" aria-label="Preview chips">${chips.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${c}</button>`).join("")}</div>
+ <p>Play one in any regular episode (not the Final or episodes without departures), or save it. Tap a chip to preview.</p>
+ <div class="chipPreview" role="group" aria-label="Preview chips">${chips.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${icon(previews[i][0])}<span>${c}</span></button>`).join("")}</div>
  <div class="chipDesc" aria-live="polite" aria-atomic="true">${chips.map((_, i) => chipExample(i, true)).join("")}</div>
  <p class="refreshNote">${refresh(eps)} Chalice is once per series.</p>
  </article>
  <article class="storySlide storyGames">
  <h2>${icon("games")}Daily Castle Trials</h2>
- <h3>Four mini-games a day</h3>
- <p>Play spoiler-free daily puzzles between episodes: <strong>Cipher</strong>, <strong>Four Tables</strong>, <strong>Spot the Traitor</strong> and <strong>The Armoury</strong>.</p>
- <h3>Separate from your league</h3>
- <p>Each trial is worth up to <strong>10 game points</strong> and resets at midnight UK. They never affect your prediction league.</p>
- <p class="guideHint"><strong>Games Champion:</strong> your best five daily totals each week count, so you can miss two days in a full week.</p>
+ <p>Four quick, spoiler-free mini-games each day. Tap one to see how it works.</p>
+ <div class="gamePreview" role="group" aria-label="Preview daily Castle Trials">${gamePreviews.map(([name, , , , path], i) => `<button type="button" aria-pressed="${i === 0}">${gameIcon(path)}<span>${name}</span></button>`).join("")}</div>
+ <div class="gameDesc" aria-live="polite" aria-atomic="true">${gamePreviews.map((_, i) => gameExample(i)).join("")}</div>
+ <p class="guideHint"><strong>Games Champion:</strong> up to 10 pts each, resetting at midnight UK. Your best five days each week count. Never affects your prediction league.</p>
  </article>
  <article class="storySlide storyFinal">
  <h2>${icon("crown")}Win the Round Table</h2>
