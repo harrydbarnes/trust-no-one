@@ -519,7 +519,9 @@ export async function recovery(code: string, id: string, leagueId = "") {
   );
 }
 
-export async function load(target: any) {
+let historyGen = 0;
+
+export async function load(target: any, onHistoryReady?: () => void) {
   const s: any = { ...target };
   await auth.authStateReady();
   const uid = auth.currentUser?.uid;
@@ -668,48 +670,82 @@ export async function load(target: any) {
       }
     }),
   );
-  // Never wait for pre-season history to render a player's picks.
+  // Load cached archive days + today immediately; fetch uncached past days in the background.
   const start = Math.min(Date.now(), Date.UTC(2026, 11, 23));
-  await Promise.all(
-    Array.from(
-      {
-        length: Math.max(
-          1,
-          Math.min(70, Math.floor((Date.now() - start) / 86400000) + 1),
-        ),
-      },
-      async (_, n) => {
-        const date = day(start + n * 86400000),
-          cacheKey =
-            "archive:" +
-            app.options.projectId +
-            ":" +
-            (leagueId || "default") +
-            ":" +
-            date;
-        if (date > (s.eps.find((e: Episode) => e.final)?.date || date)) return;
-        let rows: string | null = null;
+  const todayStr = day(Date.now());
+  const finalDate = s.eps.find((e: Episode) => e.final)?.date;
+  const totalDays = Math.max(
+    1,
+    Math.min(70, Math.floor((Date.now() - start) / 86400000) + 1),
+  );
+  const allDates: string[] = [];
+  for (let n = 0; n < totalDays; n++) {
+    const d = day(start + n * 86400000);
+    if (!finalDate || d <= finalDate) allDates.push(d);
+  }
+  const cacheKeyFor = (d: string) =>
+    "archive:" +
+    app.options.projectId +
+    ":" +
+    (leagueId || "default") +
+    ":" +
+    d;
+  const uncachedPast: string[] = [];
+  for (const d of allDates) {
+    if (d === todayStr) continue;
+    let cachedRows: string | null = null;
+    try {
+      cachedRows = localStorage.getItem(cacheKeyFor(d));
+    } catch {}
+    if (cachedRows) {
+      try {
+        s.games.push(...JSON.parse(cachedRows));
+      } catch {
+        uncachedPast.push(d);
+      }
+    } else {
+      uncachedPast.push(d);
+    }
+  }
+  if (allDates.includes(todayStr)) {
+    const snap = await getDocs(
+      collection(db, scope(leagueId, "games/" + todayStr + "/scores")),
+    );
+    s.games.push(...snap.docs.map((d) => d.data()));
+  }
+  Object.assign(target, s);
+  if (uncachedPast.length) {
+    const gen = ++historyGen;
+    void Promise.all(
+      uncachedPast.map(async (date) => {
         try {
-          rows = localStorage.getItem(cacheKey);
-        } catch {}
-        if (!rows) {
           const snap = await getDocs(
             collection(db, scope(leagueId, "games/" + date + "/scores")),
           );
-          rows = JSON.stringify(snap.docs.map((d) => d.data()));
+          const rows = snap.docs.map((d) => d.data());
           if (date < day(Date.now()) && !snap.metadata.fromCache) {
             try {
-              localStorage.setItem(cacheKey, rows);
-            } catch {
-              /* optional cache */
-            }
+              localStorage.setItem(cacheKeyFor(date), JSON.stringify(rows));
+            } catch {}
           }
+          return { date, rows };
+        } catch {
+          return { date, rows: [] as any[] };
         }
-        s.games.push(...JSON.parse(rows));
-      },
-    ),
-  );
-  Object.assign(target, s);
+      }),
+    ).then((fetched) => {
+      if (gen !== historyGen || target.id !== id || (target.leagueId || "") !== leagueId)
+        return;
+      const fetchedDates = new Set(fetched.map((f) => f.date));
+      const added = fetched.flatMap((f) => f.rows);
+      if (!added.length) return;
+      target.games = [
+        ...(target.games || []).filter((g: any) => !fetchedDates.has(g.date)),
+        ...added,
+      ];
+      onHistoryReady?.();
+    });
+  }
   return true;
 }
 

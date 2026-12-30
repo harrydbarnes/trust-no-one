@@ -795,16 +795,17 @@ const visible = () => s.eps.slice(0, s.seen);
 let cached: ReturnType<typeof tally> | undefined;
 const scores = () =>
   (cached ??= tally(s.players, visible(), s.ps, s.rs, s.games, day(now())));
-function personal() {
-  const all = scores(),
-    me = all[s.id],
-    sorted = Object.keys(all).sort((a, b) => all[b].total - all[a].total);
-  const rival = sorted[sorted.indexOf(s.id) - 1] || sorted[1];
-  if (!me || !visible().length) return "";
-  const gap = rival ? all[rival].total - me.total : 0;
-  return panel(
-    `<div class="eyebrow">Your league</div><h2>#${1 + sorted.filter((i) => all[i].total > me.total).length} · ${me.total} pts</h2>${rival ? `<p>${gap ? Math.abs(gap) + " points " + (gap > 0 ? "behind" : "ahead of") : "Level with"} ${esc(cap(rival))}</p>` : ""}<details><summary>Your stats</summary><p>${me.n} episodes · ${me.ban} banishments · ${me.kill} murders</p></details>`,
-  );
+function lsGet(k: string, fallback = "") {
+  try {
+    return localStorage.getItem(k) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function lsSet(k: string, v: string) {
+  try {
+    localStorage.setItem(k, v);
+  } catch {}
 }
 const remaining = () => {
   const out = new Set<string>();
@@ -1051,7 +1052,7 @@ function summary(e: Episode, p: PickRow) {
             .join("") +
           "</details>"
         : "") +
-      `<div class="row">${btn("editPicks", "Edit predictions", "primary")}${!closedGames() ? btn("Games", "Play daily games") : ""}${code ? btn("share", "Invite friends", "quiet") : ""}</div>`,
+      `<div class="row">${btn("editPicks", "Edit predictions", "primary")}${!closedGames() ? btn("Games", "Play daily games") : ""}${s.code ? btn("share", "Invite friends", "quiet") : ""}</div>`,
   );
 }
 
@@ -1321,14 +1322,14 @@ function picks() {
     freshnessBadge() +
     sincePanel +
     peekPanel +
-    (!old && !s.submitted[s.id] && !localStorage[guideKey()]
+    (!old && !s.submitted[s.id] && !lsGet(guideKey())
       ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
       : "") +
     commissionerNote(e) +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>` +
     catchUpPanel() +
     (old && !d && editKey !== draftKey(e)
-      ? summary(e, old) + personal() + btn("puzzles", "Play today’s trials")
+      ? summary(e, old) + btn("puzzles", "Play today’s trials")
       : !cast.length
         ? panel(
             "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced to make your Episode 1 predictions.</p>",
@@ -2071,6 +2072,13 @@ async function preview(which: string) {
     cardTitle = "Trust No One · " + cap(s.id) + " progress";
   } else {
     const vis = visible();
+    const curWeek = week(day(now()));
+    const scoredEps = vis.filter((e) => !!s.rs[e.id]);
+    const hasCurWeek = scoredEps.some((e) => week(e.date) === curWeek);
+    const weekStart =
+      hasCurWeek || !scoredEps.length
+        ? curWeek
+        : week(scoredEps[scoredEps.length - 1].date);
     const card: Card = buildRecapCard({
       mode,
       scores: all,
@@ -2078,7 +2086,7 @@ async function preview(which: string) {
       players: s.players,
       viewerId: s.id,
       leagueName: s.leagueName || "Trust No One",
-      weekStart: week(day(now())),
+      weekStart,
       formatCap: cap,
       spoilerNote,
       demo,
@@ -2131,7 +2139,6 @@ function league() {
     chartPanel(all) +
     formPanel +
     gamesStat +
-    personal() +
     sharing() +
     panel(
       "<h2>" +
@@ -2182,6 +2189,9 @@ function league() {
       "<h3>Your points · " +
         all[s.id].total +
         "</h3>" +
+        (myScore?.n
+          ? `<p><small>${myScore.n} episode${myScore.n === 1 ? "" : "s"} · ${myScore.ban} banishment${myScore.ban === 1 ? "" : "s"} · ${myScore.kill} murder${myScore.kill === 1 ? "" : "s"}</small></p>`
+          : "") +
         pointsSourceBar(all[s.id].lines, all[s.id].games) +
         groupedBreakdown(all[s.id].lines),
     ) +
@@ -2880,12 +2890,21 @@ function render() {
     "shareDialog",
   ) as HTMLDialogElement | null;
   if (shareDlg) wireShareDialog(shareDlg);
+  syncGuideCopy();
   lastPage = here;
+}
+function syncGuideCopy() {
+  const el = document.getElementById("guideChipRefresh");
+  if (!el) return;
+  const txt = formatRefreshEps(s.chipRefreshEps);
+  el.textContent = txt
+    ? `Standard chips refresh at ${txt}.`
+    : "Standard chips do not refresh during this series.";
 }
 function draw() {
   app.classList.remove("cloak");
   if (isShareOpen()) cardFile = undefined;
-  if (demo) localStorage.rehearsal = JSON.stringify(s);
+  if (demo) lsSet("rehearsal", JSON.stringify(s));
   if (!s.id || justJoined || flow === "create1" || flow === "create2") {
     recap = undefined;
     signedOut = true;
@@ -2995,9 +3014,17 @@ function draw() {
               : admin() +
                 panel(
                   "<details><summary>Activity on this device</summary>" +
-                    (JSON.parse(localStorage[activityKey()] || "[]")
-                      .map((v: string) => "<p>" + esc(v) + "</p>")
-                      .join("") || "<p>No recent updates.</p>") +
+                    ((() => {
+                      try {
+                        return (
+                          JSON.parse(lsGet(activityKey(), "[]"))
+                            .map((v: string) => "<p>" + esc(v) + "</p>")
+                            .join("") || "<p>No recent updates.</p>"
+                        );
+                      } catch {
+                        return "<p>No recent updates.</p>";
+                      }
+                    })()) +
                     "</details>",
                 );
   app.innerHTML =
@@ -3032,8 +3059,9 @@ function draw() {
         btn("puzzles", completed === 4 ? "See scores" : "Play →") +
         "</aside>"
       : "") +
-    '<div class="row">' +
+    '<details class="accountDrawer"><summary><span>' +
     badge(s.id) +
+    "</span><small>Account &amp; leagues</small></summary>" +
     (s.myLeagues.length > 1
       ? '<div class="chips">' +
         s.myLeagues
@@ -3047,15 +3075,13 @@ function draw() {
           .join("") +
         "</div>"
       : "") +
-    "</div>" +
-    '<div class="row">' +
+    '<div class="chips">' +
     (!demo && cloud ? btn("flow:create1", "New league", "quiet") : "") +
     (!demo && getRecoveryCode(s.leagueId, s.id)
       ? btn("showRecovery", "Recovery code", "quiet")
       : "") +
-    btn("reload", "Refresh", "quiet") +
     btn("logout", "Sign out", "quiet") +
-    "</div>";
+    "</div></details>";
   restoreForm();
   clockTick();
 }
@@ -3125,10 +3151,24 @@ app.addEventListener("focusin", (ev) => {
       if (el === document.activeElement) el.scrollIntoView({ block: "center" });
     }, 350);
 });
+function onGamesHistoryReady() {
+  cached = undefined;
+  if (
+    !busy &&
+    s.id &&
+    !editing &&
+    !isShareOpen() &&
+    (page === "League" ||
+      (page === "Games" &&
+        !app.querySelector('#puzzle, [data-act="game:back"]')))
+  ) {
+    render();
+  }
+}
 async function refresh() {
   if (cloud) {
     try {
-      if (!(await cloud.load(s))) s = blank();
+      if (!(await cloud.load(s, onGamesHistoryReady))) s = blank();
       else markSynced();
     } catch (err) {
       if (!s.id) await cloud.logout();
@@ -3526,7 +3566,7 @@ async function action(a: string) {
     return toast("League snapshot saved");
   }
   if (cmd === "dismissIntro") {
-    localStorage[guideKey()] = "1";
+    lsSet(guideKey(), "1");
     document.querySelector(".introStrip")?.remove();
     return;
   }
@@ -3758,8 +3798,7 @@ async function action(a: string) {
     page =
       !sealed() &&
       !next() &&
-      s.eps.at(-1)?.final &&
-      visible().every((a) => s.rs[a.id])
+      visible().some((a) => a.final && !!s.rs[a.id])
         ? "League"
         : "Picks";
     render();
@@ -4295,7 +4334,7 @@ async function form(f: HTMLFormElement) {
     }
     (s.ps[e.id] ??= {})[s.id] = p;
     s.submitted[s.id] = e.id;
-    localStorage[guideKey()] = "1";
+    lsSet(guideKey(), "1");
     editing = false;
     clearDraft(e);
     sfx("save");
@@ -4832,12 +4871,14 @@ async function start() {
   if (!demo && import.meta.env.VITE_FIREBASE_CONFIG) {
     cloud = await import("./cloud");
     const hashCode = location.hash.slice(1).split(".")[0];
-    if (!recovering && (await cloud.load(s))) {
+    if (!recovering && (await cloud.load(s, onGamesHistoryReady))) {
+      markSynced();
       if (hashCode && /^[\w-]{12,100}$/.test(hashCode) && hashCode !== s.code) {
         const existing = s.myLeagues.find((l) => l.code === hashCode);
         if (existing) {
           await cloud.switchLeague(existing.leagueId || "");
-          await cloud.load(s);
+          await cloud.load(s, onGamesHistoryReady);
+          markSynced();
           history.replaceState(null, "", location.pathname);
           toast("Switched to " + s.leagueName);
           return render();
@@ -5261,7 +5302,7 @@ document.querySelector<HTMLButtonElement>("#help")!.onclick = () => openGuide();
 const guideKey = () => "helpSeen:" + (demo ? "demo:" : "live:") + s.id;
 help.onclose = () => {
   help.classList.remove("seated");
-  localStorage[guideKey()] = "1";
+  lsSet(guideKey(), "1");
   document.querySelector(".introStrip")?.remove();
 };
 if (!("closedBy" in HTMLDialogElement.prototype)) {

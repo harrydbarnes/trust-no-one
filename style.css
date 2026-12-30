@@ -2366,3 +2366,28 @@ dialog.shareDialog .dialogHead h3 {
   }
 }
 
+/* Collapsible Account & leagues drawer */
+.accountDrawer {
+  margin-top: 18px;
+  padding: 10px 14px;
+}
+.accountDrawer > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  list-style: none;
+}
+.accountDrawer > summary::-webkit-details-marker {
+  display: none;
+}
+.accountDrawer > summary small {
+  color: #a9bdb8;
+  font-weight: 500;
+}
+.accountDrawer .chips {
+  margin-top: 10px;
+}
+
+

@@ -529,6 +529,15 @@ export function drawEpisodeChart(
     ctx.font = (active ? "700 " : "500 ") + "12px Figtree, Arial";
     const skip = points.length > 10 && i % 2 === 1 && !active && i !== points.length - 1;
     if (!skip) ctx.fillText(`E${h.point.epId}`, h.x, padT + plotH + 22);
+    if (points.length === 1) {
+      ctx.fillStyle = ivory;
+      ctx.font = "600 13px Figtree, Arial";
+      ctx.fillText(
+        mode === "points" ? `${h.point.total} pts` : `#${h.point.rank}`,
+        h.x,
+        Math.max(padT + 14, h.y - 16),
+      );
+    }
   });
 
   // Compact legend

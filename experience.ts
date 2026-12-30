@@ -2,10 +2,23 @@ import { day, week, opening, bestDays } from "./engine.ts";
 export function ask(message: string): Promise<boolean> {
   const d = document.createElement("dialog");
   d.className = "decision";
+  d.setAttribute("closedby", "any");
   d.setAttribute("aria-label", "Confirm decision");
   d.innerHTML =
     '<form method="dialog"><h2>Are you sure?</h2><p></p><div class="row"><button autofocus value="cancel">Cancel</button><button class="primary" value="yes">Confirm</button></div></form>';
   d.querySelector("p")!.textContent = message;
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    d.addEventListener("click", (event) => {
+      if (event.target !== d) return;
+      const rect = d.getBoundingClientRect();
+      const inside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!inside) d.close("cancel");
+    });
+  }
   document.body.append(d);
   return new Promise((resolve) => {
     d.onclose = () => {
@@ -77,24 +90,51 @@ export async function saveCard(
   lines: string[],
   filename: string,
 ) {
+  await document.fonts?.ready;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1080;
   const c = canvas.getContext("2d")!;
   c.fillStyle = "#0f1d1c";
   c.fillRect(0, 0, 1080, 1080);
-  c.strokeStyle = "#d9c59c";
+  c.strokeStyle = "#55716c";
   c.lineWidth = 2;
-  c.strokeRect(45, 45, 990, 990);
+  c.strokeRect(36, 36, 1008, 1008);
   c.textAlign = "center";
   c.fillStyle = "#d9c59c";
-  c.font = "italic 55px Georgia";
-  c.fillText("Trust No One", 540, 190);
+  c.font = '600 40px "Bodoni Moda", Georgia, serif';
+  c.fillText("Trust No One", 540, 170);
   c.fillStyle = "#ece7dc";
-  c.font = "68px Georgia";
-  c.fillText(title, 540, 320, 920);
-  c.font = "42px sans-serif";
-  lines.forEach((line, i) => c.fillText(line, 540, 450 + i * 86, 910));
+  c.font = '600 66px "Bodoni Moda", Georgia, serif';
+  c.fillText(title, 540, 300, 920);
+  c.font = "500 40px Figtree, Arial, sans-serif";
+  lines.forEach((line, i) => {
+    c.fillStyle = i === lines.length - 1 ? "#d9c59c" : "#ece7dc";
+    c.fillText(line, 540, 430 + i * 86, 910);
+  });
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/png"),
+  );
+  if (blob) {
+    const file = new File([blob], filename + ".png", { type: "image/png" });
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({
+          files: [file],
+          title: "Trust No One · " + title,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+    const a = document.createElement("a");
+    a.download = file.name;
+    a.href = URL.createObjectURL(file);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return;
+  }
   const a = document.createElement("a");
   a.download = filename + ".png";
   a.href = canvas.toDataURL();
