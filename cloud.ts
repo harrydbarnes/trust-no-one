@@ -622,6 +622,7 @@ export async function load(target: any, onHistoryReady?: () => void) {
     submitted,
     code: leagueId ? leagueDoc?.code || acc?.code || "" : cfg?.code || "",
     cast: cast?.names || [],
+    castSeats: cast?.seats || [],
     chipRefreshEps: normalizeChipRefreshEps(settings?.chipRefreshEps),
     players: Object.keys(members).filter((i) => members[i].uid !== null),
     late: Object.keys(members).filter(

@@ -9,7 +9,7 @@ rules_version = '2';
 // Shared Series Collections:
 //   - admins/{u}: Series Admin marker doc (exists == Series Admin)
 //   - config/private: { code: string } (legacy invite code)
-//   - config/cast: { names: list<string> } (series cast list)
+//   - config/cast: { names: list<string>, seats?: list<string> } (series cast list)
 //   - config/settings: { chipRefreshEps: list<int>(<=4, 2..30, strictly ascending) } (global chip-refresh episodes, default [6])
 //   - episodes/{e}: { lock: timestamp, final: bool, closed: bool, noBan?: bool }
 //   - checks/{e}: episode verification data (readable after lock)
@@ -24,7 +24,7 @@ rules_version = '2';
 //   - resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
 //   - players/{i}: { uid: string, seen: int, joined: timestamp, submittedEp?: string(<=10) }
 //   - players/{i}/chips/{k}: { e: string }
-//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyRemoval?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor? }
+//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyRemoval?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor?, dice? }
 //   - episodes/{e}/hidden/{i}: { active: bool }
 //   - games/{date}/scores/{key}: { id: string, game: string, date: string, points: int(0..10) }
 //
@@ -104,6 +104,16 @@ service cloud.firestore {
         && validChipRefreshEps(d.chipRefreshEps);
     }
 
+    // Enforces 0..5 unique seat ints in [1, 30] (unrolled because CEL has no loops).
+    function validDiceSeats(d) {
+      return d is list && d.size() <= 5 && d.toSet().size() == d.size()
+        && (d.size() == 0 || (d[0] is int && d[0] >= 1 && d[0] <= 30))
+        && (d.size() <= 1 || (d[1] is int && d[1] >= 1 && d[1] <= 30))
+        && (d.size() <= 2 || (d[2] is int && d[2] >= 1 && d[2] <= 30))
+        && (d.size() <= 3 || (d[3] is int && d[3] >= 1 && d[3] <= 30))
+        && (d.size() <= 4 || (d[4] is int && d[4] >= 1 && d[4] <= 30));
+    }
+
     function validLeagueEntry(entry) {
       return (entry is string && entry.size() > 0 && entry.size() <= 20)
         || (entry is map
@@ -153,8 +163,9 @@ service cloud.firestore {
     function validPickBase(p, e, i) {
       let cast = get(/databases/$(db)/documents/config/cast).data.names;
       let noBan = ep(e).get('noBan', false);
-      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyRemoval', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor'])
+      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyRemoval', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor', 'dice'])
         && p.original is list && p.original.size() <= 5
+        && (!('dice' in p) || validDiceSeats(p.dice))
         && p.get('extra', '') is string && p.get('extra', '').size() <= 60
         && p.get('rival', '') is string && p.get('rival', '').size() <= 20
         && (!('earlyRemoval' in p) || p.earlyRemoval in ['', 'None', 'Returns', 'No return'])
@@ -171,7 +182,14 @@ service cloud.firestore {
         && (p.chip != 'Split Vote' || (p.extra in cast && p.extra != p[p.target]))
         && p.count is int && p.count >= 0 && p.count <= 50
         && p.removed is int && p.removed >= 0 && p.removed <= 50
-        && (e != '1' || (p.original.size() >= 3 && (p.original.size() == 3 || p.count >= p.original.size()) && p.original.toSet().size() == p.original.size() && cast.hasAll(p.original)))
+        && (e != '1' || (
+          cast.size() == 0
+            ? (p.original.size() == 0 && p.count >= 3 && p.count <= 5 && (!('dice' in p) || p.dice.size() == 0 || p.dice.size() == p.count))
+            : (
+              (p.original.size() >= 3 && (p.original.size() == 3 || p.count >= p.original.size()) && p.original.toSet().size() == p.original.size() && cast.hasAll(p.original))
+              || (p.original.size() == 0 && 'dice' in p && p.dice.size() >= 3 && p.dice.size() == p.count)
+            )
+        ))
         && p.last is list && p.last.size() <= 2 && p.last.toSet().size() == p.last.size() && cast.hasAll(p.last)
         && p.stake is int && p.stake >= 0 && p.stake <= 20
         && p.side in ['Faithful', 'Traitors'];

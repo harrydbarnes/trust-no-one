@@ -64,7 +64,66 @@ export type PickRow = {
   anyRecruit?: string;
   shieldBlock?: string;
   secretTraitor?: string;
+  dice?: number[];
 };
+export function resolveOriginalTraitors(
+  p: PickRow | undefined,
+  seatOrder: string[] = [],
+): { names: string[]; fromDice: boolean } {
+  if (!p) return { names: [], fromDice: false };
+  if (p.original?.length) return { names: p.original, fromDice: false };
+  const dice = (p.dice || []).filter(
+    (n) => Number.isInteger(n) && n >= 1 && n <= 30,
+  );
+  if (!dice.length || !seatOrder.length) return { names: [], fromDice: false };
+  const target = Math.min(
+    seatOrder.length,
+    Math.max(1, p.count || dice.length),
+    dice.length,
+  );
+  const picked: string[] = [];
+  const used = new Set<number>();
+  for (const seat of dice) {
+    if (picked.length >= target) break;
+    let idx = (seat - 1) % seatOrder.length;
+    while (used.has(idx) && used.size < seatOrder.length) {
+      idx = (idx + 1) % seatOrder.length;
+    }
+    used.add(idx);
+    picked.push(seatOrder[idx]);
+  }
+  return { names: picked, fromDice: true };
+}
+export function assignCastSeats(
+  names: string[],
+  existingSeats: string[] = [],
+  rand: (max: number) => number = (max) => {
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      return buf[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  },
+): string[] {
+  const unique = [...new Set(names.filter(Boolean))];
+  if (!unique.length) return [];
+  if (!existingSeats.length) {
+    const out = [...unique];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = rand(i + 1);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+  const kept = existingSeats.filter((n) => unique.includes(n));
+  const added = unique.filter((n) => !kept.includes(n));
+  for (let i = added.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    [added[i], added[j]] = [added[j], added[i]];
+  }
+  return [...kept, ...added];
+}
 export type Result = {
   ban: string[];
   kill: string[];
@@ -201,6 +260,7 @@ export function tally(
   results: Record<string, Result>,
   games: any[],
   today: string,
+  seatOrder: string[] = [],
 ) {
   const allIds = [
     ...new Set([
@@ -415,11 +475,19 @@ export function tally(
           s.lines.push({ round: "Series", label, value });
         };
         if (e.id === "1" && r.original.length) {
-          let hits = p.original.filter((x) => r.original.includes(x)).length;
-          award("Original Traitors · " + hits + " correct", 10 * hits);
+          const resolved = resolveOriginalTraitors(p, seatOrder);
+          const pickedOrig = resolved.names;
+          let hits = pickedOrig.filter((x) => r.original.includes(x)).length;
+          award(
+            (resolved.fromDice ? "Original Traitors (🎲 dice)" : "Original Traitors") +
+              " · " +
+              hits +
+              " correct",
+            10 * hits,
+          );
           if (
             hits === r.original.length &&
-            p.original.length === r.original.length
+            pickedOrig.length === r.original.length
           )
             award("All original Traitors", 10);
           award("Original count", p.count === r.original.length ? 5 : 0);

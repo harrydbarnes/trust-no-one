@@ -1254,3 +1254,71 @@ test("config/settings chipRefreshEps validates schema and controls chip rounds A
   }
 });
 
+test("pre-cast Episode 1 picks and dice seat validation work in firestore.rules", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    const playerDb = env.authenticatedContext("plr").firestore();
+    await env.withSecurityRulesDisabled(async (c) => {
+      const d = c.firestore();
+      await setDoc(doc(d, "config/cast"), { names: [] });
+      await setDoc(doc(d, "players/plr"), { uid: "plr", seen: 0 });
+      await setDoc(doc(d, "episodes/1"), {
+        lock: new Date(Date.now() + 60000),
+        final: false,
+        closed: true,
+        noBan: true,
+      });
+    });
+
+    const writeEp1 = (overrides = {}) => {
+      const w = writeBatch(playerDb);
+      w.set(doc(playerDb, "episodes/1/picks/plr"), {
+        ban: "",
+        kill: "",
+        offer: "",
+        original: [],
+        removed: 4,
+        count: 3,
+        chip: "",
+        target: "ban",
+        token: "",
+        last: [],
+        stake: 0,
+        side: "Faithful",
+        dice: [2, 9, 17],
+        ...overrides,
+      });
+      w.set(doc(playerDb, "episodes/1/hidden/plr"), { active: false });
+      return w.commit();
+    };
+
+    // Pre-cast: valid with dice, valid without dice, rejects duplicate/out-of-range dice or invalid count
+    await assertSucceeds(writeEp1({ dice: [2, 9, 17] }));
+    await assertSucceeds(writeEp1({ dice: [] }));
+    await assertFails(writeEp1({ dice: [2, 2, 17] }));
+    await assertFails(writeEp1({ dice: [0, 9, 17] }));
+    await assertFails(writeEp1({ dice: [2, 9, 31] }));
+    await assertFails(writeEp1({ count: 2, dice: [2, 9] }));
+
+    // Post-cast: allows dice-backed pick OR named original picks, rejects empty original + empty dice
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), "config/cast"), {
+        names: ["Ada", "Bea", "Cal", "Dion"],
+        seats: ["Cal", "Ada", "Dion", "Bea"],
+      });
+    });
+    await assertSucceeds(writeEp1({ original: [], dice: [1, 2, 3], count: 3 }));
+    await assertSucceeds(
+      writeEp1({ original: ["Ada", "Bea", "Cal"], dice: [], count: 3 }),
+    );
+    await assertFails(writeEp1({ original: [], dice: [], count: 3 }));
+  } finally {
+    await env.cleanup();
+  }
+});
+
+

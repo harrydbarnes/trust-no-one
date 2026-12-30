@@ -12,6 +12,7 @@ import {
 import { week } from "./engine";
 import { additions, proposals, readDraft, type Feed } from "./monitor";
 import {
+  assignCastSeats,
   chips,
   chipRoundLabel,
   day,
@@ -23,6 +24,7 @@ import {
   millisToUkTime,
   normalizeChipRefreshEps,
   refund,
+  resolveOriginalTraitors,
   tally,
   twistList,
   ukDateTimeToMillis,
@@ -39,6 +41,7 @@ async function loadRooms() {
 let synced = "",
   syncedAt = 0,
   prefetched = false,
+  loadError = false,
   chartMode: "points" | "rank" = "points",
   chartSelectedIdx = -1,
   chartHits: ChartHit[] = [],
@@ -76,6 +79,7 @@ type State = {
   code: string;
   eps: Episode[];
   cast: string[];
+  castSeats: string[];
   chipRefreshEps: number[];
   players: string[];
   late: string[];
@@ -109,6 +113,7 @@ const blank = (): State => ({
   code: "",
   eps: [],
   cast: [],
+  castSeats: [],
   chipRefreshEps: [...DEFAULT_CHIP_REFRESH_EPS],
   players: [],
   late: [],
@@ -490,11 +495,20 @@ function fmtLockTime(ms: number) {
 }
 
 function join() {
+  if (loadError) {
+    return (
+      hero("The Traitors · Series 5", "Couldn’t connect", true) +
+      `<div class="join">${panel(
+        `<p>We couldn’t reach your league right now. Check your connection and try again — your seat and picks are safe.</p>
+        <div class="stack">${btn("retryLoad", "Try again", "primary")}</div>`,
+      )}</div>`
+    );
+  }
   const inApp =
     !demo &&
     /FBAN|FBAV|Instagram|WhatsApp|Messenger|Line\//i.test(navigator.userAgent);
   const inAppBanner = inApp
-    ? '<div class="inAppNote"><strong>Opened inside an app?</strong> Tap the menu (⋯) and choose <strong>Open in Safari or Chrome</strong> so you stay signed in. Your invitation link stays in the address bar.</div>'
+    ? '<div class="inAppNote"><strong>In an app browser?</strong> Tap ⋯ → <strong>Open in Safari or Chrome</strong> to stay signed in.</div>'
     : "";
 
   // Rehearsal quick-entry
@@ -512,7 +526,6 @@ function join() {
   if (justJoined && (flow === "create3" || flow === "invite4")) {
     const upcoming = s.eps.find((e) => lock(e) > now());
     const catchingUp = sealed();
-    const hasCast = remaining().length > 0;
     const isHostFlow = flow === "create3";
     const nextAction = catchingUp
       ? "Catch up on episodes"
@@ -524,7 +537,7 @@ function join() {
         `${
           isHostFlow
             ? `<div class="stack">${btn("enterGame", nextAction, "primary")}${btn("share", "Share invitation")}${btn("copy", "Copy invite link", "quiet")}</div>`
-            : btn("enterGame", hasCast || catchingUp ? nextAction : "Enter the castle", "primary")
+            : btn("enterGame", nextAction, "primary")
         }
         ${
           catchingUp
@@ -535,7 +548,7 @@ function join() {
         }
         ${
           justJoined.recoveryCode
-            ? `<div class="recoveryBox"><div class="eyebrow">Your recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save code card", "quiet")}</div><p><small>Keep this safe — it’s how you get back in if you forget your PIN or switch phones.</small></p></div>`
+            ? `<div class="recoveryBox"><div class="eyebrow">Recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div><p><small>Save this to sign back in if you forget your PIN.</small></p></div>`
             : ""
         }`,
       )}</div>`
@@ -610,21 +623,20 @@ function join() {
     const count = inviteInfo.playerCount || Object.keys(directory).length;
     const upcoming = inviteEp;
     const hostLine = inviteInfo.hostName
-      ? `${esc(cap(inviteInfo.hostName))} has invited you to join a private prediction league for The Traitors.`
-      : `You’ve been invited to join a private prediction league for The Traitors.`;
+      ? `${esc(cap(inviteInfo.hostName))} invited you to a Traitors prediction league.`
+      : `You’re invited to a Traitors prediction league.`;
     const epPitch = !upcoming
-      ? "The series is underway — sign in or join to catch up on aired episodes."
+      ? "Join to catch up spoiler-free on aired episodes."
       : upcoming.id === "1"
-        ? "Before the series starts, predict the original Traitors and the twists to come. Then predict who gets murdered and banished each episode."
+        ? `Predict the Traitors and twists before ${esc(fmtLockTime(lock(upcoming)))}.`
         : upcoming.final
-          ? `Joining for the Final (Episode ${esc(upcoming.id)}): place your All In wager and pick the prize winners before ${esc(fmtLockTime(lock(upcoming)))}.`
-          : `Joining ahead of Episode ${esc(upcoming.id)}: predict ${availDesc(upcoming)} before ${esc(fmtLockTime(lock(upcoming)))}.`;
+          ? `Final picks lock ${esc(fmtLockTime(lock(upcoming)))}.`
+          : `Ep ${esc(upcoming.id)} picks lock ${esc(fmtLockTime(lock(upcoming)))}.`;
     return `${inAppBanner}<section class="summons"><div class="mist"></div><div class="letterbox">
-        <div class="eyebrow">You’re faithfully invited</div><small>Step 1 of 4 · Invitation</small>
+        <div class="eyebrow">You’re faithfully invited</div>
         <h1>${esc(inviteInfo.leagueName)}</h1>
-        <p>${hostLine}</p>
-        <p>${epPitch}</p>
-        ${count > 0 ? `<p class="playerCount"><strong>${count}</strong> player${count === 1 ? " has" : "s have"} already joined.</p>` : ""}
+        <p>${hostLine} ${epPitch}</p>
+        ${count > 0 ? `<p class="playerCount"><strong>${count}</strong> player${count === 1 ? "" : "s"} in</p>` : ""}
         <button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button>
         <div class="eyebrow">Break the seal</div>
       </div></section>
@@ -793,8 +805,17 @@ function join() {
 }
 const visible = () => s.eps.slice(0, s.seen);
 let cached: ReturnType<typeof tally> | undefined;
+const seatOrder = () => (s.castSeats?.length ? s.castSeats : s.cast);
 const scores = () =>
-  (cached ??= tally(s.players, visible(), s.ps, s.rs, s.games, day(now())));
+  (cached ??= tally(
+    s.players,
+    visible(),
+    s.ps,
+    s.rs,
+    s.games,
+    day(now()),
+    seatOrder(),
+  ));
 function lsGet(k: string, fallback = "") {
   try {
     return localStorage.getItem(k) ?? fallback;
@@ -837,6 +858,7 @@ const empty = (): PickRow => ({
   anyRecruit: "",
   shieldBlock: "",
   secretTraitor: "",
+  dice: [],
 });
 const redacted = () =>
   '<span class="redacted" role="img" aria-label="Hidden until revealed" title="Hidden until revealed">██████</span>';
@@ -1029,28 +1051,41 @@ function summary(e: Episode, p: PickRow) {
         ? row("Traitors removed", String(p.removed))
         : "") +
       (e.id === "1"
-        ? "<details><summary>Series predictions</summary>" +
-          row("Originals", p.original.join(", ")) +
-          row("Original count", String(p.count)) +
-          row("Removed", String(p.removed)) +
-          twistList
-            .filter((t) => p[t.key])
-            .map((t) =>
-              row(
-                t.short,
-                esc(
-                  t.key === "earlyRemoval"
-                    ? earlyRemovalLabel(p[t.key])
-                    : p[t.key]!,
-                ) +
-                  (visible().length
-                    ? " · " + (esc(twistOutcome(t.key)) || redacted())
-                    : ""),
-                true,
-              ),
-            )
-            .join("") +
-          "</details>"
+        ? (() => {
+            const resolved = resolveOriginalTraitors(p, seatOrder());
+            const origLabel = resolved.names.length
+              ? resolved.names.join(", ") +
+                (resolved.fromDice ? " (🎲 dice)" : "")
+              : p.dice?.length
+                ? "🎲 Seats " +
+                  p.dice.map((n) => "#" + n).join(", ") +
+                  " (filled when cast is announced)"
+                : "Not chosen yet (cast pending)";
+            return (
+              "<details open><summary>Series predictions</summary>" +
+              row("Originals", origLabel) +
+              row("Original count", String(p.count)) +
+              row("Removed", String(p.removed)) +
+              twistList
+                .filter((t) => p[t.key])
+                .map((t) =>
+                  row(
+                    t.short,
+                    esc(
+                      t.key === "earlyRemoval"
+                        ? earlyRemovalLabel(p[t.key])
+                        : p[t.key]!,
+                    ) +
+                      (visible().length
+                        ? " · " + (esc(twistOutcome(t.key)) || redacted())
+                        : ""),
+                    true,
+                  ),
+                )
+                .join("") +
+              "</details>"
+            );
+          })()
         : "") +
       `<div class="row">${btn("editPicks", "Edit predictions", "primary")}${!closedGames() ? btn("Games", "Play daily games") : ""}${s.code ? btn("share", "Invite friends", "quiet") : ""}</div>`,
   );
@@ -1217,7 +1252,30 @@ function homeStateHeading(
       ? "Between episodes · Picks sealed ✓"
       : "Your predictions are sealed ✓";
   }
-  return castLen ? "Make your predictions" : "The castle awaits";
+  return castLen || e.id === "1" ? "Make your predictions" : "The castle awaits";
+}
+function epWelcomeKey(epId: string) {
+  return `tno_epwelcome_${demo ? "demo" : s.leagueId || "legacy"}_${s.id}_${epId}`;
+}
+function epWelcomeBanner(e: Episode) {
+  if (lsGet(epWelcomeKey(e.id))) return "";
+  let msg = "";
+  if (e.id === "1" && e.noBan && e.closed) {
+    msg =
+      "Welcome to Episode 1. There’s usually no banishment or murder in the first episode, so you’re predicting the original Traitors and series twists today.";
+  } else if (e.final) {
+    msg =
+      "Welcome to the Final. Chips are replaced by your All In wager (up to 20 pts) and optional prize winner picks.";
+  } else if (e.noBan && e.closed) {
+    msg = `Welcome to Episode ${e.id}. Banishment and murder picks are closed tonight — only optional recruitment is open.`;
+  } else if (e.noBan) {
+    msg = `Welcome to Episode ${e.id}. Banishment is closed tonight — predict who gets murdered.`;
+  } else if (e.closed) {
+    msg = `Welcome to Episode ${e.id}. Murder is closed tonight — predict who gets banished.`;
+  } else {
+    msg = `Welcome to Episode ${e.id}. Predict who gets banished and murdered before the lock — much quicker than Episode 1.`;
+  }
+  return `<div class="epWelcome" role="status"><p>${esc(msg)}</p>${btn("dismissEpWelcome:" + e.id, "Got it", "quiet", "Dismiss episode welcome")}</div>`;
 }
 function homeStandingsPeek(allScores: ReturnType<typeof scores>) {
   if (!visible().some((ep) => !!s.rs[ep.id])) return "";
@@ -1310,6 +1368,13 @@ function picks() {
     })
     .map((a) => key(a, s.ps[a.id][s.id].chip, s.chipRefreshEps));
   const origCountVal = Math.min(5, Math.max(3, p.count || 3));
+  const resolvedOrig = resolveOriginalTraitors(p, seatOrder());
+  const selectedOrig = resolvedOrig.names;
+  const savedDice = (p.dice || []).slice(0, origCountVal);
+  const introText =
+    e.id === "1" && e.noBan && e.closed
+      ? `New here? Make your Episode 1 series predictions before ${fmtUkShortTime(lock(e))} UK.`
+      : `New here? Make your Episode ${e.id} predictions before ${fmtUkShortTime(lock(e))} UK.`;
   return (
     hero(
       welcomeLine +
@@ -1323,16 +1388,17 @@ function picks() {
     sincePanel +
     peekPanel +
     (!old && !s.submitted[s.id] && !lsGet(guideKey())
-      ? `<div class="introStrip"><span>New here? Pick who leaves before 8pm UK.</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
+      ? `<div class="introStrip"><span>${esc(introText)}</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
       : "") +
+    epWelcomeBanner(e) +
     commissionerNote(e) +
     `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>` +
     catchUpPanel() +
     (old && !d && editKey !== draftKey(e)
       ? summary(e, old) + btn("puzzles", "Play today’s trials")
-      : !cast.length
+      : !cast.length && e.id !== "1"
         ? panel(
-            "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced to make your Episode 1 predictions.</p>",
+            "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced to make your predictions.</p>",
           )
         : `
  <form id="picks">
@@ -1353,19 +1419,25 @@ function picks() {
                )
                .join("")}</div>` +
              `<input type="hidden" name="count" value="${origCountVal}">` +
-             `<div class="origHead"><strong id="origCounter">${p.original.length} of ${origCountVal} selected</strong></div>` +
-             `<div class="origGrid" role="group" aria-label="Choose original Traitors">${cast
-               .map(
-                 (name) =>
-                   `<button type="button" class="castTile${p.original.includes(name) ? " active" : ""}" data-orig-pick="${esc(name)}" aria-pressed="${p.original.includes(name)}">${esc(name)}</button>`,
-               )
-               .join("")}</div>` +
-             [0, 1, 2, 3, 4]
-               .map(
-                 (i) =>
-                   `<input type="hidden" name="o${i}" value="${esc(p.original[i] || "")}">`,
-               )
-               .join("") +
+             `<input type="hidden" name="dice" value="${esc(savedDice.join(","))}">` +
+             (cast.length
+               ? (resolvedOrig.fromDice
+                   ? '<p class="draftNote"><small>🎲 Filled from your dice roll — change any name below before the lock if you want.</small></p>'
+                   : "") +
+                 `<div class="origHead"><strong id="origCounter">${selectedOrig.length} of ${origCountVal} selected</strong><button type="button" class="quiet" data-roll-cast="1">🎲 Roll for me</button></div>` +
+                 `<div class="origGrid" role="group" aria-label="Choose original Traitors">${cast
+                   .map(
+                     (name) =>
+                       `<button type="button" class="castTile${selectedOrig.includes(name) ? " active" : ""}" data-orig-pick="${esc(name)}" aria-pressed="${selectedOrig.includes(name)}">${esc(name)}</button>`,
+                   )
+                   .join("")}</div>` +
+                 [0, 1, 2, 3, 4]
+                   .map(
+                     (i) =>
+                       `<input type="hidden" name="o${i}" value="${esc(selectedOrig[i] || "")}">`,
+                   )
+                   .join("")
+               : `<div class="diceBox"><p><strong>Cast not announced yet.</strong> Roll the dice to claim ${origCountVal} numbered seats now — when the cast is announced, each seat is filled fairly and automatically, and you can still swap names until the lock.</p><div class="row"><button type="button" class="primary" data-roll-dice="1">${savedDice.length ? "🎲 Re-roll seats" : "🎲 Roll dice for seats"}</button></div><div id="origDiceDisplay" class="diceSeats">${savedDice.length ? savedDice.map((n) => `<span class="diceSeat">Seat #${n}</span>`).join("") : "<small>No seats rolled yet (optional — you can also wait for cast names).</small>"}</div></div>`) +
              '<div class="grid">' +
              input(
                "removed",
@@ -1429,7 +1501,9 @@ function picks() {
        (e.noBan && e.closed
          ? e.final
            ? "No banishment or murder picks for the Final — make your wagers below."
-           : "No banishment or murder picks for this episode — just your optional recruitment or ultimatum offer."
+           : !cast.length
+             ? "No banishment or murder picks for Episode 1. Once the cast is announced, you can also add an optional recruitment guess."
+             : "No banishment or murder picks for this episode — just your optional recruitment or ultimatum offer."
          : "10 points each. A rare correct pick earns 5 extra.") +
        "</p>" +
        (e.noBan && e.closed
@@ -1446,7 +1520,7 @@ function picks() {
            ? ""
            : "<p>Murder pick closed</p>"
          : sel("kill", "Murdered", cast, p.kill, true)) +
-       (e.final
+       (e.final || !cast.length
          ? ""
          : sel(
              "offer",
@@ -1578,7 +1652,7 @@ function setupSteps(resume = 0) {
         HTMLInputElement | HTMLSelectElement
       >(":invalid");
       if (bad) return void bad.reportValidity();
-      if (panels[step].dataset.reviewSection === "orig") {
+      if (panels[step].dataset.reviewSection === "orig" && form!.querySelector(".origGrid")) {
         const data = new FormData(form!);
         const count = Math.min(5, Math.max(3, Number(data.get("count")) || 3));
         const originals = ["o0", "o1", "o2", "o3", "o4"]
@@ -1718,7 +1792,7 @@ function ranking(field: string, title: string) {
         .sort((a, b) => (all[b] as any)[field] - (all[a] as any)[field])
         .map(
           (i, n) =>
-            `<div class="row line"><span>${1 + Object.values(all).filter((o: any) => o[field] > (all[i] as any)[field]).length}.　${badge(i)}</span><strong>${(all[i] as any)[field]} pts ${field === "total" ? " · " + all[i].avg + " avg" : ""}</strong></div>`,
+            `<div class="row line"><span>${1 + Object.values(all).filter((o: any) => o[field] > (all[i] as any)[field]).length}.　${badge(i)}</span><strong>${(all[i] as any)[field]} pts</strong></div>`,
         )
         .join(""),
   );
@@ -2129,7 +2203,20 @@ function league() {
           `<h2>Your Games stats</h2><p>Games Champion score (best 5 days/week): <strong>${myScore.games} pts</strong> · Personal raw total: <strong>${myScore.gamesRaw} pts</strong></p>`,
         )
       : "";
+  const topTotal = s.players.length
+    ? Math.max(...s.players.map((i) => all[i]?.total ?? 0))
+    : 0;
+  const champions = done
+    ? s.players.filter((i) => (all[i]?.total ?? 0) === topTotal)
+    : [];
+  const championBanner =
+    done && champions.length
+      ? panel(
+          `<div class="championBanner"><div class="eyebrow">🏆 Series Champion${champions.length > 1 ? "s" : ""}</div><h2>${esc(champions.map(cap).join(" & "))}</h2><p><strong>${topTotal} pts</strong> · Crowned at the Final Round Table</p></div>`,
+        )
+      : "";
   return (
+    championBanner +
     ranking(
       "total",
       "League standings · " +
@@ -2168,7 +2255,9 @@ function league() {
                 : s.players.filter(
                     (x) => all[x].n || (k === "games" && all[x].games),
                   );
-            let best = Math.max(...ids.map((i) => (all[i] as any)[k]));
+            let best = ids.length
+              ? Math.max(...ids.map((i) => (all[i] as any)[k]))
+              : 0;
             return (
               '<div class="line flip"><strong>' +
               title +
@@ -2178,7 +2267,7 @@ function league() {
                   .filter((i) => (all[i] as any)[k] === best)
                   .map(cap)
                   .join(", ")) ||
-                "Pending") +
+                (done ? "No winner" : "Pending")) +
               (best > 0 ? " · " + best : "") +
               "</div>"
             );
@@ -2340,15 +2429,22 @@ function invite() {
   );
 }
 const url = () => location.origin + location.pathname + "?series=5#" + s.code;
+const fmtShareLock = (ms: number) =>
+  `${fmtUkShortTime(ms)}, ${new Date(ms).toLocaleDateString("en-GB", {
+    timeZone: "Europe/London",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  })}`;
 const message = () => {
   const name = s.leagueName || "Trust No One";
   const upcoming =
     s.eps.find((e) => lock(e) > now()) ||
     (!s.eps.length && now() < lock(seed[0]) ? seed[0] : undefined);
-  const deadline = upcoming
-    ? `\n\nEpisode ${upcoming.id} picks close ${time(upcoming)}.`
+  const lockLine = upcoming
+    ? ` ${upcoming.id === "1" ? "First" : "Next"} picks lock ${fmtShareLock(lock(upcoming))}.`
     : "";
-  return `🗡️ ${cap(s.id)} invites you to ${name}, our prediction league for The Traitors UK.\n\nWho’s getting banished? Who’ll be murdered? Make your picks before each episode, watch at your own pace, and break the seal afterwards to reveal your score and unlock the next episode’s picks.${deadline}`;
+  return `🗡️ Join ${name}, my Traitors predictions league.${lockLine}`;
 };
 let feed: Feed | undefined,
   checkedAt = 0,
@@ -2463,18 +2559,16 @@ function admin() {
   );
   const checklistDone = hasSchedule && hasCast && hasFirstPicks && !!s.code;
 
-  const checklist = !checklistDone
-    ? panel(
-        `<div class="eyebrow">Host setup checklist</div>
-        <div class="checklist">
+  const checklistBody = `<div class="checklist">
           <div class="checkItem done">✅ League created · <strong>${esc(s.leagueName)}</strong></div>
           <div class="checkItem ${hasSchedule ? "done" : ""}">${hasSchedule ? "✅ Episode schedule available" : "⏳ Awaiting episode schedule" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Episodes", "Install dates →", "quiet") : "")}</div>
           <div class="checkItem ${s.code ? "done" : ""}">${s.code ? "✅" : "⏳"} Invitation ready</div>
           <div class="checkItem ${hasCast ? "done" : ""}">${hasCast ? "✅ Cast announced" : "⏳ Awaiting cast announcement" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Advanced", "Enter cast →", "quiet") : "")}</div>
-          <div class="checkItem ${hasFirstPicks ? "done" : ""}">${hasFirstPicks ? "✅ First predictions submitted" : "☐ Make your first predictions" + (hasCast ? " " + btn("Picks", "Make picks →", "quiet") : "")}</div>
-        </div>`,
-      )
-    : "";
+          <div class="checkItem ${hasFirstPicks ? "done" : ""}">${hasFirstPicks ? "✅ First predictions submitted" : "☐ Make your first predictions" + " " + btn("Picks", "Make picks →", "quiet")}</div>
+        </div>`;
+  const checklist = checklistDone
+    ? `<details class="checklistDone"><summary>Host setup complete ✓</summary>${checklistBody}</details>`
+    : panel(`<div class="eyebrow">Host setup checklist</div>${checklistBody}`);
 
   const tabs: Array<"League" | "Episodes" | "Results" | "Advanced"> =
     s.isSeriesAdmin || demo
@@ -3565,6 +3659,15 @@ async function action(a: string) {
     download(file);
     return toast("League snapshot saved");
   }
+  if (cmd === "dismissEpWelcome" && v) {
+    lsSet(epWelcomeKey(v), "1");
+    document.querySelector(".epWelcome")?.remove();
+    return;
+  }
+  if (cmd === "retryLoad") {
+    loadError = false;
+    return start();
+  }
   if (cmd === "dismissIntro") {
     lsSet(guideKey(), "1");
     document.querySelector(".introStrip")?.remove();
@@ -3572,10 +3675,11 @@ async function action(a: string) {
   }
   if (cmd === "remind") {
     const e = s.eps.find((a) => lock(a) > now());
+    const name = s.leagueName || "Trust No One";
     const link = s.code ? url() : location.origin + location.pathname;
     const text = e
-      ? `🗡️ Trust No One reminder: Episode ${e.id} picks lock ${time(e)}! Get your predictions in before ${fmtUkShortTime(lock(e))} UK:\n${link}`
-      : `🗡️ Trust No One: check the latest standings and daily games:\n${link}`;
+      ? `🗡️ ${name}: Episode ${e.id} picks lock ${fmtShareLock(lock(e))}.\n${link}`
+      : `🗡️ ${name}: check the latest standings and daily games.\n${link}`;
     const waiting = e
       ? s.players.filter((i) => s.submitted[i] !== e.id && !s.ps[e.id]?.[i])
       : [];
@@ -4268,6 +4372,12 @@ async function form(f: HTMLFormElement) {
       f = app.querySelector<HTMLFormElement>("#picks")!;
       if (!f) return;
     }
+    const rawDice = (d.dice || "")
+      .split(",")
+      .map((v) => Number(v.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 30);
+    const uniqueDice = [...new Set(rawDice)].slice(0, 5);
+    const origNames = [d.o0, d.o1, d.o2, d.o3, d.o4].filter(Boolean);
     let p: PickRow = {
       ...empty(),
       ban: e.noBan ? "" : d.ban,
@@ -4282,7 +4392,8 @@ async function form(f: HTMLFormElement) {
       removed: +d.removed || 0,
       count: +d.count || 0,
       last: [d.last0, d.last1].filter(Boolean),
-      original: [d.o0, d.o1, d.o2, d.o3, d.o4].filter(Boolean),
+      original: origNames,
+      dice: origNames.length ? [] : uniqueDice,
       earlyRemoval: d.earlyRemoval || "",
       secretPair: d.secretPair || "",
       plainSight: d.plainSight || "",
@@ -4303,10 +4414,18 @@ async function form(f: HTMLFormElement) {
       .map((a) => s.ps[a.id]?.[s.id])
       .find(Boolean);
     if (e.id !== "1" && first && !s.ps["1"]?.[s.id]) p.removed = first.removed;
-    if (e.id === "1" && (p.original.length < 3 || p.original.length !== p.count))
-      throw Error(
-        `Select ${Math.min(5, Math.max(3, p.count || 3))} original Traitors (${p.original.length} selected).`,
-      );
+    if (e.id === "1") {
+      if (!s.cast.length) {
+        if (p.count < 3 || p.count > 5)
+          throw Error("Choose 3, 4 or 5 original Traitors.");
+        if (p.dice && p.dice.length && p.dice.length !== p.count)
+          p.dice = p.dice.slice(0, p.count);
+      } else if (p.original.length < 3 || p.original.length !== p.count) {
+        throw Error(
+          `Select ${Math.min(5, Math.max(3, p.count || 3))} original Traitors (${p.original.length} selected).`,
+        );
+      }
+    }
     if (invalidNames(p).length)
       throw Error("Someone has left. Review your picks.");
     if (cloud) {
@@ -4392,9 +4511,11 @@ async function form(f: HTMLFormElement) {
       ))
     )
       return;
-    if (cloud) await cloud.put("config/cast", { names });
+    const seats = assignCastSeats(names, s.castSeats || []);
+    if (cloud) await cloud.put("config/cast", { names, seats });
     record("Updated cast");
     s.cast = names;
+    s.castSeats = seats;
   }
   if (f.getAttribute("id") === "schedule") {
     const existing = s.eps[draft];
@@ -4619,6 +4740,59 @@ app.addEventListener("click", (ev) => {
       drop.classList.remove("active");
       drop.setAttribute("aria-pressed", "false");
     }
+    const diceInput = f.querySelector<HTMLInputElement>('input[name="dice"]');
+    if (diceInput && diceInput.value) {
+      const cur = diceInput.value
+        .split(",")
+        .map(Number)
+        .filter((x) => Number.isInteger(x) && x >= 1 && x <= 30);
+      const nextDice = rollUniqueSeats(n, cur);
+      diceInput.value = nextDice.join(",");
+      renderDiceDisplay(f, nextDice);
+    }
+    syncOrigGrid(f);
+    remember(f);
+    return;
+  }
+  if (targetBtn.dataset.rollDice) {
+    const f = targetBtn.closest<HTMLFormElement>("#picks");
+    if (!f) return;
+    const n = Math.min(
+      5,
+      Math.max(3, +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3)),
+    );
+    const rolled = rollUniqueSeats(n);
+    const diceInput = f.querySelector<HTMLInputElement>('input[name="dice"]');
+    if (diceInput) diceInput.value = rolled.join(",");
+    renderDiceDisplay(f, rolled);
+    targetBtn.textContent = "🎲 Re-roll seats";
+    updateReviewPanel(f);
+    remember(f);
+    return;
+  }
+  if (targetBtn.dataset.rollCast) {
+    const f = targetBtn.closest<HTMLFormElement>("#picks");
+    if (!f) return;
+    const n = Math.min(
+      5,
+      Math.max(3, +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3)),
+    );
+    const tiles = [
+      ...f.querySelectorAll<HTMLButtonElement>("[data-orig-pick]"),
+    ];
+    const pool = [...tiles];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      const j = buf[0] % (i + 1);
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const chosen = new Set(pool.slice(0, n));
+    tiles.forEach((b) => {
+      const active = chosen.has(b);
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
     syncOrigGrid(f);
     remember(f);
     return;
@@ -4659,6 +4833,29 @@ app.addEventListener("click", (ev) => {
   let a = targetBtn.dataset.act;
   if (a) run(() => action(a));
 });
+function rollUniqueSeats(count: number, keep: number[] = [], maxSeat = 22) {
+  const out = [...new Set(keep.filter((x) => x >= 1 && x <= maxSeat))].slice(
+    0,
+    count,
+  );
+  const avail = Array.from({ length: maxSeat }, (_, i) => i + 1).filter(
+    (x) => !out.includes(x),
+  );
+  while (out.length < count && avail.length) {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    const idx = buf[0] % avail.length;
+    out.push(avail.splice(idx, 1)[0]);
+  }
+  return out.sort((a, b) => a - b);
+}
+function renderDiceDisplay(f: HTMLFormElement, seats: number[]) {
+  const box = f.querySelector("#origDiceDisplay");
+  if (!box) return;
+  box.innerHTML = seats.length
+    ? seats.map((n) => `<span class="diceSeat">Seat #${n}</span>`).join("")
+    : "<small>No seats rolled yet (optional — you can also wait for cast names).</small>";
+}
 function syncOrigGrid(f: HTMLFormElement) {
   const maxN = +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3);
   const picks = [
@@ -4679,10 +4876,22 @@ function updateReviewPanel(f: HTMLFormElement) {
   if (!box) return;
   const d = Object.fromEntries(new FormData(f)) as Record<string, string>;
   const orig = [d.o0, d.o1, d.o2, d.o3, d.o4].filter(Boolean);
+  const diceSeats = (d.dice || "")
+    .split(",")
+    .map(Number)
+    .filter((x) => Number.isInteger(x) && x >= 1 && x <= 30);
   const sections: string[] = [];
   if (f.querySelector(".origGrid")) {
     sections.push(
       `<div class="row line"><span>Original Traitors (${esc(d.count || "3")})</span><strong>${esc(orig.join(", ") || "None selected")}</strong> <button type="button" class="quiet" data-review-target="orig">Edit</button></div>` +
+        `<div class="row line"><span>Total removed</span><strong>${esc(d.removed !== "" && d.removed != null ? d.removed : "—")}</strong></div>`,
+    );
+  } else if (f.querySelector(".diceBox")) {
+    const diceLabel = diceSeats.length
+      ? "🎲 " + diceSeats.map((n) => "Seat #" + n).join(", ")
+      : "Waiting for cast";
+    sections.push(
+      `<div class="row line"><span>Original Traitors (${esc(d.count || "3")})</span><strong>${esc(diceLabel)}</strong> <button type="button" class="quiet" data-review-target="orig">Edit</button></div>` +
         `<div class="row line"><span>Total removed</span><strong>${esc(d.removed !== "" && d.removed != null ? d.removed : "—")}</strong></div>`,
     );
   } else if (f.querySelector('[data-review-section="late"]')) {
@@ -4868,10 +5077,27 @@ async function loadInvite(inviteCode: string) {
   }
 }
 async function start() {
+  loadError = false;
   if (!demo && import.meta.env.VITE_FIREBASE_CONFIG) {
-    cloud = await import("./cloud");
+    try {
+      cloud = await import("./cloud");
+    } catch {
+      loadError = true;
+      render();
+      return;
+    }
     const hashCode = location.hash.slice(1).split(".")[0];
-    if (!recovering && (await cloud.load(s, onGamesHistoryReady))) {
+    let loaded = false;
+    if (!recovering) {
+      try {
+        loaded = await cloud.load(s, onGamesHistoryReady);
+      } catch {
+        loadError = true;
+        render();
+        return;
+      }
+    }
+    if (!recovering && loaded) {
       markSynced();
       if (hashCode && /^[\w-]{12,100}$/.test(hashCode) && hashCode !== s.code) {
         const existing = s.myLeagues.find((l) => l.code === hashCode);
@@ -5127,7 +5353,7 @@ function grids() {
   // Quick-tap pills for Original Traitors count (3/4/5/Other) and Traitors removed (2..7/Other)
   app
     .querySelectorAll<HTMLInputElement>(
-      "#picks input:is([name=count], [name=removed]):not([data-grid])",
+      "#picks input:not([type=hidden]):is([name=count], [name=removed]):not([data-grid])",
     )
     .forEach((el) => {
       el.dataset.grid = "1";
@@ -5138,7 +5364,7 @@ function grids() {
       box.setAttribute("role", "group");
       box.setAttribute(
         "aria-label",
-        el.closest("label")!.firstChild!.textContent!,
+        el.closest("label")?.firstChild?.textContent || el.name,
       );
       const custom = document.createElement("button");
       custom.type = "button";

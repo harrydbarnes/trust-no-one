@@ -735,3 +735,71 @@ test("recap cards compute tie-aware rank deltas, Top riser/scorer, and include v
   assert.equal(card.note, "Includes results up to Episode 2.");
 });
 
+import { assignCastSeats, resolveOriginalTraitors } from "./engine.ts";
+
+test("dice-roll seats assign fairly, handle smaller casts and corrections, and score automatically", () => {
+  const names = ["Ada", "Bea", "Cal", "Dion", "Esme"];
+  const seats = assignCastSeats(names, [], () => 0);
+  assert.equal(seats.length, 5);
+  assert.deepEqual([...seats].sort(), [...names].sort());
+
+  // Updating cast preserves existing seat order and appends new names
+  const updated = assignCastSeats(["Ada", "Bea", "Cal", "Dion", "Finn"], seats, () => 0);
+  assert.equal(updated.length, 5);
+  assert.equal(updated.includes("Esme"), false);
+  assert.equal(updated[4], "Finn");
+
+  // Smaller cast wraps seats deterministically without duplicates
+  const resolved = resolveOriginalTraitors(
+    {
+      ...p,
+      original: [],
+      count: 3,
+      dice: [1, 6, 11], // all mod 5 == 0 -> wraps to 0, 1, 2
+    },
+    names,
+  );
+  assert.equal(resolved.fromDice, true);
+  assert.deepEqual(resolved.names, ["Ada", "Bea", "Cal"]);
+
+  // tally() scores dice picks automatically with clear dice label
+  const res = tally(
+    ["alice"],
+    [{ id: "1", date: "2027-01-01", final: false, closed: true, noBan: true }],
+    {
+      1: {
+        alice: {
+          ...p,
+          ban: "",
+          kill: "",
+          offer: "",
+          original: [],
+          count: 3,
+          dice: [1, 2, 3],
+        },
+      },
+    },
+    {
+      1: {
+        ban: [],
+        kill: [],
+        offer: [],
+        original: ["Ada", "Bea", "Cal"],
+        removed: 4,
+        side: "",
+        last: [],
+        departed: [],
+      },
+    },
+    [],
+    "2027-01-01",
+    names,
+  ).alice;
+  // 3 hits (30) + all original (10) + count (5) = 45
+  assert.equal(res.total, 45);
+  assert.ok(
+    res.lines.some((l) => l.label === "Original Traitors (🎲 dice) · 3 correct"),
+  );
+});
+
+
