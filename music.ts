@@ -1,8 +1,11 @@
 const b = document.getElementById("sound")!;
 let ctx: AudioContext | undefined,
   gain: GainNode | undefined,
-  muted = localStorage.mute === "yes",
+  muted = false,
   started = false;
+try {
+  muted = localStorage.mute === "yes";
+} catch {}
 function ensureContext() {
   if (!ctx) ctx = new AudioContext();
   if (ctx.state === "suspended") void ctx.resume();
@@ -40,12 +43,15 @@ async function start() {
     sync();
   } catch {
     started = false;
-    b.textContent = "Retry music";
+    b.textContent = "♫ Off";
+    b.setAttribute("aria-pressed", "false");
   }
 }
 b.onclick = () => {
   muted = !muted;
-  localStorage.mute = muted ? "yes" : "no";
+  try {
+    localStorage.mute = muted ? "yes" : "no";
+  } catch {}
   sync();
   start();
 };

@@ -276,8 +276,11 @@ let date = "",
 const button = (v: string, t: string, c = "") =>
   `<button type="button" data-act="game:${v}" class="${c}">${t}</button>`;
 const key = () => prefix + mode;
-const persist = () =>
-  localStorage.setItem(key(), JSON.stringify({ ...x, t: Date.now() }));
+const persist = () => {
+  try {
+    localStorage.setItem(key(), JSON.stringify({ ...x, t: Date.now() }));
+  } catch {}
+};
 const field = (limit: number) =>
   `<form id="puzzle"><label>Your word<input name="word" maxlength="${limit}" required pattern=" *[a-zA-Z]+ *" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></label><button class="primary">Submit word</button></form>`;
 function hints(guess: string) {

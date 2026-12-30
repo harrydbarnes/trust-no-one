@@ -1,0 +1,22 @@
+{
+  "name": "Trust No One · The Traitors UK",
+  "short_name": "Trust No One",
+  "description": "Prediction league for The Traitors UK Series 5.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1d1c",
+  "theme_color": "#0f1d1c",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    }
+  ]
+}
