@@ -82,6 +82,15 @@ footer {
   color: #8fa6a1;
   max-width: 640px;
 }
+footer p {
+  margin: 0;
+}
+footer p + p {
+  margin-top: 8px;
+}
+footer .footerCredit {
+  margin-top: 16px;
+}
 a,
 small,
 .gold,
