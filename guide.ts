@@ -17,7 +17,7 @@ const awards = {
   original: ["Each starting Traitor", "+10"],
   ban: ["Correct banishment", "+10"],
   kill: ["Correct murder", "+10"],
-  rare: ["Rare correct pick", "+5 extra"],
+  rare: ["Rare pick (Lone Wolf)", "+5 extra"],
   offer: ["Correct recruitment pick", "+20"],
   twist: ["Each correct twist", "+5"],
   set: ["All starting Traitors, no extras", "+10 extra"],
@@ -30,33 +30,33 @@ const points = (...keys: (keyof typeof awards)[]) =>
 const previews = [
   [
     "dagger",
-    "Double one pick.",
+    "Double one pick’s points.",
     "10 → 20 pts",
-    "A rare hit earns 30. A miss costs 5.",
+    "A rare correct pick earns 30. A miss costs 5.",
   ],
   [
     "split",
     "Pick two names for one outcome.",
     "Either right · +5 pts",
-    "A rare hit earns another 5. Only one hit counts.",
+    "A rare correct pick earns another 5. Only one counts.",
   ],
   [
     "sweep",
     "Call both the murder and banishment.",
     "20 → 60 pts",
-    "Get both right for 60, including rare bonuses. One hit scores normally.",
+    "Get both right for 60, including rare bonuses. Getting just one right scores normally.",
   ],
   [
     "rival",
-    "Beat a rival on the banishment.",
+    "Steal 5 points from one rival.",
     "You +5 · Rival −5",
-    "They must play and miss. Each rival can lose up to 10 per episode.",
+    "Pick a league rival. If you get the banishment right and they play but miss it, you take 5 pts from them (capped at 10 lost per episode).",
   ],
   [
     "cup",
-    "Get either departure right.",
-    "Rival’s 20 → 10 pts",
-    "Halve others’ positive episode scores. Successful Chalice players keep theirs.",
+    "Halve everyone else’s episode points (secret chip).",
+    "Rivals’ 20 → 10 pts",
+    "Get either banishment or murder right to cut other players’ positive episode scores in half (rounded down). Successful Chalice players are safe.",
   ],
 ] as const;
 const gameIcon = (path: string) =>
@@ -65,28 +65,28 @@ const gamePreviews = [
   [
     "Cipher",
     "The library",
-    "6 tries · up to 10 pts",
+    "6 tries · up to 10 game pts",
     "Intercept a five-letter message from the Traitors. Filled means right place, dashed means right letter in the wrong place.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [
     "Four Tables",
     "The great hall",
-    "4 groups · up to 10 pts",
+    "4 groups · up to 10 game pts",
     "Find four secret links between sixteen words and seat each group together. Up to four mistakes allowed.",
     "M11 24a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M18 5h12 M18 43h12 M5 18v12 M43 18v12 M24 16v16 M16 24h16",
   ],
   [
     "Spot the Traitor",
     "The council",
-    "2 attempts · up to 10 pts",
+    "2 attempts · up to 10 game pts",
     "Read five statements and find who’s lying. Faithful always tell the truth; Traitors always lie.",
     "M4 42Q8 6 24 4Q40 6 44 42L30 38L24 44L18 38Z M13 25Q24 9 35 25Q31 39 24 39Q17 39 13 25Z M18 26l3 1 M30 26l-3 1",
   ],
   [
     "The Armoury",
     "The armoury",
-    "1 pt per word · sealed at 10",
+    "1 game pt/word · max 10",
     "Forge words of four or more letters using the seven letters shown, always including the gold letter.",
     "M24 4L42 10Q42 35 24 44Q6 35 6 10Z M24 11L28 17L24 32L20 17Z M16 29h16 M24 29v8",
   ],
@@ -137,7 +137,7 @@ export function guideDeck(
  <article class="storySlide">
  <h2>${icon("coin")}Earn points</h2>
  ${points("original", "ban", "kill", "rare", "offer", "twist")}
- <p>Most misses cost nothing. Some optional picks carry a penalty.</p>
+ <p><strong>Lone Wolf:</strong> +5 extra if under a quarter of your league (or only you) picked that name. Most misses cost nothing.</p>
  <p class="guideHint"><strong>Watch at your own pace.</strong> Break the seal after watching to see results and unlock your next picks.</p>
  </article>
  <article class="storySlide">
@@ -149,10 +149,10 @@ export function guideDeck(
  </article>
  <article class="storySlide storyGames">
  <h2>${icon("games")}Daily Castle Trials</h2>
- <p>Four quick, spoiler-free mini-games each day. Tap one to see how it works.</p>
+ <p>Four quick, spoiler-free mini-games each day for a separate trophy (no league points). Tap one to see how it works.</p>
  <div class="gamePreview" role="group" aria-label="Preview daily Castle Trials">${gamePreviews.map(([name, , , , path], i) => `<button type="button" aria-pressed="${i === 0}">${gameIcon(path)}<span>${name}</span></button>`).join("")}</div>
  <div class="gameDesc" aria-live="polite" aria-atomic="true">${gamePreviews.map((_, i) => gameExample(i)).join("")}</div>
- <p class="guideHint"><strong>Games Champion:</strong> up to 10 pts each, resetting at midnight UK. Your best five days each week count. Never affects your prediction league.</p>
+ <p class="guideHint"><strong>Games Champion:</strong> separate from your prediction league. Each trial awards up to 10 game points, resetting at midnight UK, with your best five days each week counting.</p>
  </article>
  <article class="storySlide storyFinal">
  <h2>${icon("crown")}Win the Round Table</h2>
@@ -194,7 +194,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "The Final",
-      `<p>Wagers replace chips. Back the Faithful or Traitors with up to 20 of your available points. Gain your stake if right, lose it if wrong. Stake zero to sit out.</p><p>Choose up to two prize winners separately. Each hit earns 15 and each miss costs 5.</p>`,
+      `<p>Wagers replace chips. Back the Faithful or Traitors with up to 20 of your available points. Gain your stake if right, lose it if wrong. Stake zero to sit out.</p><p>Choose up to two prize winners separately. Each correct pick earns 15 and each miss costs 5.</p>`,
     ),
     section(
       "Daily games",
@@ -202,7 +202,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Joining late",
-      `<p>Catch up first. You can’t enter locked episodes. Your first estimate of Traitors removed earns half points at the Final, 10 for an exact hit or 5 if one away.</p><p>Future picks score normally.</p>`,
+      `<p>Catch up first. You can’t enter locked episodes. Your first estimate of Traitors removed earns half points at the Final, 10 for an exact match or 5 if one away.</p><p>Future picks score normally.</p>`,
     ),
     section(
       "Deadlines and spoilers",

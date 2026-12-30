@@ -1692,11 +1692,11 @@ function extras() {
     c = (app.querySelector("[name=chip]") as HTMLSelectElement).value,
     k = chips.indexOf(c);
   const examples = [
-    "A correct 10 becomes 20. A rare 15 becomes 30. A miss costs 5.",
-    "Pick two different names for one outcome. Either hit earns 5, plus 5 if rare.",
-    "Two hits triple banishment and murder (capped at 60 pts, including rare bonuses). One hit still scores normally.",
-    "If you call the banishment and your chosen rival plays but misses it, 5 points move from them to you. Victims lose at most 10 pts per episode.",
-    "Play once per series. Get either pick right to halve other players’ positive episode scores (rounded down). Successful Chalice users are exempt and multiple Chalices don’t stack.",
+    "Double one pick’s points: 10 becomes 20, or 15 becomes 30 if rare. A miss costs 5.",
+    "Pick two different names for one outcome. Either right earns 5, plus 5 if rare.",
+    "Get both banishment and murder right to triple them (capped at 60 pts, including rare bonuses). Getting just one right scores normally.",
+    "Pick a league rival. If you call the banishment right and they play but miss it, you steal 5 points from them (victims lose at most 10 pts per episode).",
+    "Secret chip, once per series. Get either pick right to halve other players’ positive episode scores (rounded down). Successful Chalice players are safe and multiple Chalices don’t stack.",
   ];
   box.innerHTML =
     (k >= 0
@@ -5702,11 +5702,18 @@ function initStoryDecks(root: ParentNode) {
       });
     };
 
+    let scrollLock: ReturnType<typeof setTimeout> | undefined;
     const go = (idx: number, instant = false) => {
       if (!track) return;
       const clamped = Math.max(0, Math.min(total - 1, idx));
       syncUI(clamped);
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      clearTimeout(scrollLock);
+      if (!instant && !reduced) {
+        scrollLock = setTimeout(() => {
+          scrollLock = undefined;
+        }, 420);
+      }
       track.scrollTo({
         left: clamped * track.clientWidth,
         behavior: instant || reduced ? "auto" : "smooth",
@@ -5716,7 +5723,7 @@ function initStoryDecks(root: ParentNode) {
     track?.addEventListener(
       "scroll",
       () => {
-        if (!track.clientWidth) return;
+        if (!track.clientWidth || scrollLock) return;
         const idx = Math.round(track.scrollLeft / track.clientWidth);
         if (idx !== current) syncUI(idx);
       },
@@ -5726,7 +5733,7 @@ function initStoryDecks(root: ParentNode) {
     prev?.addEventListener("click", () => go(current - 1));
     nextBtn?.addEventListener("click", () => {
       if (current < total - 1) go(current + 1);
-      else if (isGuide) help.close();
+      else if (isGuide) void closeGuide();
       else {
         flow = "invite3";
         render();
