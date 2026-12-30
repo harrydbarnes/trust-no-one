@@ -1054,28 +1054,6 @@ dialog#guide {
 dialog#guide::backdrop {
   background: #050c0bd9;
 }
-#guide h1,
-#guide h2 {
-  margin-top: 0;
-  font-size: clamp(1.35rem, 1.05rem + 1.5vw, 2rem);
-  line-height: 1.25;
-}
-#guide h3 {
-  margin: 18px 0 4px;
-  font-size: 17px;
-  color: #d9c59c;
-}
-#guide p {
-  margin: 0;
-  line-height: 1.5;
-  color: #c9d6d2;
-}
-#guide form {
-  position: sticky;
-  bottom: -22px;
-  background: #132523;
-  padding: 14px 0 0;
-}
 /* Countdown */
 #countdown {
   display: flex;
@@ -1262,7 +1240,6 @@ dialog::backdrop {
   min-width: 0;
   text-align: right;
 }
-#guide.seated h2::before,
 .justSaved .eyebrow::before {
   content: "";
   display: inline-block;
@@ -1273,8 +1250,7 @@ dialog::backdrop {
   margin-right: 10px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #guide.seated h2::before,
-  .justSaved .eyebrow::before {
+    .justSaved .eyebrow::before {
     animation: seatGlow 0.65s ease-out;
   }
   .steps ~ .panel:not([hidden]),
@@ -1829,118 +1805,74 @@ dialog::backdrop {
   border-radius: 999px;
 }
 
-/* Unified 4-slide swipeable story deck (guide modal & invite onboarding) */
-.storyDeck {
-  margin: 8px 0 12px;
+/* Quick guide shared with the invitation. Only the body scrolls. */
+dialog#guide[open] {display:flex;flex-direction:column;gap:12px;padding:14px clamp(14px,4vw,22px) 8px;overflow:hidden;max-height:92vh;max-height:92dvh}
+#guide .dialogHead{align-items:center;border-bottom:1px solid var(--line);padding-bottom:9px}
+#guide .dialogHead form,#guide h1{margin:0;padding:0}
+#guide h1{font-size:1.55rem}
+#guide .dialogClose{display:grid;place-content:center;font-size:26px}
+#guide .dialogHead,#switchGuide,.storyNav{flex:none}
+#switchGuide{align-self:center;margin:0;min-height:44px;padding:4px 15px}
+.rehearseLink,.inviteLesson .panel{text-align:center}
+#lesson,.storyDeck{min-height:0}
+#lesson:not([hidden]),.storyDeck{display:flex;flex-direction:column}
+.storyTrack{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.storyTrack::-webkit-scrollbar{display:none}
+.storySlide{min-width:0;flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;text-align:left;box-sizing:border-box;padding:6px 3px;scrollbar-width:thin;overscroll-behavior-y:contain}
+.inviteLesson .storySlide{max-height:60vh;max-height:60dvh;overscroll-behavior-y:auto}
+.storySlide h2,.exampleBody strong{display:flex;gap:10px;align-items:center}
+.storySlide h2{margin:0 0 14px;font-size:clamp(1.35rem,5.6vw,1.65rem);line-height:1.15}
+.storySlide svg,.exampleBody svg{width:24px;height:24px;flex:none;color:var(--gold)}
+.storySlide p,#ruleBook p,.exampleBody p{margin:0;font-size:15px;line-height:1.5;color:#c9d6d2}
+.storySlide p+p,#ruleBook p+p,.storySlide .guideHint{margin-top:14px}
+.storySlide .guideHint{padding:11px 13px;background:#1c3532;border-radius:10px}
+.lockNote,.storySlide h3,#ruleBook h3{font:600 15px/1.35 Figtree,sans-serif;color:var(--gold);margin:16px 0 6px}
+.pointList{margin:0 0 14px;font-size:15px}
+.pointList div{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
+.pointList dd{margin:0;white-space:nowrap;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
+.chipPreview{display:flex;flex-wrap:wrap;gap:6px;margin:13px 0}
+.chipPreview button{padding:7px 10px;min-height:42px;font-size:14px;border-radius:30px}
+.chipPreview button[aria-pressed=true],.storyNext.finish{background:var(--gold);color:#0f1d1c}
+.chipDesc{display:grid;border-left:3px solid var(--gold);background:#0c201f;padding:12px 14px;border-radius:3px 10px 10px 3px}
+.exampleBody{display:grid;align-content:start;gap:6px;grid-area:1/1}
+.exampleBody[aria-hidden=true]{visibility:hidden;opacity:0}
+.exampleBody strong{font-size:16px}
+.exampleBody b{font-size:18px;color:var(--gold)}
+.storySlide .exampleBody p,.storySlide .refreshNote{font-size:14px;line-height:1.4}
+.storySlide .refreshNote{margin-top:12px;color:#aec7c1}
+.storyNav{display:grid;align-items:center;grid-template-columns:1fr auto 1fr;gap:5px;border-top:1px solid var(--line);padding-top:10px;margin-top:8px}
+.storyNav button{padding:4px 9px;min-height:44px;font-size:15px}
+.storyNav .storyPrev{justify-self:start}
+.storyNext{justify-self:end;min-width:70px}
+.storyDots{display:flex}
+.storyNav .storyDot{display:grid;place-items:center;background:none;border:0;width:25px;min-width:0;padding:0}
+.storyDot::before{content:"";width:8px;height:8px;border-radius:20px;background:#50716b}
+.storyDot.active::before{width:21px;background:var(--gold)}
+.inviteLesson.lastStep .skipGuide{visibility:hidden}
+#ruleBook{overflow-y:auto;overscroll-behavior:contain;padding-right:3px;scrollbar-width:thin}
+#ruleBook details{margin:0;background:none;border:0;border-bottom:1px solid var(--line);padding:0;border-radius:0}
+#ruleBook summary{display:flex;justify-content:space-between;align-items:center;padding:15px 0;font-weight:600;color:var(--gold);list-style:none}
+#ruleBook summary::-webkit-details-marker{display:none}
+#ruleBook summary::after{content:"+";font-size:20px}
+#ruleBook details[open] summary::after{content:"−"}
+#ruleBook details>div{padding:0 2px 18px}
+#ruleBook .exampleBody{padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:10px}
+@media(prefers-reduced-motion:no-preference){
+.storyDot::before{transition:width .2s,background .2s}
+.exampleBody[aria-hidden]{transition:opacity .18s,visibility .18s}
+.storySlide[aria-hidden=false] dd,#ruleBook details[open]>div{animation:guide-arrive .22s ease-out}
 }
-.storyTrack {
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
-  scrollbar-width: none;
-  gap: 0;
-  border-radius: 12px;
+@media(max-width:360px),(max-height:650px){
+.storyNav button{font-size:14px;padding-inline:6px}
+.storyNav .storyDot{width:24px}
+.storySlide h2{margin-bottom:9px}
+.storySlide p,.pointList{font-size:14px}
+.pointList div{padding:6px 0}
+.chipPreview button{padding:6px 8px;min-height:40px}
+dialog#guide[open]{gap:5px;padding-top:7px}
+#guide .dialogHead{padding-bottom:4px}
 }
-.storyTrack::-webkit-scrollbar {
-  display: none;
-}
-.storySlide {
-  flex: 0 0 100%;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-  background: #0f1d1c;
-  border: 1px solid #31504c;
-  border-radius: 12px;
-  padding: 18px 16px;
-  text-align: left;
-  box-sizing: border-box;
-}
-.storyIcon {
-  font-size: 30px;
-  line-height: 1.1;
-  margin-bottom: 6px;
-}
-.storySlide h2 {
-  margin: 4px 0 8px;
-  font-size: clamp(1.25rem, 1rem + 1.2vw, 1.6rem);
-}
-.storySlide p {
-  margin: 0 0 10px;
-  font-size: 15px;
-  color: #c9d6d2;
-}
-.storyHint {
-  font-size: 14px;
-  color: #a9bdb8;
-}
-.chipPreview {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 8px 0 10px;
-}
-.chipPreview button {
-  min-height: 44px;
-  padding: 6px 12px;
-  font-size: 13px;
-  border-radius: 999px;
-}
-.chipPreview button[aria-pressed="true"] {
-  background: var(--gold);
-  color: #0f1d1c;
-  border-color: var(--gold);
-}
-.chipDesc {
-  min-height: 42px;
-  color: var(--gold) !important;
-  font-size: 14px !important;
-  margin-bottom: 0 !important;
-}
-.storyNav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-}
-.storyNav .storyPrev,
-.storyNav .storyNext {
-  min-height: 44px;
-  padding: 6px 12px;
-  font-size: 14px;
-}
-.storyDots {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.storyDot {
-  position: relative;
-  width: 10px;
-  height: 10px;
-  min-width: 10px;
-  min-height: 10px;
-  padding: 0;
-  border-radius: 999px;
-  background: #31504c;
-  border: 0;
-  transition: width 0.2s, background 0.2s;
-}
-.storyDot::after {
-  content: "";
-  position: absolute;
-  inset: -14px -5px;
-}
-.storyDot.active {
-  width: 22px;
-  background: var(--gold);
-}
-@media (prefers-reduced-motion: reduce) {
-  .storyTrack {
-    scroll-behavior: auto;
-  }
-}
+
 .redacted {
   display: inline-block;
   min-width: 4.5em;

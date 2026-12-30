@@ -1,3 +1,4 @@
+import { guideDeck, fullRules } from "./guide";
 import {
   buildRecapCard,
   download,
@@ -606,19 +607,7 @@ function join() {
   }
 
   // Invitation Screen 1: Personalised invitation with wax seal
-  const inviteEp =
-    s.eps.find((e) => lock(e) > now()) ||
-    (!s.eps.length ? seed.find((e) => lock(e) > now()) : undefined);
-  const availDesc = (ep: Episode) =>
-    ep.noBan && ep.closed
-      ? ep.id === "1"
-        ? "original Traitors, twists and any recruitment offer"
-        : "tonight’s optional recruitment offer"
-      : ep.noBan
-        ? "who gets murdered"
-        : ep.closed
-          ? "who gets banished"
-          : "who gets banished and murdered";
+  const inviteEp = guideEpisode();
   if (flow === "invite1" && code) {
     const count = inviteInfo.playerCount || Object.keys(directory).length;
     const upcoming = inviteEp;
@@ -645,74 +634,12 @@ function join() {
 
   // Invitation Screen 2: How it works (skippable)
   if (flow === "invite2" && code) {
-    const upcoming = inviteEp;
-    const deckSrc = document.querySelector("#guide .storyDeck");
-    let deckHtml = deckSrc?.innerHTML || "";
-    if (deckSrc) {
-      const cloneDeck = deckSrc.cloneNode(true) as HTMLElement;
-      const firstSlide = cloneDeck.querySelector(".storySlide");
-      if (firstSlide) {
-        const eyebrow = firstSlide.querySelector(".eyebrow");
-        const h2 = firstSlide.querySelector("h2");
-        const paras = firstSlide.querySelectorAll("p");
-        if (!upcoming) {
-          if (eyebrow) eyebrow.textContent = "1 of 4 · Catch up first";
-          if (h2) h2.textContent = "Jump in anytime";
-          if (paras[0])
-            paras[0].innerHTML =
-              "Join the league, catch up on aired episodes spoiler-free, and jump into the next open round.";
-          if (paras[1])
-            paras[1].innerHTML =
-              "Always tap <strong>Save picks</strong> — local drafts don’t count.";
-        } else if (upcoming.id === "1") {
-          if (eyebrow)
-            eyebrow.textContent = `1 of 4 · Locks ${fmtLockTime(lock(upcoming))}`;
-          if (h2) h2.textContent = "Start with the Traitors";
-          if (paras[0])
-            paras[0].innerHTML =
-              "Before Episode 1 starts, predict the original Traitors and the twists to come. Then predict who gets banished and murdered each episode (<strong>10 pts</strong> each, plus <strong>5</strong> rare bonus).";
-          if (paras[1])
-            paras[1].innerHTML =
-              "You can change everything until the lock — later episodes are much quicker. Always tap <strong>Save picks</strong>.";
-        } else if (upcoming.final) {
-          if (eyebrow)
-            eyebrow.textContent = `1 of 4 · Final locks ${fmtLockTime(lock(upcoming))}`;
-          if (h2) h2.textContent = "Place your Final wager";
-          if (paras[0])
-            paras[0].innerHTML = `Back the winning side (up to <strong>20 pts</strong>) and optionally pick prize winners (<strong>+15</strong> right, <strong>−5</strong> wrong) before ${esc(fmtLockTime(lock(upcoming)))}.`;
-          if (paras[1])
-            paras[1].innerHTML =
-              "Your first estimate of total Traitors removed scores half points. Always tap <strong>Save picks</strong>.";
-        } else {
-          if (eyebrow)
-            eyebrow.textContent = `1 of 4 · Ep ${upcoming.id} locks ${fmtLockTime(lock(upcoming))}`;
-          if (h2) h2.textContent = `Predict Episode ${upcoming.id}`;
-          if (paras[0])
-            paras[0].innerHTML = `Predict ${availDesc(upcoming)} before <strong>${esc(fmtLockTime(lock(upcoming)))}</strong>. Each right call earns <strong>10 pts</strong> (+5 rare bonus).`;
-          if (paras[1])
-            paras[1].innerHTML =
-              "Joining late? Catch up first — your first estimate of Traitors removed scores half points. Always tap <strong>Save picks</strong>.";
-        }
-      }
-      deckHtml = cloneDeck.innerHTML;
-    }
-    const slideNote = !upcoming
-      ? "Catch up on aired episodes at your own pace."
-      : upcoming.id === "1"
-        ? `Episode 1 locks at ${fmtLockTime(lock(upcoming))} — predict the original Traitors and twists now; later episodes are much quicker.`
-        : upcoming.final
-          ? `Final predictions (wagers and prize winners) lock at ${fmtLockTime(lock(upcoming))}.`
-          : `Episode ${upcoming.id} predictions (${availDesc(upcoming)}) lock at ${fmtLockTime(lock(upcoming))}.`;
-    return (
-      hero(esc(inviteInfo.leagueName), "How it works", true) +
-      `<div class="join">${panel(
-        `<small>Step 2 of 4 · How to play</small>
-        <p class="draftNote"><small>${esc(slideNote)}</small></p>
-        <div class="storyDeck" data-story="invite">${deckHtml}</div>
-        ${btn("flow:invite3", "Take my seat →", "primary")}
-        ${btn("signInDirect", "Already playing? Sign in", "quiet")}`,
-      )}</div>`
-    );
+    return hero(esc(inviteInfo.leagueName), "How to play", true) +
+      `<div class="join inviteLesson">${panel(
+        lesson(true) +
+        '<div class="skipGuide">' + btn("flow:invite3", "Take my seat →", "quiet") + '</div>' +
+        btn("signInDirect", "Already playing? Sign in", "quiet")
+      )}</div>`;
   }
 
   // Invitation Screen 3: Join the league / Sign in / Self-service recovery
@@ -797,7 +724,9 @@ function join() {
         ${cloud ? btn("flow:joinCode", "Join a league") : ""}
       </div>
       <div class="homeLinks">
-        ${btn("help", "How to play", "quiet")} · ${btn("demo", "Try a rehearsal", "quiet")}
+        ${btn("help", "How to play", "quiet")} · ${btn("rules", "Full rules", "quiet")}
+      </div>
+      <div class="rehearseLink">${btn("demo", "Try a rehearsal", "quiet")}
       </div>
       ${cloud ? `<div class="homeReturn">${btn("returnLeague", "Already playing? Return to your league", "quiet")}</div>` : ""}`,
     )}</div>`
@@ -2300,7 +2229,7 @@ function league() {
           ? `<p><small>${myScore.n} episode${myScore.n === 1 ? "" : "s"} · ${myScore.ban} banishment${myScore.ban === 1 ? "" : "s"} · ${myScore.kill} murder${myScore.kill === 1 ? "" : "s"}</small></p>`
           : "") +
         pointsSourceBar(all[s.id].lines, all[s.id].games) +
-        groupedBreakdown(all[s.id].lines),
+        groupedBreakdown(all[s.id].lines) + btn("rules", "Full rules", "quiet"),
     ) +
     visible()
       .reverse()
@@ -3002,16 +2931,7 @@ function render() {
     "shareDialog",
   ) as HTMLDialogElement | null;
   if (shareDlg) wireShareDialog(shareDlg);
-  syncGuideCopy();
   lastPage = here;
-}
-function syncGuideCopy() {
-  const el = document.getElementById("guideChipRefresh");
-  if (!el) return;
-  const txt = formatRefreshEps(s.chipRefreshEps);
-  el.textContent = txt
-    ? `Standard chips refresh at ${txt}.`
-    : "Standard chips do not refresh during this series.";
 }
 function draw() {
   app.classList.remove("cloak");
@@ -3861,7 +3781,7 @@ async function action(a: string) {
     app.querySelector<HTMLInputElement>("[name=pin]")?.focus();
     return;
   }
-  if (cmd === "help") return void openGuide();
+  if (cmd === "rules" || cmd === "help") return void openGuide(cmd === "rules");
   if (cmd === "catchup") {
     if (!(await ask("Reveal every result so far?"))) return;
     while (sealed()) {
@@ -4233,7 +4153,6 @@ async function form(f: HTMLFormElement) {
       setStatus("Opening your league…");
       await refresh();
     });
-    if (s.id) help.classList.add("seated");
     return;
   }
   if (f.getAttribute("id") === "enterCode") {
@@ -4334,7 +4253,6 @@ async function form(f: HTMLFormElement) {
         await refresh();
       });
     }
-    if (s.id) help.classList.add("seated");
     return;
   }
   if (f.getAttribute("id") === "puzzle") return gameAction("submit");
@@ -5541,15 +5459,45 @@ new MutationObserver((changes) => {
 
 // How to play: opened from header "?" or inline intro strip
 const help = document.querySelector<HTMLDialogElement>("#guide")!;
-function openGuide() {
-  if (help.open) return;
-  help.showModal();
+const lessonRoot = document.getElementById("lesson")!;
+const ruleBook = document.getElementById("ruleBook")!;
+const switchGuide = document.getElementById("switchGuide")!;
+function guideEpisode() {
+  const list = s.eps.length || s.id ? s.eps : seed;
+  return list.find(e => lock(e) > now());
+}
+function lesson(invite: boolean) {
+  const e = guideEpisode();
+  return guideDeck(e, e ? esc(fmtLockTime(lock(e))) : "", s.chipRefreshEps, invite);
+}
+function showReference(rules: boolean) {
+  document.getElementById("guideTitle")!.textContent = rules ? "Full rules" : "How to play";
+  switchGuide.textContent = rules ? "How to play" : "Full rules";
+  lessonRoot.hidden = rules;
+  ruleBook.hidden = !rules;
+  if (rules) {
+    const e = guideEpisode();
+    ruleBook.innerHTML = fullRules(s.chipRefreshEps, e ? esc(fmtLockTime(lock(e))) : "");
+    ruleBook.scrollTop = 0;
+  } else {
+    lessonRoot.innerHTML = lesson(false);
+    initStoryDecks(lessonRoot);
+  }
   help.scrollTop = 0;
+}
+switchGuide.onclick = () => {
+  showReference(!lessonRoot.hidden);
+  help.querySelector<HTMLButtonElement>(".dialogClose")?.focus();
+};
+function openGuide(rules = false) {
+  if (help.open) return;
+  showReference(rules);
+  help.showModal();
 }
 document.querySelector<HTMLButtonElement>("#help")!.onclick = () => openGuide();
 const guideKey = () => "helpSeen:" + (demo ? "demo:" : "live:") + s.id;
 help.onclose = () => {
-  help.classList.remove("seated");
+  if (lessonRoot.hidden) return;
   lsSet(guideKey(), "1");
   document.querySelector(".introStrip")?.remove();
 };
@@ -5587,11 +5535,15 @@ function initStoryDecks(root: ParentNode) {
       current = Math.max(0, Math.min(total - 1, idx));
       if (prev) prev.disabled = current === 0;
       if (nextBtn) {
-        const lastInvite = !isGuide && current === total - 1;
-        nextBtn.hidden = lastInvite;
-        nextBtn.textContent =
-          current === total - 1 ? "Got it" : "Next ›";
+        const last = current === total - 1;
+        nextBtn.textContent = last ? (isGuide ? "Got it" : "Take my seat") : "Next";
+        nextBtn.classList.toggle("finish",last);
+        deck.closest(".inviteLesson")?.classList.toggle("lastStep",last);
       }
+      deck.querySelectorAll<HTMLElement>(".storySlide").forEach((slide,i) => {
+        slide.inert = current !== i;
+        slide.setAttribute("aria-hidden", String(current !== i));
+      });
       dots.forEach((d, i) => {
         d.classList.toggle("active", i === current);
         if (i === current) d.setAttribute("aria-current", "true");
@@ -5632,28 +5584,18 @@ function initStoryDecks(root: ParentNode) {
     });
     dots.forEach((d, i) => d.addEventListener("click", () => go(i)));
 
-    deck.querySelectorAll<HTMLButtonElement>(".chipPreview button").forEach((b) => {
-      b.addEventListener("click", () => {
-        const desc = deck.querySelector<HTMLElement>(".chipDesc");
-        deck.querySelectorAll<HTMLButtonElement>(".chipPreview button").forEach((other) => {
-          const active = other === b;
-          other.classList.toggle("active", active);
-          other.setAttribute("aria-pressed", String(active));
-        });
-        if (desc && b.dataset.chipInfo) desc.textContent = b.dataset.chipInfo;
-      });
+    const buttons = deck.querySelectorAll<HTMLButtonElement>(".chipPreview button");
+    const examples = deck.querySelectorAll<HTMLElement>(".chipDesc .exampleBody");
+    buttons.forEach((b,i) => b.onclick = () => {
+      buttons.forEach((button,j) => button.setAttribute("aria-pressed", String(j === i)));
+      examples.forEach((example,j) => example.setAttribute("aria-hidden", String(j !== i)));
     });
-
-    (deck as any)._resetStory = () => go(0, true);
+    syncUI(0);
   });
 }
-initStoryDecks(help);
 new MutationObserver(() => initStoryDecks(app)).observe(app, {
   childList: true,
   subtree: true,
-});
-help.addEventListener("toggle", () => {
-  if (help.open) (help.querySelector<any>(".storyDeck"))?._resetStory?.();
 });
 
 // Sync aria-invalid with :user-invalid (with WeakMap fallback for older browsers)
