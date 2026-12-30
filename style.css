@@ -190,6 +190,11 @@ textarea {
   background: #0b1615;
   max-width: 100%;
 }
+button,
+a,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
 button {
   cursor: pointer;
   background: #1d3835;
@@ -1881,7 +1886,9 @@ dialog#guide[open] {display:flex}
 .storyIntro p:not(.guideHint),.storyGames p:not(.guideHint),.storyFinal p:not(.guideHint){font-size:15.5px;line-height:1.55}
 @media(prefers-reduced-motion:no-preference){
 .storyDot::before{transition:width .2s,background .2s}
-.exampleBody[aria-hidden]{transition:opacity .18s,visibility .18s}
+.chipPreview button:active{transform:scale(.97)}
+.exampleBody[aria-hidden=true]{transition:opacity .08s,visibility .08s}
+.exampleBody[aria-hidden=false]{transition:opacity .16s .08s,visibility .16s .08s}
 .storySlide[aria-hidden=false] dd,#ruleBook details[open]>div{animation:guide-arrive .22s ease-out}
 #lesson.guideExit,#ruleBook.guideExit,#guideTitle.guideExit{opacity:0;transform:translateY(4px);transition:opacity 130ms ease,transform 130ms ease}
 #lesson.guideEnter,#ruleBook.guideEnter,#guideTitle.guideEnter{animation:guide-arrive 210ms ease-out both}
