@@ -66,7 +66,7 @@ function chipExample(i: number, preview = false) {
 const refresh = (eps: number[]) => {
   const label = formatRefreshEps(eps);
   return label
-    ? `Standard chips refresh in ${label} — and the series admin may occasionally add another refresh.`
+    ? `Standard chips refresh in ${label}, and the series admin may occasionally add another refresh.`
     : "Standard chips don’t refresh automatically, though the series admin may add a refresh.";
 };
 export function guideDeck(
@@ -86,7 +86,7 @@ export function guideDeck(
   const firstSlideBody = !ep
     ? `<h3>Where to start</h3><p>Catch up on any episodes you’ve missed. Check Picks for the next confirmed deadline.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`
     : first
-      ? `<h3>Before Episode 1</h3><p>Predict the <strong>starting Traitors</strong> and the twists you think will happen this series.</p><h3>No cast yet?</h3><p>Roll the dice for <strong>seat numbers</strong>. They’ll turn into names once the cast is announced.</p><h3>Later episodes</h3><p>Predict who gets banished or murdered each episode.</p>`
+      ? `<h3>Before Episode 1</h3><p>Predict the <strong>starting Traitors</strong> and the twists you think will happen this series.</p><h3>No cast yet?</h3><p>Roll the dice for <strong>seat numbers</strong> now. They’ll turn into names once the cast arrives, or you can wait for the cast (usually New Year’s Day) to pick names yourself.</p><h3>Later episodes</h3><p>Predict who gets banished or murdered each episode.</p>`
       : ep.final
         ? `<h3>This round</h3><p>Back the winning side and pick up to two prize winners. You can sit out the wager.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`
         : `<h3>This round</h3><p>Predict ${picks}.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`;
@@ -137,7 +137,7 @@ export function fullRules(eps: number[], deadline: string) {
       "Series predictions",
       points("original", "set", "count", "removed", "close", "twist") +
         `<p>Before Episode 1, choose three to five starting Traitors. Recruits don’t count as starting Traitors. Include them in your estimate of how many Traitors leave.</p>
- <p>If the cast is unknown, roll for seat numbers or come back before lock. Without names or a roll, you miss the name points.</p>
+ <p>If the cast is unknown, roll for seat numbers now or come back once it’s announced (usually New Year’s Day) before lock. Without names or a roll, you miss the name points.</p>
  <p>Early removal is one prediction. Choose no removal, a removal with a return, or a removal without a return. A return settles it immediately. Otherwise it settles at the Final. Wrong twists score zero.</p>`,
     ),
     section(

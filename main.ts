@@ -536,7 +536,7 @@ function join() {
     return (
       hero("The Traitors · Series 5", "Couldn’t connect", true) +
       `<div class="join">${panel(
-        `<p>We couldn’t reach your league right now. Check your connection and try again — your seat and picks are safe.</p>
+        `<p>We couldn’t reach your league right now. Check your connection and try again. Your seat and picks are safe.</p>
         <div class="stack">${btn("retryLoad", "Try again", "primary")}</div>`,
       )}</div>`
     );
@@ -711,7 +711,7 @@ function join() {
                  .join("")}</div>`
             : !recovering && !selfRecoverMode
               ? `<p>What should we call you?</p>`
-              : `<p>${selfRecoverMode ? "Enter your name and your saved recovery code" + (attachRecovery ? "." : ", and a new PIN.") : "Choose a new PIN to regain access to your seat."} ${attachRecovery ? "This attaches the league to your current sign-in and PIN." : "Resetting your PIN updates this league’s seat — if you’re already signed in after recovering another league, stay signed in to attach both."}</p>`
+              : `<p>${selfRecoverMode ? "Enter your name and your saved recovery code" + (attachRecovery ? "." : ", and a new PIN.") : "Choose a new PIN to regain access to your seat."} ${attachRecovery ? "This attaches the league to your current sign-in and PIN." : "Resetting your PIN updates this league’s seat. If you’re already signed in after recovering another league, stay signed in to attach both."}</p>`
         }
         <form id="join" method="post">
           ${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" ' + (recovering || (returning && entry) ? "readonly" : ""))}
@@ -1250,13 +1250,13 @@ function epWelcomeBanner(e: Episode) {
     msg =
       "Welcome to the Final. Chips are replaced by your All In wager (up to 20 pts) and optional prize winner picks.";
   } else if (e.noBan && e.closed) {
-    msg = `Welcome to Episode ${e.id}. Banishment and murder picks are closed tonight — only optional recruitment is open.`;
+    msg = `Welcome to Episode ${e.id}. Banishment and murder picks are closed tonight; only optional recruitment is open.`;
   } else if (e.noBan) {
-    msg = `Welcome to Episode ${e.id}. Banishment is closed tonight — predict who gets murdered.`;
+    msg = `Welcome to Episode ${e.id}. Banishment is closed tonight. Predict who gets murdered.`;
   } else if (e.closed) {
-    msg = `Welcome to Episode ${e.id}. Murder is closed tonight — predict who gets banished.`;
+    msg = `Welcome to Episode ${e.id}. Murder is closed tonight. Predict who gets banished.`;
   } else {
-    msg = `Welcome to Episode ${e.id}. Predict who gets banished and murdered before the lock — much quicker than Episode 1.`;
+    msg = `Welcome to Episode ${e.id}. Predict who gets banished and murdered before the lock. Much quicker than Episode 1.`;
   }
   return `<div class="epWelcome" role="status"><p>${esc(msg)}</p>${btn("dismissEpWelcome:" + e.id, "Got it", "quiet", "Dismiss episode welcome")}</div>`;
 }
@@ -1405,7 +1405,7 @@ function picks() {
              `<input type="hidden" name="dice" value="${esc(savedDice.join(","))}">` +
              (cast.length
                ? (resolvedOrig.fromDice
-                   ? '<p class="draftNote"><small>🎲 Filled from your dice roll — change any name below before the lock if you want.</small></p>'
+                   ? '<p class="draftNote"><small>🎲 Filled from your dice roll. Change any name below before the lock if you want.</small></p>'
                    : "") +
                  `<div class="origHead"><strong id="origCounter">${selectedOrig.length} of ${origCountVal} selected</strong><button type="button" class="quiet" data-roll-cast="1">🎲 Roll for me</button></div>` +
                  `<div class="origGrid" role="group" aria-label="Choose original Traitors">${cast
@@ -1420,7 +1420,7 @@ function picks() {
                        `<input type="hidden" name="o${i}" value="${esc(selectedOrig[i] || "")}">`,
                    )
                    .join("")
-               : `<div class="diceBox"><p><strong>Cast not announced yet.</strong> Roll the dice to claim <span id="diceCount">${origCountVal}</span> numbered seats now. When the cast is announced, each seat is filled fairly and automatically, and you can still swap names until the lock.</p><div class="row"><button type="button" class="primary" data-roll-dice="1">${savedDice.length ? "🎲 Re-roll seats" : "🎲 Roll dice for seats"}</button></div><div id="origDiceDisplay" class="diceSeats">${savedDice.length ? savedDice.map((n) => `<span class="diceSeat">Seat #${n}</span>`).join("") : "<small>No seats rolled yet (optional — you can also wait for cast names).</small>"}</div></div>`) +
+               : `<div class="diceBox"><p><strong>Cast not announced yet.</strong> Roll the dice to claim <span id="diceCount">${origCountVal}</span> numbered seats now. When the cast is announced, each seat is filled fairly and automatically, and you can still swap names until the lock.</p><div class="row"><button type="button" class="primary" data-roll-dice="1">${savedDice.length ? "🎲 Re-roll seats" : "🎲 Roll dice for seats"}</button></div><div id="origDiceDisplay" class="diceSeats">${savedDice.length ? savedDice.map((n) => `<span class="diceSeat">Seat #${n}</span>`).join("") : "<small>No seat numbers rolled yet (optional; you can also wait for the cast, usually announced on New Year’s Day).</small>"}</div></div>`) +
              '<div class="grid">' +
              input(
                "removed",
@@ -1483,10 +1483,10 @@ function picks() {
        "</h2><p>" +
        (e.noBan && e.closed
          ? e.final
-           ? "No banishment or murder picks for the Final — make your wagers below."
+           ? "No banishment or murder picks for the Final. Make your wagers below."
            : !cast.length
              ? "No banishment or murder picks for Episode 1. Once the cast is announced, you can also add an optional recruitment guess."
-             : "No banishment or murder picks for this episode — just your optional recruitment or ultimatum offer."
+             : "No banishment or murder picks for this episode, just your optional recruitment or ultimatum offer."
          : "10 points each. A rare correct pick earns 5 extra.") +
        "</p>" +
        (e.noBan && e.closed
@@ -2038,7 +2038,7 @@ function spoilerCapNote() {
   const vis = visible().filter((e) => !!s.rs[e.id]);
   const last = vis[vis.length - 1];
   return last
-    ? `Includes results up to Episode ${last.id} — may spoil friends who haven’t caught up.`
+    ? `Includes results up to Episode ${last.id}. May spoil friends who haven’t caught up.`
     : "No episodes scored yet.";
 }
 function sharing() {
@@ -2865,7 +2865,7 @@ function admin() {
           (demo ? "" : btn("rotate", "Replace invite link")) +
           btn("backup", "Export league snapshot (JSON)", "quiet") +
           "</div>" +
-          "<p><small>Snapshot exports only data currently loaded in this browser (not other players’ upcoming picks or other leagues). To fix a bad result, edit and re-publish it in Results — scores recalculate live. Note: Series Administrator seats cannot be reset by league hosts.</small></p>",
+          "<p><small>Snapshot exports only data currently loaded in this browser (not other players’ upcoming picks or other leagues). To fix a bad result, edit and re-publish it in Results. Scores recalculate live. Note: Series Administrator seats cannot be reset by league hosts.</small></p>",
       );
   }
 
@@ -3598,7 +3598,7 @@ async function action(a: string) {
       }
     } catch {}
     download(cardFile);
-    toast("Clipboard copy unavailable — image saved instead.");
+    toast("Clipboard copy unavailable. Image saved instead.");
     return;
   }
   if (
@@ -4851,7 +4851,7 @@ function renderDiceDisplay(f: HTMLFormElement, seats: number[]) {
   if (!box) return;
   box.innerHTML = seats.length
     ? seats.map((n) => `<span class="diceSeat">Seat #${n}</span>`).join("")
-    : "<small>No seats rolled yet (optional — you can also wait for cast names).</small>";
+    : "<small>No seat numbers rolled yet (optional; you can also wait for the cast, usually announced on New Year’s Day).</small>";
 }
 function syncOrigGrid(f: HTMLFormElement) {
   const maxN = +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3);
