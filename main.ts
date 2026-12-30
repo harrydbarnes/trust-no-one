@@ -5527,8 +5527,20 @@ function lesson(invite: boolean) {
   const e = guideEpisode();
   return guideDeck(e, e ? esc(fmtLockTime(lock(e))) : "", s.chipRefreshEps, invite);
 }
-function showReference(rules: boolean) {
-  document.getElementById("guideTitle")!.textContent = rules ? "Full rules" : "How to play";
+const guideTitleEl = document.getElementById("guideTitle")!;
+let guideSwitchTimer: ReturnType<typeof setTimeout> | undefined;
+function clearGuideAnim() {
+  if (guideSwitchTimer) {
+    clearTimeout(guideSwitchTimer);
+    guideSwitchTimer = undefined;
+  }
+  lessonRoot.classList.remove("guideExit", "guideEnter");
+  ruleBook.classList.remove("guideExit", "guideEnter");
+  guideTitleEl.classList.remove("guideExit", "guideEnter");
+}
+function showReference(rules: boolean, animate = false) {
+  clearGuideAnim();
+  guideTitleEl.textContent = rules ? "Full rules" : "How to play";
   switchGuide.textContent = rules ? "How to play" : "Full rules";
   lessonRoot.hidden = rules;
   ruleBook.hidden = !rules;
@@ -5540,11 +5552,34 @@ function showReference(rules: boolean) {
     lessonRoot.innerHTML = lesson(false);
     initStoryDecks(lessonRoot);
   }
+  if (animate) {
+    const target = rules ? ruleBook : lessonRoot;
+    void target.offsetWidth;
+    target.classList.add("guideEnter");
+    guideTitleEl.classList.add("guideEnter");
+  }
   help.scrollTop = 0;
 }
 switchGuide.onclick = () => {
-  showReference(!lessonRoot.hidden);
-  help.querySelector<HTMLButtonElement>(".dialogClose")?.focus();
+  const toRules = !lessonRoot.hidden;
+  if (
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+    guideSwitchTimer
+  ) {
+    showReference(toRules);
+    help.querySelector<HTMLButtonElement>(".dialogClose")?.focus();
+    return;
+  }
+  const outgoing = lessonRoot.hidden ? ruleBook : lessonRoot;
+  outgoing.classList.remove("guideEnter");
+  guideTitleEl.classList.remove("guideEnter");
+  outgoing.classList.add("guideExit");
+  guideTitleEl.classList.add("guideExit");
+  guideSwitchTimer = setTimeout(() => {
+    guideSwitchTimer = undefined;
+    showReference(toRules, true);
+    help.querySelector<HTMLButtonElement>(".dialogClose")?.focus();
+  }, 130);
 };
 let supportsDisplayTransition: boolean | undefined;
 function canTransitionDisplay() {
@@ -5611,6 +5646,7 @@ help.querySelector<HTMLButtonElement>(".dialogClose")?.addEventListener(
 );
 const guideKey = () => "helpSeen:" + (demo ? "demo:" : "live:") + s.id;
 help.onclose = () => {
+  clearGuideAnim();
   help.removeAttribute("data-closing");
   if (lessonRoot.hidden) return;
   lsSet(guideKey(), "1");

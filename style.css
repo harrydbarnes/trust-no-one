@@ -1877,16 +1877,22 @@ dialog#guide[open] {display:flex}
 #ruleBook details[open] summary::after{content:"−"}
 #ruleBook details>div{padding:0 2px 18px}
 #ruleBook .exampleBody{padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:10px}
+.storyIntro h3,.storyGames h3,.storyFinal h3{font-size:17px;margin:18px 0 6px}
+.storyIntro p:not(.guideHint),.storyGames p:not(.guideHint),.storyFinal p:not(.guideHint){font-size:15.5px;line-height:1.55}
 @media(prefers-reduced-motion:no-preference){
 .storyDot::before{transition:width .2s,background .2s}
 .exampleBody[aria-hidden]{transition:opacity .18s,visibility .18s}
 .storySlide[aria-hidden=false] dd,#ruleBook details[open]>div{animation:guide-arrive .22s ease-out}
+#lesson.guideExit,#ruleBook.guideExit,#guideTitle.guideExit{opacity:0;transform:translateY(4px);transition:opacity 130ms ease,transform 130ms ease}
+#lesson.guideEnter,#ruleBook.guideEnter,#guideTitle.guideEnter{animation:guide-arrive 210ms ease-out both}
 }
 @media(max-width:360px),(max-height:650px){
 .storyNav button{font-size:14px;padding-inline:6px}
 .storyNav .storyDot{width:24px}
 .storySlide h2{margin-bottom:9px}
 .storySlide p,.pointList{font-size:14px}
+.storyIntro h3,.storyGames h3,.storyFinal h3{font-size:15.5px;margin:13px 0 4px}
+.storyIntro p:not(.guideHint),.storyGames p:not(.guideHint),.storyFinal p:not(.guideHint){font-size:14px}
 .pointList div{padding:6px 0}
 .chipPreview button{padding:6px 8px;min-height:40px}
 dialog#guide{gap:5px;padding-top:7px}

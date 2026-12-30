@@ -8,19 +8,20 @@ const symbols = {
   sweep: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M7 12l3 3 7-7",
   rival: "M2 7l10 3 10-3-1 8-5 3-4-3-4 3-5-3zM6 12l2 1m10-1-2 1",
   cup: "M5 3h14l-1 6q-1 5-6 5T6 9zM12 14v6m-5 1h10M6 8h12",
+  games: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   crown: "M4 16 2 6l6 5 4-8 4 8 6-5-2 10zM5 20h14",
 };
 const icon = (k: keyof typeof symbols) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${symbols[k]}"/></svg>`;
 const awards = {
-  original: ["Each original Traitor", "+10"],
+  original: ["Each starting Traitor", "+10"],
   ban: ["Correct banishment", "+10"],
   kill: ["Correct murder", "+10"],
   rare: ["Rare correct pick", "+5 extra"],
   offer: ["Correct recruitment pick", "+20"],
   twist: ["Each correct twist", "+5"],
-  set: ["All originals, no extras", "+10 extra"],
-  count: ["Correct original count", "+5"],
+  set: ["All starting Traitors, no extras", "+10 extra"],
+  count: ["Correct starting count", "+5"],
   removed: ["Traitors removed by the Final", "+20"],
   close: ["One away from the total", "+10"],
 };
@@ -65,8 +66,8 @@ function chipExample(i: number, preview = false) {
 const refresh = (eps: number[]) => {
   const label = formatRefreshEps(eps);
   return label
-    ? `Standard chips refresh in ${label}.`
-    : "Standard chips do not refresh this series.";
+    ? `Standard chips refresh in ${label} — and the series admin may occasionally add another refresh.`
+    : "Standard chips don’t refresh automatically, though the series admin may add a refresh.";
 };
 export function guideDeck(
   ep: Episode | undefined,
@@ -82,20 +83,19 @@ export function guideDeck(
     : ep?.closed
       ? "who gets banished"
       : "who gets banished and murdered";
-  const intro = !ep
-    ? "Catch up on any episodes you’ve missed. Check Picks for the next confirmed deadline."
+  const firstSlideBody = !ep
+    ? `<h3>Where to start</h3><p>Catch up on any episodes you’ve missed. Check Picks for the next confirmed deadline.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`
     : first
-      ? "Predict the original Traitors and the twists you think will happen this series."
+      ? `<h3>Before Episode 1</h3><p>Predict the <strong>starting Traitors</strong> and the twists you think will happen this series.</p><h3>No cast yet?</h3><p>Roll the dice for <strong>seat numbers</strong>. They’ll turn into names once the cast is announced.</p><h3>Later episodes</h3><p>Predict who gets banished or murdered each episode.</p>`
       : ep.final
-        ? "Back the winning side and pick up to two prize winners. You can sit out the wager."
-        : `This round, predict ${picks}.`;
+        ? `<h3>This round</h3><p>Back the winning side and pick up to two prize winners. You can sit out the wager.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`
+        : `<h3>This round</h3><p>Predict ${picks}.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`;
   return `<div class="storyDeck" data-story="${invite ? "invite" : "guide"}">
  <div class="storyTrack" role="region" aria-label="How to play" aria-roledescription="carousel">
- <article class="storySlide">
+ <article class="storySlide storyIntro">
  <h2>${icon("quill")}${first ? "Make your predictions" : ep?.final ? "Play the Final" : ep ? "Make your picks" : "Catch up first"}</h2>
  ${ep ? `<div class="lockNote">${ep.final ? "Final" : "Episode " + Number(ep.id)} · Locks ${deadline}</div>` : ""}
- <p>${intro}</p>
- ${first ? `<p><strong>No cast yet?</strong> Roll the dice for seats. They’ll turn into names when the cast arrives.</p><p>In later episodes, predict who gets banished or murdered.</p>` : "<p>Joining late? Watch and unseal earlier episodes before making your first picks.</p>"}
+ ${firstSlideBody}
  <p class="guideHint">Tap <strong>Save picks</strong> to enter. You can edit until the deadline. Drafts don’t count.</p>
  </article>
  <article class="storySlide">
@@ -106,20 +106,27 @@ export function guideDeck(
  </article>
  <article class="storySlide">
  <h2>Play a chip</h2>
- <p>Use one per eligible episode, or save it. Tap to preview.</p>
+ <p>Play one in any regular episode (not the Final or episodes without departures), or save it. Tap to preview.</p>
  <div class="chipPreview" role="group" aria-label="Preview chips">${chips.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${c}</button>`).join("")}</div>
  <div class="chipDesc" aria-live="polite" aria-atomic="true">${chips.map((_, i) => chipExample(i, true)).join("")}</div>
  <p class="refreshNote">${refresh(eps)} Chalice is once per series.</p>
  </article>
- <article class="storySlide">
+ <article class="storySlide storyGames">
+ <h2>${icon("games")}Daily Castle Trials</h2>
+ <h3>Four mini-games a day</h3>
+ <p>Play spoiler-free daily puzzles between episodes: <strong>Cipher</strong>, <strong>Four Tables</strong>, <strong>Spot the Traitor</strong> and <strong>The Armoury</strong>.</p>
+ <h3>Separate from your league</h3>
+ <p>Each trial is worth up to <strong>10 game points</strong> and resets at midnight UK. They never affect your prediction league.</p>
+ <p class="guideHint"><strong>Games Champion:</strong> your best five daily totals each week count, so you can miss two days in a full week.</p>
+ </article>
+ <article class="storySlide storyFinal">
  <h2>${icon("crown")}Win the Round Table</h2>
  <h3>League Champion</h3><p>Finish with the most prediction points across the series to win your league.</p>
- <p>In the Final, wager up to <strong>20 points</strong> on the winning side.</p>
- <h3>Games Champion</h3><p>Play four spoiler-free Castle Trials each day for a separate trophy.</p>
- <p class="guideHint">Only your best five days each week count. You can miss two days in a full week.</p>
+ <h3>The Final</h3><p>Wager up to <strong>20 points</strong> on the winning side, and optionally pick up to two prize winners (<strong>+15</strong> right, <strong>−5</strong> wrong).</p>
+ <p class="guideHint">Want more bragging rights between episodes? Chase the separate <strong>Games Champion</strong> trophy in the daily Castle Trials.</p>
  </article></div>
  <div class="storyNav"><button type="button" class="quiet storyPrev" disabled>Back</button>
- <div class="storyDots" role="group" aria-label="Slide progress">${["Picks", "Points", "Chips", "Trophies"].map((name, i) => `<button type="button" class="storyDot" aria-label="${name}, slide ${i + 1} of 4"></button>`).join("")}</div>
+ <div class="storyDots" role="group" aria-label="Slide progress">${["Picks", "Points", "Chips", "Games", "Trophies"].map((name, i) => `<button type="button" class="storyDot" aria-label="${name}, slide ${i + 1} of 5"></button>`).join("")}</div>
  <button type="button" class="storyNext">Next</button></div></div>`;
 }
 export function fullRules(eps: number[], deadline: string) {
@@ -129,8 +136,8 @@ export function fullRules(eps: number[], deadline: string) {
     section(
       "Series predictions",
       points("original", "set", "count", "removed", "close", "twist") +
-        `<p>Before Episode 1, choose three to five original Traitors. Recruits don’t count as originals. Include them in your estimate of how many Traitors leave.</p>
- <p>If the cast is unknown, roll for seats or come back before lock. Without names or a roll, you miss the name points.</p>
+        `<p>Before Episode 1, choose three to five starting Traitors. Recruits don’t count as starting Traitors. Include them in your estimate of how many Traitors leave.</p>
+ <p>If the cast is unknown, roll for seat numbers or come back before lock. Without names or a roll, you miss the name points.</p>
  <p>Early removal is one prediction. Choose no removal, a removal with a return, or a removal without a return. A return settles it immediately. Otherwise it settles at the Final. Wrong twists score zero.</p>`,
     ),
     section(
@@ -145,7 +152,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Chips and refunds",
-      `<p>Play at most one chip per episode. Each standard chip is available once per round. ${refresh(eps)} Poisoned Chalice is available once per series.</p>
+      `<p>Play at most one chip per regular episode (not the Final or episodes without departures). Each standard chip is available once per round. ${refresh(eps)} Poisoned Chalice is available once per series.</p>
  ${previews.map((_, i) => chipExample(i)).join("")}
  <p>Chalice halves gains once, rounding down. Multiple Chalices don’t stack. Series points and negative scores are safe.</p>
  <h3>Voided picks</h3><p>Dagger and Split Vote return if their outcome is void. Betrayal returns if there’s no banishment. Clean Sweep returns if either departure is void. Chalice returns if both are void.</p>`,
@@ -156,7 +163,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Daily games",
-      `<p>Four Castle Trials reset at midnight UK time. Each pays up to 10 game points, with one submission per trial each day.</p><p>Games Champion adds your best five daily totals each Monday to Sunday, or all available days in a shorter week. Practice days and streaks don’t add points. Games never change the prediction league.</p>`,
+      `<p>Four spoiler-free Castle Trials (Cipher, Four Tables, Spot the Traitor and The Armoury) reset at midnight UK time. Each pays up to 10 game points, with one submission per trial each day.</p><p>Games Champion adds your best five daily totals each Monday to Sunday, or all available days in a shorter week. Practice days and streaks don’t add points. Games never change the prediction league.</p>`,
     ),
     section(
       "Joining late",
