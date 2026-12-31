@@ -1,15 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <rect width="100" height="100" rx="13" fill="#0f1d1c"/>
-  <g fill="none" stroke="#d9c59c" stroke-width="2">
-    <circle cx="50" cy="50" r="31"/>
+  <path fill="#d9c59c" d="M50 13 C37 13 31 22 31 34 C25 40 24 50 27 60 C28 64 29 67 31 70 C31 79 38 86 44 89 L42 92 L38 93 L37 95 L45 95 L47 91 L50 94 L53 91 L55 95 L63 95 L62 93 L58 92 L56 89 C62 86 69 79 69 70 C71 67 72 64 73 60 C76 50 75 40 69 34 C69 22 63 13 50 13 Z"/>
+  <g fill="#0f1d1c">
+    <path d="M50 24 C44 17 35 21 35 30 C35 38 42 43 50 49 C58 43 65 38 65 30 C65 21 56 17 50 24 Z"/>
+    <path d="M50 26 C45 20 37 23 37 30 C37 37 43 41 50 46 C57 41 63 37 63 30 C63 23 55 20 50 26 Z" fill="#d9c59c"/>
+    <path d="M40 29 C43 28 46 30 46 33 C43 33 41 32 40 29 Z M60 29 C57 28 54 30 54 33 C57 33 59 32 60 29 Z M50 35 C48 35 48.5 37 50 40 C51.5 37 52 35 50 35 Z"/>
+    <path d="M34 46 C29 56 30 70 36 79 C33 69 33 56 34 46 Z M66 46 C71 56 70 70 64 79 C67 69 67 56 66 46 Z"/>
+    <path d="M37 58 C39 73 44 83 50 88 C45 79 41 68 37 58 Z M63 58 C61 73 56 83 50 88 C55 79 59 68 63 58 Z"/>
   </g>
-  <g fill="#d9c59c">
-    <rect x="44" y="8" width="12" height="5" rx="2.5"/>
-    <rect x="44" y="8" width="12" height="5" rx="2.5" transform="rotate(60 50 50)"/>
-    <rect x="44" y="8" width="12" height="5" rx="2.5" transform="rotate(180 50 50)"/>
-    <rect x="44" y="8" width="12" height="5" rx="2.5" transform="rotate(240 50 50)"/>
-    <rect x="44" y="8" width="12" height="5" rx="2.5" transform="rotate(300 50 50)"/>
-    <path d="M 34 33 H 66 L 67 43 H 65 C 63.5 37 61.5 35 55 35 H 54 V 64 C 54 67 55 68 59 68 V 70 H 41 V 68 C 45 68 46 67 46 64 V 35 H 45 C 38.5 35 36.5 37 35 43 H 33 Z"/>
-  </g>
-  <rect x="44" y="8" width="12" height="5" rx="2.5" fill="#b44950" transform="rotate(120 50 50)"/>
 </svg>
