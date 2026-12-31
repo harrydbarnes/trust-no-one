@@ -1357,6 +1357,24 @@ dialog::backdrop {
 }
 .homeWelcome + .tagline {
   margin-top: 0;
+  text-wrap: balance;
+}
+@media (max-width: 799px) {
+  .hero:has(+ .join .homeWelcome) {
+    min-height: 311.2px;
+  }
+  .hero:has(+ .join .homeWelcome)::before {
+    width: 216.2px; /* 92% of the 235px mobile illustration */
+  }
+  .homeWelcome ~ .stack {
+    margin-bottom: 9px;
+  }
+  .homeWelcome ~ .homeLinks {
+    margin-top: 9px;
+  }
+  .homeWelcome + .tagline {
+    font-size: clamp(16px, 4.7vw, 18px);
+  }
 }
 .tagline {
   font-size: 18px;
