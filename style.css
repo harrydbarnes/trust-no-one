@@ -561,45 +561,6 @@ input[name="pin"] {
   text-transform: uppercase;
   text-align: center;
 }
-.brew {
-  display: grid;
-  grid-template-columns: repeat(3, 58px);
-  gap: 6px;
-  justify-content: center;
-  margin: 16px auto;
-}
-.orb {
-  border-radius: 50%;
-  height: 58px;
-  font: 600 23px var(--title);
-}
-.orb0 {
-  grid-area: 2/2;
-  color: #0f1d1c;
-  background: var(--gold);
-}
-.orb1 {
-  grid-area: 1/2;
-}
-.orb2 {
-  grid-area: 1/3;
-  transform: translateY(30px);
-}
-.orb3 {
-  grid-area: 2/1;
-  transform: translateY(30px);
-}
-.orb4 {
-  grid-area: 2/3;
-  transform: translateY(30px);
-}
-.orb5 {
-  grid-area: 1/1;
-  transform: translateY(30px);
-}
-.orb6 {
-  grid-area: 3/2;
-}
 #puzzle input {
   text-transform: uppercase;
   text-align: center;
@@ -1724,7 +1685,7 @@ dialog::backdrop {
 .room.Breakfast {
   background: linear-gradient(120deg, #383123, #231f1c);
 }
-.room.Letter {
+.room.TraitorTile {
   background: linear-gradient(120deg, #243440, #141f2c);
 }
 .engraving {
@@ -1815,7 +1776,7 @@ dialog::backdrop {
     }
   }
   .letterKeys button:active,
-  .orb:active {
+  .coffer:active {
     scale: 0.91;
   }
   .lesson .engraving {
@@ -2693,8 +2654,6 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
   .trial .roomTitle { display: none; }
   .trial .guesses > div { line-height: 1; }
   .trial .letter { line-height: 20px; font-size: 18px; padding: 2px 9px; margin: 1px 3px; }
-  .trial .brew { margin: 6px auto; grid-template-columns: repeat(3, 48px); gap: 3px; }
-  .trial .orb { height: 48px; padding: 0; }
   .trial #puzzle { margin: 6px 0; }
   .trial #puzzle input { padding: 6px; }
 }
@@ -2714,30 +2673,6 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 }
 .trial .tiles button:focus-visible { outline: 3px solid #91eddb; }
 
-/* Keep the shield behind the full touch targets. */
-.trial .brew {
-  position: relative;
-  isolation: isolate;
-  width: fit-content;
-  padding: 12px 22px 18px;
-}
-.brew::before, .brew::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  background: linear-gradient(120deg, #926935, #ffe6ac 35%, #916134 70%, #e9ca87);
-  clip-path: polygon(50% 0,100% 5%,96% 52%,88% 69%,72% 86%,50% 100%,28% 86%,12% 69%,4% 52%,0 5%);
-}
-.brew::after {
-  inset: 4px;
-  z-index: -1;
-  background: linear-gradient(90deg, #214843 50%, #173330 50%);
-}
-.trial .brew .orb { transform: none; border: 1px solid #cbb07d; }
-.trial .brew .orb0 { box-shadow: 0 0 0 2px #704c22, 0 0 12px #ffce6670; }
-.trial .pauseTrial { background: transparent; border-color: transparent; text-decoration: underline; }
-.trial .bankTrial { display: block; margin-top: 12px; }
 .resultScore { border-block: 1px solid #897348; padding: 10px 0; margin-bottom: 16px; }
 .resultScore strong { font: 600 1.5rem var(--title); color: var(--gold); }
 .resultScore p, .verdict p { margin: 4px 0 0; }
@@ -2750,7 +2685,7 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
   font-size: .9rem;
   color: #fff;
 }
-.seatingPlan strong, .forgeResult strong { display: block; font-size: 1.1rem; margin: 4px 0; }
+.seatingPlan strong { display: block; font-size: 1.1rem; margin: 4px 0; }
 .seatingPlan small, .dispatch small { color: inherit; letter-spacing: .09em; text-transform: uppercase; }
 .verdict {
   display: grid;
@@ -2762,8 +2697,6 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .verdict b { color: #adf2ca; }
 .verdict.lie { border-color: #ffaf99; background: #47282b; }
 .verdict.lie b { color: #ffc1ad; }
-.forgeResult strong { color: var(--gold); letter-spacing: .08em; }
-.forgeResult .wordList { max-height: 35vh; overflow: auto; overflow-wrap: anywhere; }
 .dispatch {
   position: relative;
   margin: 28px auto 16px;
@@ -2816,4 +2749,54 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
     from { transform: scaleY(1); }
     to { transform: scaleY(0); }
   }
+}.trialTraitorTile .guesses .letter {
+  font: bold 17px/19px var(--title);
+  width: 34px;
+  padding: 2px;
+  margin: 1px 3px;
+}
+.trialTraitorTile .guesses > div { line-height: 1; }
+.letterKeys .tried { background:#101817; color:#c4ceca; text-decoration: underline; }
+.guesses small { display:block; text-transform:none; margin-bottom:8px; }
+.guesses .liarTile { outline:2px solid #ffac94; outline-offset:1px; }
+.chestGrid {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:6px;
+  width:100%;
+  max-width:360px;
+  margin:12px auto;
+}
+.chestGrid .coffer {
+  display:grid;
+  place-items:center;
+  aspect-ratio:1;
+  min-width:0;
+  padding:0;
+  margin:0;
+  font-size:1.3rem;
+  border-radius:8px;
+  color:#ffebb8;
+  border:1px solid #ab8853;
+  background:linear-gradient(#503b29,#271d18);
+}
+.coffer i {
+  width:68%;
+  height:53%;
+  border:2px solid #d5ae72;
+  border-radius:28% 28% 10% 10%;
+  background:linear-gradient(90deg,transparent 12%,#dcba80 12% 18%,transparent 18% 82%,#dcba80 82% 88%,transparent 88%),
+    linear-gradient(#92522b 43%,#f3d194 43% 54%,#6e381e 54%);
+  display:grid;
+  place-items:center;
+}
+.coffer i::after { content:""; width:7px; height:9px; background:#201713; border:2px solid #ebc98a; border-radius:3px; }
+.chestGrid .revealed { background:#102421; border-color:#49645e; color:white; }
+.chestGrid .shieldFound { background:#ffdc95; color:#241c0e; }
+.chestGrid .cursed { background:#822f28; color:white; border:2px dashed #ffd2bb; }
+.chestGrid button:focus-visible { outline:3px solid #fff; outline-offset:1px; }
+@media(max-height:780px) {
+  .trialTraitorTile .guesses .letter { line-height:17px; padding:1px; }
+  .trialTraitorTile #puzzle input { min-height:36px; height:36px; }
+  .trialChestHunt .chestGrid { max-width:310px; }
 }

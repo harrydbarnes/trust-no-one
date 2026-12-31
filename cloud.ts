@@ -1016,7 +1016,7 @@ export async function shareResult(s: any, row: any) {
 
 // A league joined later in the day inherits completed trials for this account.
 export async function copyToday(s: any, date: string) {
-  const missing = ["Letter", "Breakfast", "Spot", "Armoury"].filter(
+  const missing = ["TraitorTile", "Breakfast", "Spot", "ChestHunt"].filter(
     (game) =>
       !s.games.some(
         (r: any) => r.id === s.id && r.date === date && r.game === game,

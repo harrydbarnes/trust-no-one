@@ -136,14 +136,21 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
           points: 10,
         });
     await assertFails(
-      setDoc(doc(db, "games/" + date + "/scores/a_Letter"), {
+      setDoc(doc(db, "games/" + date + "/scores/a_TraitorTile"), {
         date,
         id: "a",
-        game: "Letter",
+        game: "TraitorTile",
         points: 10,
         extra: "bloat",
       }),
     );
+    for (const game of ["ChestHunt", "TraitorTile", "Letter", "Armoury", "Cipher", "Cauldron"]) {
+      const result = setDoc(doc(db, "games/" + date + "/scores/a_" + game), {
+        date, id: "a", game, points: 8,
+      });
+      if (game === "ChestHunt" || game === "TraitorTile") await assertSucceeds(result);
+      else await assertFails(result);
+    }
     await assertSucceeds(save());
     await assertFails(save());
   } finally {

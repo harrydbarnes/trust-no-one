@@ -64,10 +64,10 @@ const gameIcon = (path: string) =>
   `<svg class="gameArt" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 const gamePreviews = [
   [
-    "The Traitors’ Letter",
+    "Traitor Tile",
     "The library",
-    "6 tries · up to 10 game pts",
-    "Tap or type five letters and press Enter. Filled means right place, dashed means right letter in the wrong place.",
+    "8 tries · up to 10 game pts",
+    "Guess a five-letter castle word. Exactly one tile lies on each wrong guess. The winning row tells the truth. Score 10, 10, 9, 8, 7, 5, 3 or 2 points.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [
@@ -88,7 +88,7 @@ const gamePreviews = [
     "The Armoury",
     "The armoury",
     "Up to 10 game pts",
-    "Forge words of four or more letters using the seven letters shown, always including the gold letter. Four letters earn half a point, five or more earn 1. Use all seven different letters for a one-off bonus point. Round the total down, up to 10.",
+    "Open chests to find the Shield. Numbers count horizontal and vertical steps. One cursed chest lies. Find the Shield in three opens for 10 points, or earn at least 3 by finishing.",
     "M24 4L42 10Q42 35 24 44Q6 35 6 10Z M24 11L28 17L24 32L20 17Z M16 29h16 M24 29v8",
   ],
 ] as const;
@@ -199,7 +199,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Daily games",
-      `<p>Four spoiler-free Castle Trials (The Traitors’ Letter, Breakfast Tables, Spot the Traitor and The Armoury) reset at midnight UK time. Each pays up to 10 game points, with one submission per trial each day.</p><p>Your league’s This series board shows your Games Champion score from 1 January. It adds your best five daily totals each Monday to Sunday, or all available days in a shorter week. Practice days and streaks don’t add points. Games never change the prediction league.</p><p>Share results includes the public game link and no invite code. Each green square is worth 2 points, yellow 1 and black 0. Five white squares mean unplayed.</p>`,
+      `<p>Four spoiler-free Castle Trials (Traitor Tile, Breakfast Tables, Spot the Traitor and The Armoury) reset at midnight UK time. Each pays up to 10 game points, with one submission per trial each day.</p><p>Your league’s This series board shows your Games Champion score from 1 January. It adds your best five daily totals each Monday to Sunday, or all available days in a shorter week. Practice days and streaks don’t add points. Games never change the prediction league.</p><p>Share results includes the public game link and no invite code. Each green square is worth 2 points, yellow 1 and black 0. Five white squares mean unplayed.</p>`,
     ),
     section(
       "Joining late",

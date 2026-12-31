@@ -2952,6 +2952,9 @@ async function wiki(results: boolean) {
 let signedOut = false;
 let lastPage = "";
 function render() {
+  // Retired practice results may still arrive from storage or other leagues.
+  s.games = (s.games || []).filter(g => g.date < "2026-12-31" ||
+    !["Cipher", "Letter", "Cauldron", "Armoury"].includes(g.game));
   cached = undefined;
   const open = [...app.querySelectorAll("details[open] > summary")].map(
     (x) => x.textContent,
@@ -4154,7 +4157,7 @@ async function action(a: string) {
 async function gameAction(v: string) {
   const { play } = await loadRooms();
   let finished = false;
-  if (v.startsWith("key") || v.startsWith("letter") || v === "erase") {
+  if (v.startsWith("key") || v === "erase") {
     await play(v, async () => {});
     return;
   }
@@ -4177,13 +4180,18 @@ async function gameAction(v: string) {
     s.games.push(row);
   });
   render();
-  if (finished) scrollTo(0, 0);
+  if (finished) {
+    scrollTo(0, 0);
+    app.querySelector<HTMLElement>(".finish")?.focus({preventScroll:true});
+  } else if (v.startsWith("chest")) {
+    app.querySelector<HTMLButtonElement>(`[data-act="game:${v}"]`)?.focus({preventScroll:true});
+  }
   if (v === "submit" && !matchMedia("(pointer: coarse)").matches)
     app
       .querySelector<HTMLInputElement>("[name=word]")
       ?.focus({ preventScroll: true });
   if (
-    ["Letter", "Breakfast", "Spot", "Armoury", "back", "start", "help"].includes(
+    ["TraitorTile", "Breakfast", "Spot", "ChestHunt", "back", "start", "help"].includes(
       v,
     )
   )
@@ -5023,6 +5031,17 @@ document.addEventListener("keydown", (e) => {
   input.focus({ preventScroll: true });
 });
 app.onkeydown = (e) => {
+  const chest = e.target instanceof HTMLButtonElement && e.target.dataset.act?.match(/^game:chest(\d+)$/);
+  if (chest && e.key.startsWith("Arrow")) {
+    const i = Number(chest[1]);
+    const delta: Record<string, number> = {
+      ArrowUp: -5, ArrowDown: 5,
+      ArrowLeft: i % 5 ? -1 : 0, ArrowRight: i % 5 === 4 ? 0 : 1,
+    };
+    e.preventDefault();
+    app.querySelector<HTMLButtonElement>(`[data-act="game:chest${i + delta[e.key]}"]`)?.focus();
+    return;
+  }
   if ([" ", "Enter"].includes(e.key) && !e.repeat) hold(e);
 };
 for (let event of ["pointerup", "pointercancel", "keyup", "blur"])

@@ -4,15 +4,19 @@ import {
   candidates,
   conflict,
   seats,
-  armourScore,
-  letterScore,
+  chestScore,
+  chestBoard,
+  cells,
+  steps,
+  tileRow,
+  tileScore,
   tableScore,
 } from "./trials.ts";
-import { ask, trials } from "./experience.ts";
+import { trials } from "./experience.ts";
 import data from "./puzzles.json" with { type: "json" };
 import dictionary from "./words5.json" with { type: "json" };
 const real = new Set(dictionary.split(" "));
-const [words, tables, pots] = JSON.parse(atob(data));
+const [words, tables] = JSON.parse(atob(data));
 const rosters = [
   ["Agnes", "Bram", "Cora", "Dev", "Elin"],
   ["June", "Arthur", "Kit", "Mabel", "Hugh"],
@@ -45,9 +49,9 @@ export function streak(d: string, rows: { date: string; game: string }[]) {
 }
 
 const meta: Record<string, string[]> = {
-  Letter: [
+  TraitorTile: [
     "The library",
-    "Intercept a five-letter message from the Traitors.",
+    "Guess the castle word. One tile lies per wrong guess.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   Breakfast: [
@@ -60,9 +64,9 @@ const meta: Record<string, string[]> = {
     "Read five statements. Find who’s lying.",
     "M4 42Q8 6 24 4Q40 6 44 42L30 38L24 44L18 38Z M13 25Q24 9 35 25Q31 39 24 39Q17 39 13 25Z M18 26l3 1 M30 26l-3 1",
   ],
-  Armoury: [
+  ChestHunt: [
     "The armoury",
-    "Forge words using the gold letter.",
+    "Find the Shield. One cursed chest lies.",
     "M24 4L42 10Q42 35 24 44Q6 35 6 10Z M24 11L28 17L24 32L20 17Z M16 29h16 M24 29v8",
   ],
 };
@@ -72,18 +76,33 @@ const art = (k: string) =>
   '"/></svg>';
 const levels = ["Open", "Guarded", "Secret", "Cryptic"];
 const explain: Record<string, string> = {
-  Letter:
-    '<div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter">O</span></div>For example, if the message is CHIRP and you try CROWN, C is correct and R belongs elsewhere. Filled means right place. Dashed means right letter, wrong place. Underlined means absent or no copies left. Tap the letters and press Enter. Guess any valid five-letter word. The answer belongs in the castle.<p>Six tries. Score 10, 9, 8, 6, 4 or 2 points. Miss all six for zero.</p>',
+  TraitorTile:
+    '<p>Guess the five-letter castle word in eight tries. On every wrong guess exactly one tile lies. The winning row is always truthful.</p><div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter exact">O</span><span class="letter">W</span><span class="letter">N</span></div><p>Green means right place, a gold ring means elsewhere and a line means absent or no copies left. If the word is CHIRP, the green O in CROWN is lying. It should be underlined.</p><p>Press Enter to guess. Keys only show letters tried. Score 10, 10, 9, 8, 7, 5, 3 or 2 by try, or 0 if unsolved.</p>',
   Breakfast:
     '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four place cards and seat them together. Selected words turn gold. Each word belongs to one table. The links range from simple sets to hidden phrases.<p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
   Spot: '<div class="example">“Both are on the same side.”</div>If the speaker is Faithful, the pair share a role. If the speaker is a Traitor, their roles differ. Faithful always tell the truth. Traitors always lie. An “if” statement is false only when its condition holds and its conclusion fails.<p>Mark your suspicions, then accuse the required number together. Score 10 first time, 5 second time or zero after two misses.</p>',
-  Armoury:
-    '<div class="example">SHI<b>E</b>LD · ST<b>E</b><b>E</b>L</div>Tap the letters or type, then select Submit word. Use only the seven letters shown. Include the gold letter at the centre of the shield in every word. Repeat letters freely. Four or more letters, no proper names. Look for a hidden word that uses all seven letters.<p>Four letters earn half a point, five or more earn 1. Use all seven different letters for a one-off bonus point. Round the total down, up to 10. At 10 points your score is sealed automatically. You can pause until midnight UK time or bank a smaller score early.</p>',
+  ChestHunt:
+    "<p>Open a chest to find the Shield. Each empty chest tells you how many steps away it is. Count up, down, left and right. Two across and one up makes 3.</p><p>Exactly one empty chest is cursed. Its number is always wrong. Compare several clues before you trust them. Use the arrow keys to move and Enter to open.</p><p>Find the Shield in 1 to 3 opens for 10 points. Opens 4 to 8 earn 9, 8, 7, 5 or 4. From 9 onwards you earn 3. The winning chest counts.</p>",
 };
 let guide = false;
 function notes(k: string) {
   try {
-    return JSON.parse(localStorage.getItem(prefix + k) || "null");
+    const record = JSON.parse(localStorage.getItem(prefix + k) || "null");
+    if (
+      k === "ChestHunt" &&
+      (!Array.isArray(record?.opened) ||
+        !record.opened.every((i: number) => cells.includes(i)))
+    )
+      return null;
+    if (
+      k === "TraitorTile" &&
+      (!Array.isArray(record?.guesses) ||
+        !record.guesses.every(
+          (w: string) => typeof w === "string" && /^[a-z]{5}$/.test(w),
+        ))
+    )
+      return null;
+    return record;
   } catch {
     return null;
   }
@@ -91,20 +110,25 @@ function notes(k: string) {
 const lesson = () =>
   "lesson2:" + prefix.slice(0, prefix.lastIndexOf(date)) + mode;
 export function remaining(n: number, noun: string) {
-  return n + " " + (n === 1 ? noun : noun === "try" ? "tries" : noun + "s") + " left";
+  return (
+    n + " " + (n === 1 ? noun : noun === "try" ? "tries" : noun + "s") + " left"
+  );
 }
 function progress(k: string, z: any) {
   if (!z) return "";
   if (z.points != null) return "Save result";
-  if (k === "Letter") return remaining(6 - z.guesses.length, "try");
+  if (k === "TraitorTile") return remaining(8 - z.guesses.length, "try");
   if (k === "Breakfast") return z.solved.length + "/4 tables seated";
   if (k === "Spot") return remaining(2 - z.errors, "attempt");
-  return armourScore(z.guesses) + "/10 points forged";
+  return z.opened.length + " opened";
 }
 export function squares(points?: number) {
   if (points == null) return "⬜".repeat(5);
-  return "🟩".repeat(Math.floor(points / 2)) +
-    "🟨".repeat(points % 2) + "⬛".repeat(5 - Math.ceil(points / 2));
+  return (
+    "🟩".repeat(Math.floor(points / 2)) +
+    "🟨".repeat(points % 2) +
+    "⬛".repeat(5 - Math.ceil(points / 2))
+  );
 }
 export function dailyText(rows: any[], user: string, d: string) {
   return [
@@ -114,7 +138,12 @@ export function dailyText(rows: any[], user: string, d: string) {
     "https://harrydbarnes.github.io/trust-no-one/",
   ].join("\n");
 }
-export function shareLines(rows: any[], user: string, d: string, emoji = false) {
+export function shareLines(
+  rows: any[],
+  user: string,
+  d: string,
+  emoji = false,
+) {
   const totals = new Map<string, number>();
   const mine = rows.filter((g) => g.date === d && g.id === user);
   for (const g of rows)
@@ -188,14 +217,17 @@ function hub(
   }
   const recent =
     finished && saved(finished)
-      ? '<section class="panel finish" role="status"><h2>' +
+      ? '<section class="panel finish" tabindex="-1" role="status"><h2>' +
         labels[finished] +
         "</h2>" +
-        '<div class="resultScore">' + comparison(finished) + "</div>" +
+        '<div class="resultScore">' +
+        comparison(finished) +
+        "</div>" +
         answer(finished) +
         '<div class="resultActions">' +
         (next ? button(next, "Next trial · " + labels[next], "primary") : "") +
-        button("back", "Show all games") + "</div>" +
+        button("back", "Show all games") +
+        "</div>" +
         "</section>"
       : "";
   return (
@@ -276,10 +308,10 @@ function hub(
   );
 }
 const labels: Record<string, string> = {
-  Letter: "The Traitors’ Letter",
+  TraitorTile: "Traitor Tile",
   Breakfast: "Breakfast Tables",
   Spot: "Spot the Traitor",
-  Armoury: "The Armoury",
+  ChestHunt: "The Armoury",
 };
 let date = "",
   id = "",
@@ -296,42 +328,57 @@ const persist = () => {
     localStorage.setItem(key(), JSON.stringify({ ...x, t: Date.now() }));
   } catch {}
 };
-const field = (limit: number) =>
-  `<form id="puzzle"><input aria-label="Your word" readonly inputmode="none" name="word" maxlength="${limit}" required pattern=" *[a-zA-Z]+ *" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">${limit === 5 ? "" : '<button class="primary">Submit word</button>'}</form>`;
-function hints(guess: string) {
-  let letters = words[idx].split(""),
-    a = guess.split(""),
-    marks: string[] = a.map((c, i) => {
-      if (letters[i] === c) {
-        letters[i] = "";
-        return "exact";
-      }
-      return "";
-    });
-  return (
-    "<div>" +
-    a
-      .map((c, i) => {
-        let k = letters.indexOf(c);
-        if (!marks[i] && k >= 0) {
-          marks[i] = "near";
-          letters[k] = "";
-        }
-        return (
-          '<span class="letter ' +
-          marks[i] +
-          '" aria-label="' +
-          c +
-          " " +
-          (marks[i] || "absent") +
-          '">' +
-          c +
-          "</span>"
-        );
-      })
-      .join("") +
-    "</div>"
-  );
+const marks = ["absent", "elsewhere", "correct"];
+function hints(guess: string, row: number, review = false) {
+  const { actual, shown, lie } = tileRow(words[idx], guess, date, row);
+  const tiles = [...guess]
+    .map((c, i) => {
+      const falseTile = review && i === lie;
+      const label = marks[shown[i]] + (falseTile ? ", lie" : "");
+      return `<span role="img" aria-label="${c}, ${label}" class="letter ${["", "near", "exact"][shown[i]]}${falseTile ? " liarTile" : ""}">${c}</span>`;
+    })
+    .join("");
+  const note =
+    review && lie >= 0
+      ? `<small>Tile ${lie + 1} lied · actually ${marks[actual[lie]]}</small>`
+      : "";
+  return `<div>${tiles}${note}</div>`;
+}
+
+const position = (i: number) => "ABCDE"[i % 5] + (Math.floor(i / 5) + 1);
+function chests(opened: number[], review = false) {
+  const { shield, curse, readings } = chestBoard(idx);
+  const last = opened[opened.length - 1];
+  const summary = review
+    ? `Shield at ${position(shield)}. Cursed chest ${position(curse)} says ${readings[curse]}, actually ${steps(curse, shield)}.`
+    : last == null
+      ? "Open any chest to start."
+      : `${position(last)} shows ${readings[last]} · ${opened.length} opened`;
+  const grid = cells
+    .map((i) => {
+      const seen = opened.includes(i);
+      const cursed = review && i === curse;
+      const win = review && i === shield;
+      const text = win
+        ? "Shield"
+        : cursed
+          ? "Cursed, " + readings[i]
+          : seen
+            ? "Shows " + readings[i]
+            : "Closed";
+      const tag = review ? "span" : "button";
+      const attrs = review
+        ? 'role="img"'
+        : `type="button" data-act="game:chest${i}" aria-disabled="${seen}"`;
+      const face = win
+        ? '<svg aria-hidden="true" width="28" height="30" viewBox="0 0 32 34"><path fill="currentColor" d="M16 1L30 6Q30 25 16 33Q2 25 2 6Z"/></svg>'
+        : seen || cursed
+          ? readings[i]
+          : '<i aria-hidden="true"></i>';
+      return `<${tag} ${attrs} aria-label="Chest ${position(i)}, ${text}" class="coffer ${win ? "shieldFound" : cursed ? "cursed" : seen ? "revealed" : ""}">${face}</${tag}>`;
+    })
+    .join("");
+  return `<p role="status">${summary}</p><div class="chestGrid" role="group" aria-label="Chests, columns A to E, rows 1 to 5">${grid}</div>`;
 }
 function tiles(): string[] {
   const list: string[] = tables[idx]
@@ -360,13 +407,16 @@ function answer(k: string) {
       (count === 1 ? " lied." : " both lied.") +
       "</p>" +
       '<div class="verdicts">' +
-      clues.map((c, j) => {
-        const liar = seats(answer).includes(j);
-        return `<div class="verdict ${liar ? "lie" : ""}">
+      clues
+        .map((c, j) => {
+          const liar = seats(answer).includes(j);
+          return `<div class="verdict ${liar ? "lie" : ""}">
           <strong>${names[j]} · ${liar ? "Traitor" : "Faithful"}</strong>
           <b>${liar ? "False" : "True"}</b>
           <p>${statement(c, names)}</p></div>`;
-      }).join("") + "</div>" +
+        })
+        .join("") +
+      "</div>" +
       "<details><summary>Why no other answer works</summary>" +
       candidates(count)
         .filter((m) => m !== answer)
@@ -390,34 +440,42 @@ function answer(k: string) {
   // Other devices can see the score without having this browser’s attempts.
   const record = notes(k);
   const guesses: string[] = Array.isArray(record?.guesses)
-    ? record.guesses.filter((w: unknown) => typeof w === "string" && /^[a-z]+$/.test(w))
+    ? record.guesses.filter(
+        (w: unknown) => typeof w === "string" && /^[a-z]+$/.test(w),
+      )
     : [];
-  if (k === "Armoury") {
-    const answers: string[] = pots[idx][1];
-    const found = guesses.filter(w => answers.includes(w));
-    const missed = answers.filter(w => !found.includes(w));
-    const bonus = found.some(w => new Set(w).size === 7);
-    return `<div class="forgeResult">
-      <small>All seven letters</small>
-      <strong>${answers.find(w => new Set(w).size === 7)?.toUpperCase()}</strong>
-      ${found.length ? `<p>${found.length} ${found.length === 1 ? "word" : "words"} found · ${bonus ? "+1 bonus earned" : "No bonus"}</p>
-      <p>${found.join(" · ")}</p>` : ""}
-      ${missed.length ? `<details><summary>${found.length ? "Words you missed" : "Possible words"} (${missed.length})</summary>
-      <p class="wordList">${missed.join(" · ")}</p></details>` : ""}
-    </div>`;
+  if (k === "ChestHunt") {
+    const opened = record?.opened || [];
+    return (
+      (opened.length
+        ? `<strong>Found in ${opened.length} ${opened.length === 1 ? "chest" : "chests"}</strong>`
+        : "") + chests(opened, true)
+    );
   }
-  if (k === "Letter") {
+  if (k === "TraitorTile") {
     return `<div class="dispatch"><span aria-hidden="true">T</span>
       <small>The secret word</small><strong>${words[idx].toUpperCase()}</strong></div>
-      <div class="guesses">${guesses.filter(w => w.length === 5).map(hints).join("")}</div>`;
+      <div class="guesses">${guesses
+        .filter((w) => w.length === 5)
+        .map((w, i) => hints(w, i, true))
+        .join("")}</div>`;
   }
   if (k === "Breakfast") {
-    return '<div class="seatingPlan">' + tables[idx].map(([link, group]: [string, string[]], i: number) => {
-      const status = Array.isArray(record?.solved)
-        ? (record.solved.includes(i) ? "Seated" : "Missed") : levels[i];
-      return `<div class="solved group${i}"><small>${status}</small>
+    return (
+      '<div class="seatingPlan">' +
+      tables[idx]
+        .map(([link, group]: [string, string[]], i: number) => {
+          const status = Array.isArray(record?.solved)
+            ? record.solved.includes(i)
+              ? "Seated"
+              : "Missed"
+            : levels[i];
+          return `<div class="solved group${i}"><small>${status}</small>
         <strong>${link}</strong>${group.join(" · ")}</div>`;
-    }).join("") + "</div>";
+        })
+        .join("") +
+      "</div>"
+    );
   }
   return "";
 }
@@ -452,10 +510,6 @@ export function games(
     (demo ? "practice" + i + d : "live:" + (leagueId || i) + ":" + d + ":");
   if (prefix !== storage) {
     mode = finished = "";
-    // The letter is unchanged. Other trials now have different boards.
-    const key = storage + "Letter",
-      legacy = localStorage.getItem(key.slice("trials2:".length));
-    if (legacy && !localStorage.getItem(key)) localStorage.setItem(key, legacy);
   }
   date = d;
   id = i;
@@ -476,6 +530,7 @@ export function games(
   }
   x = notes(mode) || {
     guesses: [],
+    opened: [],
     selected: [],
     solved: [],
     errors: 0,
@@ -508,11 +563,15 @@ export function games(
       "</p>" +
       button("retry", "Save result")
     );
-  if (mode === "Letter")
+  if (mode === "TraitorTile")
     html +=
-      "<p>" + remaining(6 - x.guesses.length, "try") + " · Filled means correct, dashed means misplaced.</p>" +
-      '<div class="guesses">' + x.guesses.map(hints).join("") + "</div>" +
-      field(5) +
+      "<p>" +
+      remaining(8 - x.guesses.length, "try") +
+      " · One tile lies per wrong guess.</p>" +
+      '<div class="guesses">' +
+      x.guesses.map((w: string, i: number) => hints(w, i)).join("") +
+      "</div>" +
+      '<form id="puzzle"><input aria-label="Your word" readonly inputmode="none" name="word" maxlength="5" autocomplete="off"></form>' +
       '<div class="letterKeys">' +
       ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
         .map(
@@ -520,27 +579,15 @@ export function games(
             "<div>" +
             [...row]
               .map((c) => {
-                const used = x.guesses.some((w: string) => w.includes(c)),
-                  exact = x.guesses.some((w: string) =>
-                    [...w].some((l, i) => l === c && words[idx][i] === l),
-                  );
-                return button(
-                  "key" + c,
-                  c.toUpperCase(),
-                  exact
-                    ? "right"
-                    : used
-                      ? words[idx].includes(c)
-                        ? "near"
-                        : "absent"
-                      : "",
-                );
+                const used = x.guesses.some((w: string) => w.includes(c));
+                return button("key" + c, c.toUpperCase(), used ? "tried" : "");
               })
               .join("") +
             "</div>",
         )
         .join("") +
-      button("erase", "Delete") + button("submit", "Enter", "primary") +
+      button("erase", "Delete") +
+      button("submit", "Enter", "primary") +
       "</div>";
   if (mode === "Spot") {
     const { count, clues } = mystery(idx);
@@ -614,45 +661,13 @@ export function games(
         "Seat these four · " + x.selected.length + "/4",
         "primary",
       );
-  if (mode === "Armoury")
+  if (mode === "ChestHunt")
     html +=
-      '<p>Tap or type at least four letters. Always include the gold letter. Repeats allowed.</p><div class="brew">' +
-      Array.from(pots[idx][0] as string, (c, j) =>
-        button("letter" + j, c.toUpperCase(), "orb orb" + j),
-      ).join("") +
-      '</div><div class="row"><strong>' +
-      x.guesses.length +
-      (x.guesses.length === 1 ? " word · " : " words · ") +
-      armourScore(x.guesses) +
-      "/10 pts</strong>" +
-      button("erase", "⌫ Delete") +
-      "</div>" +
-      field(24) +
-      "<p>" +
-      x.guesses.join(" · ") +
-      (x.guesses.some((w: string) => new Set(w).size === 7)
-        ? " · All seven! +1"
-        : "") +
-      '</p><p role="status">' +
-      (armourScore(x.guesses) >= 8
-        ? "Nearly there. The armoury is yours."
-        : armourScore(x.guesses) >= 5
-          ? "Halfway to a full set."
-          : x.guesses.length >= 3
-            ? "Keep forging. The shield is taking shape."
-            : "Use every letter in one word for +1.") +
-      "</p>" +
-      button("back", "Pause until later", "quiet pauseTrial") +
-      (x.guesses.length
-        ? button(
-            "finish",
-            "Bank " +
-              armourScore(x.guesses) +
-              (armourScore(x.guesses) === 1 ? " point" : " points"),
-            "bankTrial",
-          )
-        : "");
-  return '<section class="panel trial trial' + mode + '">' + html + "</section>";
+      "<p>Find the Shield. Count steps up, down, left or right. One chest lies.</p>" +
+      chests(x.opened);
+  return (
+    '<section class="panel trial trial' + mode + '">' + html + "</section>"
+  );
 }
 export async function play(
   v: string,
@@ -681,7 +696,7 @@ export async function play(
     return;
   }
   if (guide || !localStorage.getItem(lesson())) return;
-  if (mode === "Letter" && (v.startsWith("key") || v === "erase")) {
+  if (mode === "TraitorTile" && (v.startsWith("key") || v === "erase")) {
     const input = document.querySelector<HTMLInputElement>("[name=word]")!;
     input.value =
       v === "erase"
@@ -689,49 +704,23 @@ export async function play(
         : (input.value + v.slice(3)).slice(0, 5);
     return;
   }
-  if (mode === "Armoury" && (v.startsWith("letter") || v === "erase")) {
-    const input = document.querySelector<HTMLInputElement>("[name=word]")!;
-    input.value =
-      v === "erase"
-        ? input.value.slice(0, -1)
-        : (input.value + pots[idx][0][+v.slice(6)]).slice(0, 24);
-    return;
+  if (mode === "ChestHunt" && /^chest[0-9]+$/.test(v)) {
+    const i = Number(v.slice(5));
+    if (!cells.includes(i) || x.opened.includes(i) || x.points != null) return;
+    x.opened.push(i);
+    if (i === chestBoard(idx).shield) x.points = chestScore(x.opened.length);
   }
-  if (v === "submit") {
+  if (v === "submit" && mode === "TraitorTile" && x.points == null) {
     let w = document
       .querySelector<HTMLInputElement>("[name=word]")!
       .value.trim()
       .toLowerCase();
     if (x.guesses.includes(w)) throw Error("Already guessed.");
-    if (mode === "Letter") {
-      if (w.length !== 5) throw Error("Use five letters.");
-      if (!real.has(w) && w !== words[idx])
-        throw Error("Not in the word list.");
-      x.guesses.push(w);
-      if (w === words[idx]) x.points = letterScore(x.guesses.length);
-      else if (x.guesses.length === 6) x.points = 0;
-    } else {
-      if (w.length < 4) throw Error("Use at least four letters.");
-      if (!w.includes(pots[idx][0][0]))
-        throw Error("Include the gold " + pots[idx][0][0].toUpperCase() + ".");
-      if ([...w].some((c) => !pots[idx][0].includes(c)))
-        throw Error("Use only letters on the shield.");
-      if (!pots[idx][1].includes(w))
-        throw Error("That word isn’t in this dictionary. Try another.");
-      x.guesses.push(w);
-      if (armourScore(x.guesses) === 10) x.points = 10;
-    }
-  }
-  if (v === "finish") {
-    if (
-      !(await ask(
-        "Bank " +
-          armourScore(x.guesses) +
-          "/10 and end today’s Armoury? You cannot add more words after banking. Cancel to keep playing or pause instead.",
-      ))
-    )
-      return;
-    x.points = armourScore(x.guesses);
+    if (w.length !== 5) throw Error("Use five letters.");
+    if (!real.has(w) && w !== words[idx]) throw Error("Not in the word list.");
+    x.guesses.push(w);
+    if (w === words[idx]) x.points = tileScore(x.guesses.length);
+    else if (x.guesses.length === 8) x.points = 0;
   }
   if (v.startsWith("mark")) {
     const j = +v.slice(4);

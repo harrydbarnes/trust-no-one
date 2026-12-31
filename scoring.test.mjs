@@ -104,13 +104,13 @@ import {
   seats,
   conflict,
   candidates,
-  letterScore,
+  tileScore,
   tableScore,
-  armourScore,
+  chestBoard, chestScore, steps, possibleShields, cells, truth, tileRow,
 } from "./trials.ts";
 import data from "./puzzles.json" with { type: "json" };
 test("sixty valid puzzle sets with unique logic solutions", () => {
-  const [words, tables, pots] = JSON.parse(atob(data));
+  const [words, tables] = JSON.parse(atob(data));
   assert.equal(new Set(words).size, 60);
   const usedPairs = new Set();
   const perSeat = [0, 0, 0, 0, 0];
@@ -128,20 +128,6 @@ test("sixty valid puzzle sets with unique logic solutions", () => {
         usedPairs.add(pair);
       }
     }
-    assert.ok(pots[i][1].length >= 10);
-    const [letters, answers] = pots[i];
-    assert.equal(armourScore(answers), 10);
-    assert.equal(new Set(answers).size, answers.length);
-    assert.equal(new Set(letters).size, 7);
-    assert.ok(answers.some((w) => new Set(w).size === 7));
-    assert.ok(
-      answers.every(
-        (w) =>
-          w.length >= 4 &&
-          w.includes(letters[0]) &&
-          [...w].every((c) => letters.includes(c)),
-      ),
-    );
     const { clues, answer, count } = mystery(i);
     for (const seat of seats(answer)) perSeat[seat]++;
     assert.deepEqual(
@@ -152,23 +138,20 @@ test("sixty valid puzzle sets with unique logic solutions", () => {
   }
   assert.deepEqual(perSeat, [16, 16, 16, 16, 16]);
 });
-test("partial credit, one seven-letter bonus and score caps", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map(letterScore), [10, 9, 8, 6, 4, 2]);
+test("trial scoring boundaries", () => {
+  assert.deepEqual([0,1,2,3,4,5,6,7,8].map(tileScore), [0,10,10,9,8,7,5,3,2]);
   assert.equal(tableScore(3, 4), 6);
   assert.deepEqual(
     [0, 1, 2, 3].map((n) => tableScore(4, n)),
     [10, 9, 8, 8],
   );
-  assert.equal(armourScore(["kitchen", "chicken", "kitchens".slice(0, 7)]), 4);
-  assert.equal(armourScore(["gold"]), 0);
-  assert.equal(armourScore(["gold", "cold", "cloak", "verdict"]), 4);
-  assert.equal(armourScore(Array(10).fill("kitchen")), 10);
+  assert.deepEqual([1,2,3,4,5,6,7,8,9,25].map(chestScore),[10,10,10,9,8,7,5,4,3,3]);
 });
 test("best five daily totals decide a full week, including a shared win", () => {
   const rows = [];
   for (const id of ["a", "b"])
     for (let i = 4; i <= (id === "a" ? 10 : 8); i++)
-      for (const game of ["Letter", "Breakfast"])
+      for (const game of ["TraitorTile", "Breakfast"])
         rows.push({
           date: "2027-01-" + String(i).padStart(2, "0"),
           game,
@@ -203,7 +186,7 @@ import { schedule, departures, newsMatches } from "./scripts/monitor.mjs";
 import { proposals, readDraft } from "./monitor.ts";
 import { weeklyRows } from "./cards.ts";
 test("a daily streak counts distinct days and leaves today open until midnight", () => {
-  const data = ["Letter", "Breakfast", "Spot", "Armoury", "Letter"].map(
+  const data = ["TraitorTile", "Breakfast", "Spot", "ChestHunt", "TraitorTile"].map(
     (game) => ({ date: "2027-01-01", game }),
   );
   data.push({ date: "2027-01-02", game: "Spot" });
@@ -278,7 +261,7 @@ test("weekly standings exclude other weeks and separate raw games points", () =>
     ep,
     { 1: { a: p }, 2: { a: p } },
     { 1: r, 2: r },
-    [{ date: "2027-01-01", game: "Letter", points: 8, id: "a" }],
+    [{ date: "2027-01-01", game: "TraitorTile", points: 8, id: "a" }],
     "2027-01-08",
   );
   const first = weeklyRows(totals, ep, "2026-12-28")[0],
@@ -552,7 +535,7 @@ test("removing a player does not rewrite past Lone Wolf or Betrayal scores", () 
 
 test("trial cards count distinct opponents today and the player's own best through today", () => {
   const today = "2027-01-02";
-  const game = "Letter";
+  const game = "TraitorTile";
   const row = { game, date: today, id: "me", points: 0 };
   const rows = [
     row,
@@ -659,8 +642,8 @@ test("the castle rotates through 40 solo and 20 paired councils", () => {
 import { shareLines, dailyText, squares } from "./games.ts";
 test("daily share card only uses today's scores and aggregates the streak", () => {
   const rows = [
-    { date: "2027-01-02", game: "Letter", id: "me", points: 10 },
-    { date: "2027-01-03", game: "Armoury", id: "me", points: 7 },
+    { date: "2027-01-02", game: "TraitorTile", id: "me", points: 10 },
+    { date: "2027-01-03", game: "ChestHunt", id: "me", points: 7 },
     { date: "2027-01-03", game: "Spot", id: "secretName", points: 10 },
   ];
   const text = shareLines(rows, "me", "2027-01-03").join(" ");
@@ -887,10 +870,10 @@ test("daily text distinguishes missing scores from zero without sharing invites 
   }
   const date = "2027-01-01";
   const text = dailyText([
-    {date, game: "Letter", id: "a", points: 7, code: "SECRET", answer: "cloak"},
+    {date, game: "TraitorTile", id: "a", points: 7, code: "SECRET", answer: "cloak"},
     {date, game: "Spot", id: "a", points: 0},
   ], "a", date);
-  assert.ok(text.includes("The Traitors’ Letter · 🟩🟩🟩🟨⬛ 7/10"));
+  assert.ok(text.includes("Traitor Tile · 🟩🟩🟩🟨⬛ 7/10"));
   assert.ok(text.includes("Breakfast Tables · ⬜⬜⬜⬜⬜ –/10"));
   assert.ok(text.includes("Spot the Traitor · ⬛⬛⬛⬛⬛ 0/10"));
   assert.ok(text.endsWith("https://harrydbarnes.github.io/trust-no-one/"));
@@ -899,7 +882,7 @@ test("daily text distinguishes missing scores from zero without sharing invites 
 test("series combines the short opening week and each subsequent best five", () => {
   const rows = Array.from({length: 12}, (_, i) => ({
     date: new Date(Date.UTC(2026, 11, 31 + i)).toISOString().slice(0, 10),
-    id: "a", game: "Letter", points: 8,
+    id: "a", game: "TraitorTile", points: 8,
   }));
   const player = tally(["a"], [], {}, {}, rows, "2027-01-11").a;
   assert.equal(player.games, (3 + 5 + 1) * 8);
@@ -911,9 +894,9 @@ test("trial reviews show local attempts and avoid inferring missed groups on ano
   const { games } = await import("./games.ts");
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   const date = "2027-01-01";
-  const [words, , pots] = JSON.parse(atob(data));
+  const [words] = JSON.parse(atob(data));
   const records = new Map();
-  const rows = ["Letter", "Breakfast", "Spot", "Armoury"].map(game => ({
+  const rows = ["TraitorTile", "Breakfast", "Spot", "ChestHunt"].map(game => ({
     game, date, points: 2, id: "viewer",
   }));
   const render = () => games(date, "viewer", rows, true);
@@ -921,26 +904,56 @@ test("trial reviews show local attempts and avoid inferring missed groups on ano
     configurable: true, value: { getItem: key => records.get(key) ?? null },
   });
   try {
+    for (const retired of ["Letter","Armoury","Cipher","Cauldron"])
+      records.set("trials2:practiceviewer" + date + retired, JSON.stringify({guesses:["ghost"],points:10}));
     const other = render();
+    assert.doesNotMatch(other,/class="letter exact"|Found in/);
     assert.doesNotMatch(other, />Missed<|No bonus|Words you missed/);
     assert.equal(other.match(/class="verdict /g).length, 5);
     assert.match(other, /Traitor<\/strong>\s*<b>False/);
     assert.match(other, /Faithful<\/strong>\s*<b>True/);
     const key = "trials2:practiceviewer" + date;
     records.set(key + "Breakfast", JSON.stringify({ solved: [2] }));
-    records.set(key + "Letter", JSON.stringify({ guesses: [words[9]] }));
-    records.set(key + "Armoury", JSON.stringify({
-      guesses: [pots[9][1].find(w => new Set(w).size === 7)],
+    records.set(key + "TraitorTile", JSON.stringify({ guesses: [words[9]] }));
+    records.set(key + "ChestHunt", JSON.stringify({
+      opened: [chestBoard(9).shield],
     }));
     const review = render();
     assert.match(review, /group2"><small>Seated/);
     assert.equal(review.match(/>Missed</g).length, 3);
-    assert.match(review, /1 word found · \+1 bonus earned/);
-    assert.match(review, /Words you missed/);
+    assert.match(review, /Found in 1 chest/);
+    assert.match(review, /Cursed chest/);
     assert.match(review, /class="dispatch"/);
     assert.equal(review.match(/class="letter exact"/g).length, 5);
   } finally {
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else delete globalThis.localStorage;
   }
+});
+
+test("every chest board has one plausible Shield and a single fixed false clue",()=>{
+ const layouts=new Set();
+ for(let i=0;i<60;i++){
+   const board=chestBoard(i), {shield,curse,readings}=board;
+   assert.deepEqual(board,chestBoard(i));
+   layouts.add(readings.join());
+   assert.notEqual(shield,curse);
+   assert.deepEqual(cells.filter(j=>readings[j]!==steps(j,shield)),[curse]);
+   assert.deepEqual(possibleShields(readings),[shield]);
+   assert.deepEqual(cells.filter(j=>!readings[j]),[shield]);
+ }
+ assert.equal(layouts.size,60);
+});
+test("every wrong tile row lies once, including duplicates, and winning rows never lie",()=>{
+ const [words]=JSON.parse(atob(data));
+ assert.deepEqual(truth("feast","eerie"),[0,2,0,0,0]);
+ for(const [day,answer] of words.entries()){
+  const date=new Date(Date.UTC(2026,11,23+day)).toISOString().slice(0,10);
+  for(let i=0;i<8;i++) for(const guess of [...words,"eerie","aaaaa",answer.slice(0,4)+"x"]){
+    const r=tileRow(answer,guess,date,i);
+    assert.deepEqual(r,tileRow(answer,guess,date,i));
+    assert.deepEqual(r.shown.flatMap((v,j)=>v===r.actual[j]?[]:[j]),guess===answer?[]:[r.lie]);
+    assert.equal(r.shown.every(m=>m===2),guess===answer);
+  }
+ }
 });
