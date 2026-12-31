@@ -171,7 +171,8 @@ export function guideDeck(
  <article class="storySlide">
  <h2>${icon("coin")}Earn points</h2>
  ${points("original", "ban", "kill", "rare", "offer", "shield", "twist")}
- <p><strong>Lone Wolf:</strong> +5 extra if under a quarter of your league (or only you) picked that name. Most misses cost nothing.</p>
+ <p><strong>Lone Wolf:</strong> +5 extra if you’re the only one (or under a quarter of your league) to call a banishment or murder right.</p>
+ <p><strong>Wrong guesses score 0</strong>, except optional riskier plays (Dagger, recruitment, and Final picks).</p>
  <p class="guideHint"><strong>Watch at your own pace.</strong> Break the seal after watching to see results and unlock your next picks.</p>
  </article>
  <article class="storySlide">
