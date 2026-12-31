@@ -82,7 +82,7 @@ const chipCards = [
   {
     name: "Your Shield",
     symbol: "shield" as const,
-    action: "Block Betrayal and Chalice this episode.",
+    action: "Block effects of Betrayal and Chalice for one episode.",
     example: "Protected",
     short: "Play alongside any chip. Once per series.",
     detail:
