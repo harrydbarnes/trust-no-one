@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An invitation has arrived</title>
+<meta property="og:title" content="An invitation has arrived">
+<meta property="og:description" content="Break the seal to open your invitation.">
+<meta property="og:image" content="cliff-share.jpg">
+<link rel="stylesheet" href="invite.css">
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="title.css">
+<body data-mode="sealed" class="loading"><div id="curtain" role="status">A private invitation</div>
+<div id="entry">
+ <div id="card"><img id="ledge" src="cliff.png" alt=""><img id="sentinel" src="roost.png" alt="Owl looking across the loch"><div id="inside"></div><div id="flap"><div id="ink"></div></div><div class="wax left"></div><div class="wax right"></div></div>
+ <header><small>A PRIVATE INVITATION</small><h1 id="league"></h1><i id="from"></i></header>
+ <footer><button id="open" disabled>Preparing…</button><div><span id="soundHint">Sound recommended</span><button hidden id="continue">Continue to how to play</button></div></footer>
+</div>
+
+<dialog id="confirm"><h2>Are you sure you want to miss the grand reveal?</h2><button id="stay" autofocus>Keep watching</button><button id="leave">Yes, skip introduction</button></dialog><button id="skip">Skip introduction</button>
+<div id="finish" hidden><i id="destination"></i><button id="enter">Enter the castle</button><button id="again">Watch again</button></div>
+<div id="handoff" hidden><small>LOCAL PREVIEW</small><h1></h1><p id="note">Registration and standard onboarding continue here on the live site.</p><button id="back">Return to invitation</button></div>
+<main>
+<section aria-label="Opening film">
+<canvas width="720" height="1280"></canvas>
+<div id="caption" aria-live="off"></div>
+<button id="start" aria-label="Play opening">▶</button>
+</section>
+<nav aria-label="Playback">
+<button id="play">Play</button>
+<button id="replay" aria-label="Replay">↺</button>
+<input type="range" min="0" step=".01" value="0" aria-label="Seconds">
+<output>0:00</output>
+<button id="sound">Mute</button>
+</nav>
+<select id="scene" aria-label="Jump to scene" disabled></select>
+<details><summary>Transcript</summary><p></p>
+<label>Optional timed narration <input type="file" accept="audio/*"></label></details>
+</main>
+<audio src="score.wav" preload="auto"></audio>
+<script>
+const params=new URLSearchParams(location.search)
+const hostBridge=window.frameElement?.castleInvite
+window.invitation=hostBridge?{league:hostBridge.leagueName,host:hostBridge.hostName||"Your host"}:{league:(params.get('league')||'The Sunday Roast').slice(0,55),host:(params.get('host')||'Harry').slice(0,40)}
+</script>
+<script src="art.js"></script>
+<script src="props.js"></script>
+<script src="rooms.js"></script>
+<script src="paint.js"></script>
+<script src="film.js"></script>
+<script src="player.js"></script>
+<script src="invite.js"></script></body></html>

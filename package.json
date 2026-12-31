@@ -10,7 +10,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build --base=./",
+    "build": "tsc --noEmit && vite build --base=./ && node scripts/copy-film.mjs",
     "test": "node --test scoring.test.mjs",
     "rules": "firebase emulators:exec --only firestore --project demo-trust \"node --test rules.test.mjs\""
   },

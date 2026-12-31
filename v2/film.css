@@ -1,0 +1,19 @@
+*{box-sizing:border-box}
+body{margin:0;background:#060c0c;color:#dfcfad;font:15px Georgia,serif}
+main{width:min(100%,max(360px,calc((100vh - 94px)*.5625)));margin:auto}
+section{position:relative;width:min(100%,calc((100vh - 94px)*.5625));aspect-ratio:9/16;margin:auto;background:center/cover no-repeat;overflow:hidden}
+@supports(height:100svh){section{width:min(100%,calc((100svh - 94px)*.5625))}}
+canvas{display:block;width:100%;height:100%}
+section::before{content:"";position:absolute;inset:auto 0 0;height:28%;background:linear-gradient(transparent,#020808cf);pointer-events:none}
+#caption{position:absolute;inset:auto 0 0;padding:19% 5% 12%;text-align:center;color:#fff4d9;font:min(4.55vw,2.26vh,30px)/1.29 Georgia,serif;text-shadow:0 2px 5px #000;white-space:pre-line;pointer-events:none}
+button{font:inherit;background:none;color:inherit;border:none;cursor:pointer;min-height:44px;padding:0 8px}
+#start{position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);border:1px solid;border-radius:50%;width:66px;height:66px;background:#081211bf;font:24px Arial;padding-left:13px}
+nav{display:flex;align-items:center;gap:4px;padding:4px}
+[hidden]{display:none}
+input[type=range]{min-width:40px;flex:1;accent-color:#ccaa72}
+output{font-variant-numeric:tabular-nums}
+summary{cursor:pointer;text-align:center;letter-spacing:1px;font-size:13px}
+details{padding:6px 12px 18px;line-height:1.5}
+#replay{font:23px Arial}
+#scene{display:block;margin:0 auto;background:#101c1b;color:inherit;font:inherit;border:1px solid #65583d;padding:5px;width:94%}
+#scene[hidden]{display:none}

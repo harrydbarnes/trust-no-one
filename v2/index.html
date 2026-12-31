@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trust No One · Opening study II</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="title.css">
+<main>
+<section aria-label="Opening film">
+<canvas width="720" height="1280"></canvas>
+<div id="caption" aria-live="off"></div>
+<button id="start" aria-label="Play opening">▶</button>
+</section>
+<nav aria-label="Playback">
+<button id="play">Play</button>
+<button id="replay" aria-label="Replay">↺</button>
+<input type="range" min="0" step=".01" value="0" aria-label="Seconds">
+<output>0:00</output>
+<button id="sound">Mute</button>
+</nav>
+<select id="scene" aria-label="Jump to scene" disabled></select>
+<details><summary>Trust No One · Opening II &nbsp; / &nbsp; Transcript</summary><p></p>
+<label>Optional timed narration <input type="file" accept="audio/*"></label></details>
+<details id="download"><summary>Download film · local recording</summary>
+<div>Records the captioned cut in real time. Keep this tab visible. Includes the score and effects. Record before loading a separate narration.</div>
+<button id="record">Record film</button><a id="savefilm" hidden style="color:wheat">Save video</a><div id="status"></div></details></main>
+<audio src="score.wav" preload="auto"></audio>
+<script src="art.js"></script>
+<script src="props.js"></script>
+<script src="rooms.js"></script>
+<script src="paint.js"></script>
+<script src="film.js"></script>
+<script src="player.js"></script>
+<script src="record.js"></script></html>

@@ -644,29 +644,9 @@ function join() {
   }
 
   // Invitation Screen 1: Personalised invitation with wax seal
-  const inviteEp = guideEpisode();
+
   if (flow === "invite1" && code) {
-    const count = inviteInfo.playerCount || Object.keys(directory).length;
-    const upcoming = inviteEp;
-    const hostLine = inviteInfo.hostName
-      ? `${esc(cap(inviteInfo.hostName))} invited you to a Traitors prediction league.`
-      : `You’re invited to a Traitors prediction league.`;
-    const epPitch = !upcoming
-      ? "Join to catch up spoiler-free on aired episodes."
-      : upcoming.id === "1"
-        ? `Predict the Traitors and twists before ${esc(fmtLockTime(lock(upcoming)))}.`
-        : upcoming.final
-          ? `Final picks lock ${esc(fmtLockTime(lock(upcoming)))}.`
-          : `Ep ${esc(upcoming.id)} picks lock ${esc(fmtLockTime(lock(upcoming)))}.`;
-    return `${inAppBanner}<section class="summons"><div class="mist"></div><div class="letterbox">
-        <div class="eyebrow">You’re faithfully invited</div>
-        <h1>${esc(inviteInfo.leagueName)}</h1>
-        <p>${hostLine} ${epPitch}</p>
-        ${count > 0 ? `<p class="playerCount"><strong>${count}</strong> player${count === 1 ? "" : "s"} in</p>` : ""}
-        <button class="wax" type="button" data-act="openGate" aria-label="Break the seal">♜</button>
-        <div class="eyebrow">Break the seal</div>
-      </div></section>
-      <div class="join">${btn("signInDirect", "Already playing? Sign in", "quiet")}</div>`;
+    return `${inAppBanner}<div id="castle"></div><div class="join">${btn("signInDirect", "Already playing? Sign in", "quiet")} ${btn("openGate", "Continue without loading the film", "quiet")}</div>`;
   }
 
   // Invitation Screen 2: How it works (skippable)
@@ -2448,7 +2428,7 @@ function preloadInviteImage() {
   if (invitationPreloaded) return;
   invitationPreloaded = true;
   const img = new Image();
-  img.src = "./faithfully-invited-s5-v2.png";
+  img.src = "./v2/cliff-share.jpg";
 }
 const recoveryStorageKey = (leagueId: string, id: string) =>
   "recovery:" + (leagueId || "legacy") + ":" + id;
@@ -2472,7 +2452,7 @@ function invite() {
       btn("share", "Share", "primary") +
       btn("copy", "Copy invite link") +
       btn("saveInvite", "Save card", "quiet") +
-      '</div><div class="grid"><img class="invite-card" width="2400" height="1260" src="./faithfully-invited-s5-v2.png" alt="You’re faithfully invited to The Traitors Series 5 prediction league, starting 1 January on BBC One. A hooded figure signals for silence inside a circle of seats, one red."><div><p>' +
+      '</div><div class="grid"><img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg" alt="An owl watches over a sealed letter above a misty loch."><div><p>' +
       esc(message()) +
       "</p>" +
       input("url", "Private invitation", url(), "readonly") +
@@ -2488,16 +2468,12 @@ const fmtShareLock = (ms: number) =>
     day: "numeric",
     month: "short",
   })}`;
-const message = () => {
-  const name = s.leagueName || "Trust No One";
-  const upcoming =
-    s.eps.find((e) => lock(e) > now()) ||
-    (!s.eps.length && now() < lock(seed[0]) ? seed[0] : undefined);
-  const lockLine = upcoming
-    ? ` ${upcoming.id === "1" ? "First" : "Next"} picks lock ${fmtShareLock(lock(upcoming))}.`
-    : "";
-  return `🗡️ Join ${name}, my Traitors predictions league.${lockLine}`;
-};
+const message = () =>
+  `🦉 *An invitation has arrived.*
+
+You've been invited to join *${s.leagueName || "Trust No One"}*.
+
+You talk the talk about what will happen each series. Now it's time to put it to the test.`;
 let feed: Feed | undefined,
   checkedAt = 0,
   checking = false;
@@ -3056,7 +3032,26 @@ function draw() {
         : flow === "invite1" || flow === "invite2" || flow === "invite3"
           ? `${inviteInfo.leagueName || "Invitation"} · Trust No One`
           : "Trust No One · The Traitors UK Series 5 predictions";
+    if (flow === "invite1" && app.querySelector("#castle iframe")) return;
     app.innerHTML = join();
+    const castle = app.querySelector("#castle");
+    if (castle) {
+      const frame = document.createElement("iframe");
+      frame.title = "Your invitation";
+      frame.referrerPolicy = "no-referrer";
+      Object.assign(frame, {
+        castleInvite: {
+          leagueId: inviteInfo.leagueId,
+          leagueName: inviteInfo.leagueName,
+          hostName: cap(inviteInfo.hostName || ""),
+          complete() {
+            if (frame.isConnected) void action("openGate");
+          },
+        },
+      });
+      frame.src = "./v2/invite.html";
+      castle.append(frame);
+    }
     return;
   }
   // Arrive at the top after joining or signing in
@@ -3872,12 +3867,6 @@ async function action(a: string) {
     return;
   }
   if (cmd === "openGate") {
-    sfx("seal");
-    localStorage.castleOpened = "1";
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      app.querySelector(".summons")?.classList.add("revealing");
-      await new Promise((resolve) => setTimeout(resolve, 450));
-    }
     flow = "invite2";
     render();
     scrollTo(0, 0);
