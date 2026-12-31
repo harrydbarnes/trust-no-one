@@ -391,7 +391,7 @@ export function tally(
       if (!e.final && refund(p, r, e, active))
         addOrd(p.chip + " returned", 0);
       if (!e.final && refundShield(p, r, e))
-        addOrd("Your Shield returned", 0);
+        addOrd("Safe Passage returned", 0);
       let bmPoints = 0;
       for (let k of ["ban", "kill"] as const) {
         const category = k === "ban" ? "Banishment" : "Murder";
@@ -464,7 +464,7 @@ export function tally(
             shieldBlocked[p.rival] = true;
             scores[i].lines.push({
               round: e.id,
-              label: "Betrayal · blocked by " + p.rival + "’s Shield",
+              label: "Betrayal · blocked by " + p.rival + "’s Safe Passage",
               value: 0,
             });
             continue;
@@ -505,7 +505,7 @@ export function tally(
             shieldBlocked[p.rival] = true;
             scores[i].lines.push({
               round: e.id,
-              label: "Poisoned Chalice · blocked by " + p.rival + "’s Shield",
+              label: "Poisoned Chalice · blocked by " + p.rival + "’s Safe Passage",
               value: 0,
             });
           } else {
@@ -518,7 +518,7 @@ export function tally(
       if (shieldBlocked[i]) {
         scores[i].lines.push({
           round: e.id,
-          label: "Your Shield did its job!",
+          label: "Safe Passage did its job!",
           value: 0,
         });
       }

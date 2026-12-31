@@ -586,7 +586,7 @@ function join() {
         }
         ${
           justJoined.recoveryCode
-            ? `<div class="recoveryBox"><div class="eyebrow">Recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div><p><small>Save this to sign back in if you forget your PIN.</small></p></div>`
+            ? `<div class="recoveryBox"><div class="eyebrow">Recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div><p><small>Save this now - you won’t see it again. You’ll need it to sign back in if you forget your PIN.</small></p></div>`
             : ""
         }`,
       )}</div>`
@@ -1028,7 +1028,7 @@ function summary(e: Episode, p: PickRow) {
       (e.final
         ? row("All In", p.side + " · " + p.stake + " pts") +
           row("Prize winners", p.last.join(", ")) +
-          row("Chips", "No chips or personal Shields in the Final.")
+          row("Chips", "No chips or Safe Passage in the Final.")
         : e.noBan && e.closed
           ? ""
           : row("Chip", p.chip || "None") +
@@ -1041,7 +1041,7 @@ function summary(e: Episode, p: PickRow) {
               p.chip === chips[4] ? "Target" : "Rival",
               [chips[3], chips[4]].includes(p.chip) ? p.rival : "",
             ) +
-            row("Your Shield", p.personalShield ? "Active" : "")) +
+            row("Safe Passage", p.personalShield ? "Active" : "")) +
       (e.id !== "1" && !visible().some((a) => s.ps[a.id]?.[s.id])
         ? row("Traitors removed", String(p.removed))
         : "") +
@@ -1202,7 +1202,7 @@ function sinceLastVisit(points: number, rank: number, openEp: string) {
         if (p?.chip && !a.final && refund(p, s.rs[a.id], a, activeIds))
           out.push(p.chip);
         if (p?.personalShield && !a.final && refundShield(p, s.rs[a.id], a))
-          out.push("Your Shield");
+          out.push("Safe Passage");
         return out;
       });
     if (returnedChips.length)
@@ -1210,9 +1210,9 @@ function sinceLastVisit(points: number, rank: number, openEp: string) {
         `Chip returned: <strong>${esc(returnedChips.join(", "))}</strong>`,
       );
     const shieldWorked = newlySeen.some((a) =>
-      linesFor(s.id, a).some((l) => l.label === "Your Shield did its job!"),
+      linesFor(s.id, a).some((l) => l.label === "Safe Passage did its job!"),
     );
-    if (shieldWorked) notes.push("<strong>Your Shield did its job!</strong>");
+    if (shieldWorked) notes.push("<strong>Safe Passage did its job!</strong>");
   }
   if (openEp && openEp !== prev.openEp) {
     notes.push(`Episode <strong>${esc(openEp)}</strong> predictions opened`);
@@ -1266,7 +1266,7 @@ function epWelcomeBanner(e: Episode) {
   let msg = "";
   if (e.id === "1" && e.noBan && e.closed) {
     msg =
-      "Welcome to Episode 1. There’s usually no banishment or murder in the first episode, so you’re predicting the starting Traitors and series twists today.";
+      "Series Predictions (before Episode 1): there’s usually no banishment or murder in Episode 1, so you’re predicting the starting Traitors and series twists today.";
   } else if (e.final) {
     msg =
       "Welcome to the Final. Chips are replaced by your All In wager (up to 15 pts) and optional prize winner picks.";
@@ -1580,7 +1580,7 @@ function picks() {
                  sel("last" + i, "Prize winner " + (i + 1), cast, p.last[i]),
                )
                .join("") +
-             '<p class="hint">No chips or personal Shields in the Final.</p>',
+             '<p class="hint">No chips or Safe Passage in the Final.</p>',
          ),
        )
      : e.noBan && e.closed
@@ -1608,8 +1608,8 @@ function picks() {
                ) +
                '<div id="extras"></div>' +
                (shieldUsed
-                 ? '<p class="hint">Your Shield has already been used this series.</p>'
-                 : `<label class="shieldToggle"><input type="checkbox" name="personalShield" value="1"${p.personalShield ? " checked" : ""}> <span><strong>Your Shield</strong> · Block all Chalices and Betrayals against you this episode. Once per series, alongside any chip. Spent even if nobody attacks.</span></label>`),
+                 ? '<p class="hint">Safe Passage has already been used this series.</p>'
+                 : `<label class="shieldToggle"><input type="checkbox" name="personalShield" value="1"${p.personalShield ? " checked" : ""}> <span><strong>Safe Passage</strong> · Block all Chalices and Betrayals against you this episode. Once per series, alongside any chip. Spent even if nobody attacks.</span></label>`),
            ),
          )
  }
@@ -1854,7 +1854,7 @@ function breakdown(lines: { round: string; label: string; value: number }[]) {
   );
 }
 function modTagForLine(label: string) {
-  if (label.includes("Your Shield")) return "Your Shield";
+  if (label.includes("Safe Passage")) return "Safe Passage";
   if (label.includes("blocked by")) return "Blocked";
   if (label.includes("Poisoned Chalice")) return "Halved by Chalice";
   if (label.startsWith("Clean Sweep")) return "Clean Sweep";
@@ -1882,7 +1882,7 @@ function pointsSourceBuckets(
       seriesFinal += l.value;
     } else if (
       chips.some((c) => l.label.includes(c)) ||
-      l.label.includes("Your Shield") ||
+      l.label.includes("Safe Passage") ||
       twistShorts.includes(l.label as any)
     ) {
       chipsTwists += l.value;
@@ -2395,12 +2395,12 @@ function league() {
                           : p.chip,
                         p.extra,
                         [chips[3], chips[4]].includes(p.chip) && p.rival,
-                        p.personalShield && !e.final && "Your Shield",
+                        p.personalShield && !e.final && "Safe Passage",
                         r &&
                           linesFor(i, e).some(
-                            (l) => l.label === "Your Shield did its job!",
+                            (l) => l.label === "Safe Passage did its job!",
                           ) &&
-                          "Your Shield did its job!",
+                          "Safe Passage did its job!",
                         resolveOriginalTraitors(p, seatOrder()).names.join(", "),
                         e.id === "1" &&
                           "Originals " + p.count + " · Removed " + p.removed,
@@ -2423,7 +2423,7 @@ function league() {
                           "Chip returned",
                         !e.final &&
                           refundShield(p, r, e) &&
-                          "Your Shield returned",
+                          "Safe Passage returned",
                       ]
                         .filter(Boolean)
                         .join(" · "),
@@ -2763,7 +2763,7 @@ function admin() {
       ) +
       (s.isSeriesAdmin || demo
         ? panel(
-            `<h2>Chip refresh episodes</h2><p>Set up to 4 episodes where the 4 standard chips refresh globally (Poisoned Chalice and Your Shield stay once per series).</p><p><small>${esc(roundRanges.join(" · "))}</small></p><form id="chipSettings">${input("chipRefreshEps", "Refresh episodes (comma-separated, e.g. 6 or 6, 10)", refreshEps.join(", "), 'placeholder="6" inputmode="numeric"')}${submit("Save chip refreshes")}</form>`,
+            `<h2>Chip refresh episodes</h2><p>Set up to 4 episodes where the 4 standard chips refresh globally (Poisoned Chalice and Safe Passage stay once per series).</p><p><small>${esc(roundRanges.join(" · "))}</small></p><form id="chipSettings">${input("chipRefreshEps", "Refresh episodes (comma-separated, e.g. 6 or 6, 10)", refreshEps.join(", "), 'placeholder="6" inputmode="numeric"')}${submit("Save chip refreshes")}</form>`,
           )
         : "");
   } else if (adminTab === "Results") {
@@ -5017,7 +5017,7 @@ function updateReviewPanel(f: HTMLFormElement) {
       d.chip === "Split Vote" && d.extra && `with ${d.extra}`,
       d.chip === "Betrayal" && d.rival && `vs ${cap(d.rival)}`,
       d.chip === "Poisoned Chalice" && d.rival && `on ${cap(d.rival)}`,
-      d.personalShield && "Your Shield",
+      d.personalShield && "Safe Passage",
     ].filter(Boolean);
     sections.push(
       `<div class="row line"><span>Chip</span><strong>${esc(chipBits.join(" · "))}</strong> <button type="button" class="quiet" data-review-target="chip">Edit</button></div>`,

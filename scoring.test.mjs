@@ -499,9 +499,9 @@ test("mutual chalices poison each other with no self-immunity", () => {
   assert.equal(a.b.total, 10);
   assert.equal(a.c.total, 20);
 });
-test("Your Shield blocks both Poisoned Chalice and Betrayal, attackers gain nothing, and emits reveal line", () => {
+test("Safe Passage blocks both Poisoned Chalice and Betrayal, attackers gain nothing, and emits reveal line", () => {
   const a = score({
-    victim: { ...miss, kill: "B", personalShield: true }, // 10 pts (murder hit, ban miss) + Your Shield
+    victim: { ...miss, kill: "B", personalShield: true }, // 10 pts (murder hit, ban miss) + Safe Passage
     betrayer: { ...p, offer: "", chip: "Betrayal", rival: "victim" }, // hits ban, victim missed ban -> blocked, gets 0 from Betrayal
     poisoner: { ...p, offer: "", chip: "Poisoned Chalice", rival: "victim" }, // hits ban & kill -> blocked
   });
@@ -509,7 +509,7 @@ test("Your Shield blocks both Poisoned Chalice and Betrayal, attackers gain noth
   assert.equal(a.betrayer.total, 20); // no +5 from Betrayal
   assert.equal(a.poisoner.total, 20);
   assert.ok(
-    a.victim.lines.some((l) => l.label === "Your Shield did its job!"),
+    a.victim.lines.some((l) => l.label === "Safe Passage did its job!"),
   );
   // Victim played, so neither attacker gets a refund
   assert.equal(
@@ -521,12 +521,12 @@ test("Your Shield blocks both Poisoned Chalice and Betrayal, attackers gain noth
     false,
   );
 });
-test("Your Shield can be played alongside a normal chip, is used even if unattacked, and refunds only if no ban and no kill", () => {
+test("Safe Passage can be played alongside a normal chip, is used even if unattacked, and refunds only if no ban and no kill", () => {
   const ep = { id: "2", final: false };
   const shieldedDagger = { ...p, offer: "", chip: "Dagger", target: "ban", personalShield: true };
   const res = tally(["a", "b"], [ep], { 2: { a: shieldedDagger, b: miss } }, { 2: r }, [], "2027-01-03");
   assert.equal(res.a.total, 30); // ban 20 (Dagger) + kill 10
-  assert.equal(res.a.lines.some((l) => l.label === "Your Shield did its job!"), false);
+  assert.equal(res.a.lines.some((l) => l.label === "Safe Passage did its job!"), false);
   assert.equal(refundShield(shieldedDagger, r, ep), false);
   assert.equal(refundShield(shieldedDagger, { ...r, ban: [], kill: [] }, ep), true);
   assert.equal(refundShield(shieldedDagger, { ...r, ban: [] }, ep), false);
@@ -542,7 +542,7 @@ test("Chalice refunds when victim did not play or when both departures are void,
   // No ban and no kill -> refunded
   assert.equal(refund({ ...miss, chip: "Poisoned Chalice", rival: "b" }, { ...r, ban: [], kill: [] }, ep, ["a", "b"]), true);
 });
-test("Chalice and Your Shield saved on an episode later marked Final have no effect and do not count as used", () => {
+test("Chalice and Safe Passage saved on an episode later marked Final have no effect and do not count as used", () => {
   const finalEp = { id: "12", date: "2027-01-22", final: true, closed: false };
   const ch = { ...p, offer: "", chip: "Poisoned Chalice", rival: "b", personalShield: true };
   const victim = { ...p, offer: "", personalShield: true };
@@ -557,7 +557,7 @@ test("Chalice and Your Shield saved on an episode later marked Final have no eff
   // No halving, no shield lines, both score normal 20 for Ep 12 (+5 late-arrival removed estimate = 25 total)
   assert.equal(res.a.log["12"], 20);
   assert.equal(res.b.log["12"], 20);
-  assert.equal(res.b.lines.some((l) => l.label.includes("Chalice") || l.label.includes("Shield")), false);
+  assert.equal(res.b.lines.some((l) => l.label.includes("Chalice") || l.label.includes("Safe Passage")), false);
   // Does not count as used (refund/refundShield return true for Final)
   assert.equal(refund(ch, r, finalEp, ["a", "b"]), true);
   assert.equal(refundShield(ch, r, finalEp), true);

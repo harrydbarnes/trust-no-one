@@ -80,7 +80,7 @@ const chipCards = [
     refund: "Returned if your target skips the episode or both departures are void.",
   },
   {
-    name: "Your Shield",
+    name: "Safe Passage",
     symbol: "shield" as const,
     action: "Block effects of Betrayal and Chalice for one episode.",
     example: "Protected",
@@ -156,7 +156,7 @@ export function guideDeck(
   const firstSlideBody = !ep
     ? `<h3>Where to start</h3><p>Catch up on any episodes you’ve missed. Check Picks for the next confirmed deadline.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`
     : first
-      ? `<h3>Before Episode 1</h3><p>Predict the <strong>starting Traitors</strong> and the twists you think will happen this series.</p><h3>No cast yet?</h3><p>Roll the dice for <strong>seat numbers</strong> now. They’ll turn into names once the cast arrives, or you can wait for the cast (usually New Year’s Day) to pick names yourself.</p><h3>Later episodes</h3><p>Predict who gets banished or murdered each episode.</p>`
+      ? `<h3>Series Predictions (before Episode 1)</h3><p>Predict the <strong>starting Traitors</strong> and the twists you think will happen this series.</p><h3>No cast yet?</h3><p>Roll the dice for <strong>seat numbers</strong> now. They’ll turn into names once the cast arrives, or you can wait for the cast (usually New Year’s Day) to pick names yourself.</p><h3>Later episodes</h3><p>Predict who gets banished or murdered each episode.</p>`
       : ep.final
         ? `<h3>This round</h3><p>Back the winning side and pick up to two prize winners. You can sit out the wager.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`
         : `<h3>This round</h3><p>Predict ${picks}.</p><h3>Joining late?</h3><p>Watch and unseal earlier episodes before making your first picks.</p>`;
@@ -179,7 +179,7 @@ export function guideDeck(
  <p>Play one in any regular episode with departures (not the Final), or save it. Tap a chip to preview.</p>
  <div class="chipPreview" role="group" aria-label="Preview chips">${chipCards.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${icon(c.symbol)}<span>${c.name}</span></button>`).join("")}</div>
  <div class="chipDesc" aria-live="polite" aria-atomic="true">${chipCards.map((_, i) => chipExample(i, true)).join("")}</div>
- <p class="refreshNote">${refresh(eps)} Poisoned Chalice and Your Shield are once per series. No chips or Shields in the Final.</p>
+ <p class="refreshNote">${refresh(eps)} Poisoned Chalice and Safe Passage are once per series. No chips or Safe Passage in the Final.</p>
  </article>
  <article class="storySlide storyGames">
  <h2>${icon("games")}Daily Castle Trials</h2>
@@ -221,7 +221,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Chips and refunds",
-      `<p>Play at most one chip per regular episode (not the Final or episodes without departures). Each standard chip is available once per round. ${refresh(eps)} Poisoned Chalice and Your Shield are each once per series.</p>
+      `<p>Play at most one chip per regular episode (not the Final or episodes without departures). Each standard chip is available once per round. ${refresh(eps)} Poisoned Chalice and Safe Passage are each once per series.</p>
  ${chipCards.map((_, i) => chipExample(i)).join("")}`,
     ),
     section(
