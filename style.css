@@ -1361,10 +1361,10 @@ dialog::backdrop {
 }
 @media (max-width: 799px) {
   .hero:has(+ .join .homeWelcome) {
-    min-height: 311.2px;
+    min-height: 318px;
   }
   .hero:has(+ .join .homeWelcome)::before {
-    width: 216.2px; /* 92% of the 235px mobile illustration */
+    width: 223px; /* 95% of the 235px mobile illustration */
   }
   .homeWelcome ~ .stack {
     margin-bottom: 9px;
