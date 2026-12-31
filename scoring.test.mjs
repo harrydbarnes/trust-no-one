@@ -112,12 +112,26 @@ import data from "./puzzles.json" with { type: "json" };
 test("sixty valid puzzle sets with unique logic solutions", () => {
   const [words, tables, pots] = JSON.parse(atob(data));
   assert.equal(new Set(words).size, 60);
+  const usedPairs = new Set();
   const perSeat = [0, 0, 0, 0, 0];
   for (let i = 0; i < 60; i++) {
     assert.equal(words[i].length, 5);
     assert.equal(new Set(tables[i].flatMap((g) => g[1])).size, 16);
+    assert.equal(tables[i].length, 4);
+    for (const [link, group] of tables[i]) {
+      assert.ok(link);
+      assert.equal(group.length, 4);
+      for (const a of group) for (const b of group) {
+        if (a >= b) continue;
+        const pair = a + ":" + b;
+        assert.ok(!usedPairs.has(pair), "Repeated pair on board " + (i + 1) + ": " + pair);
+        usedPairs.add(pair);
+      }
+    }
     assert.ok(pots[i][1].length >= 10);
     const [letters, answers] = pots[i];
+    assert.equal(armourScore(answers), 10);
+    assert.equal(new Set(answers).size, answers.length);
     assert.equal(new Set(letters).size, 7);
     assert.ok(answers.some((w) => new Set(w).size === 7));
     assert.ok(

@@ -74,7 +74,7 @@ const gamePreviews = [
     "Breakfast Tables",
     "The great hall",
     "4 groups · up to 10 game pts",
-    "Select four related words in the grid and seat them together. Up to four mistakes allowed.",
+    "Select four related words in the grid and seat them together. Each word belongs to one table. Four mistakes end the game.",
     "M11 24a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M18 5h12 M18 43h12 M5 18v12 M43 18v12 M24 16v16 M16 24h16",
   ],
   [
