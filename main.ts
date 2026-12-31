@@ -1406,7 +1406,7 @@ function picks(isCatchUp = false) {
   const selectedOrig = resolvedOrig.names;
   const savedDice = (p.dice || []).slice(0, origCountVal);
   const introEyebrow =
-    e.id === "1" ? "Opening night · Series predictions" : "New to the league?";
+    e.id === "1" ? "Episode 1 · Series predictions" : "New to the league?";
   const introText =
     e.id === "1"
       ? `Predict the starting Traitors and series twists before ${fmtUkShortTime(lock(e))} UK. Later episodes are much quicker.`
