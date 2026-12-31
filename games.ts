@@ -614,7 +614,7 @@ export function games(
       ).join("") +
       '</div><div class="row"><strong>' +
       x.guesses.length +
-      " words · " +
+      (x.guesses.length === 1 ? " word · " : " words · ") +
       armourScore(x.guesses) +
       "/10 pts</strong>" +
       button("erase", "⌫ Delete") +
