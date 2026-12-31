@@ -8,6 +8,7 @@ const symbols = {
   sweep: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M7 12l3 3 7-7",
   rival: "M2 7l10 3 10-3-1 8-5 3-4-3-4 3-5-3zM6 12l2 1m10-1-2 1",
   cup: "M5 3h14l-1 6q-1 5-6 5T6 9zM12 14v6m-5 1h10M6 8h12",
+  shield: "M12 3l8 3.5v5.5c0 4.5-3.2 8-8 9.5-4.8-1.5-8-5-8-9.5V6.5z",
   games: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   crown: "M4 16 2 6l6 5 4-8 4 8 6-5-2 10zM5 20h14",
 };
@@ -28,37 +29,66 @@ const awards = {
 };
 const points = (...keys: (keyof typeof awards)[]) =>
   `<dl class="pointList">${keys.map((k) => `<div><dt>${awards[k][0]}</dt><dd>${awards[k][1]}</dd></div>`).join("")}</dl>`;
-const previews = [
-  [
-    "dagger",
-    "Double one pick’s points.",
-    "10 → 20 pts",
-    "A rare correct pick earns 30. A miss costs 5.",
-  ],
-  [
-    "split",
-    "Pick two names for one outcome.",
-    "Either right · +7 pts",
-    "A rare correct pick earns another 5. Only one counts.",
-  ],
-  [
-    "sweep",
-    "Call both the murder and banishment.",
-    "20 → 40 pts",
-    "Get both right for a +20 bonus (plus any rare bonuses). Getting just one right scores normally.",
-  ],
-  [
-    "rival",
-    "Steal 5 points from one rival.",
-    "You +5 · Rival −5",
-    "Pick a league rival. If you get the banishment right and they play but miss it, you take 5 pts from them (capped at 10 lost per episode).",
-  ],
-  [
-    "cup",
-    "Secretly target one rival.",
-    "Rival’s 20 → 10 pts",
-    "Get either banishment or murder right to cut their positive episode score in half (capped at 15 pts lost, rounded in their favour). Rivals can poison each other.",
-  ],
+const chipCards = [
+  {
+    name: chips[0],
+    symbol: "dagger" as const,
+    action: "Double your murder or banishment pick.",
+    example: "10 → 20 pts",
+    short: "Rare hit earns 30. Miss costs 5.",
+    detail: "Rare hit earns 30. A miss costs 5.",
+    refund: "Returned if your chosen departure is void.",
+  },
+  {
+    name: chips[1],
+    symbol: "split" as const,
+    action: "Pick two names for murder or banishment.",
+    example: "Either right · +7 pts",
+    short: "Rare hit adds 5. Pays once.",
+    detail:
+      "Rare hit adds 5. Pays once even if two people leave; both names count towards rare-pick popularity.",
+    refund: "Returned if your chosen departure is void.",
+  },
+  {
+    name: chips[2],
+    symbol: "sweep" as const,
+    action: "Call both the murder and banishment.",
+    example: "20 → 40 pts",
+    short: "Hit both for +20 extra (plus rare bonuses). Misses score normally.",
+    detail:
+      "Hit both for +20 extra (plus any rare bonuses). Getting one or zero right scores normally.",
+    refund: "Returned if either departure is void.",
+  },
+  {
+    name: chips[3],
+    symbol: "rival" as const,
+    action: "Steal 5 points from one rival.",
+    example: "You +5 · Rival −5",
+    short: "Nail the banishment while your rival plays and misses.",
+    detail:
+      "Pick a league rival. If you nail the banishment and they play but miss it, you take 5 pts from them (capped at 10 lost per episode across multiple Betrayals).",
+    refund: "Returned if there’s no banishment.",
+  },
+  {
+    name: chips[4],
+    symbol: "cup" as const,
+    action: "Halve one rival’s episode score.",
+    example: "Rival’s 20 → 10 pts",
+    short: "Hit murder or banishment to halve their points. Once per series.",
+    detail:
+      "Once per series. Secretly target one rival and hit either departure to halve their positive episode points (max 15 lost, rounded in their favour). Series points and negative scores are safe; multiple Chalices don’t stack; rivals can poison each other.",
+    refund: "Returned if your target skips the episode or both departures are void.",
+  },
+  {
+    name: "Your Shield",
+    symbol: "shield" as const,
+    action: "Block Betrayal and Chalice this episode.",
+    example: "Protected",
+    short: "Play alongside any chip. Once per series.",
+    detail:
+      "Once per series. Play secretly alongside any chip to block both Betrayal and Poisoned Chalice. Spent even if nobody attacks you. Blocked attackers still lose their chip.",
+    refund: "Returned if both departures are void.",
+  },
 ] as const;
 const gameIcon = (path: string) =>
   `<svg class="gameArt" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
@@ -93,8 +123,11 @@ const gamePreviews = [
   ],
 ] as const;
 function chipExample(i: number, preview = false) {
-  const [symbol, action, example, note] = previews[i];
-  return `<div class="exampleBody" ${preview ? `aria-hidden="${i !== 0}"` : ""}><strong>${icon(symbol)}${chips[i]}</strong><p>${action}</p><b>${example}</b><p>${note}</p></div>`;
+  const c = chipCards[i];
+  if (preview) {
+    return `<div class="exampleBody" aria-hidden="${i !== 0}"><strong>${icon(c.symbol)}${c.name}</strong><p>${c.action}</p><b>${c.example}</b><p>${c.short}</p></div>`;
+  }
+  return `<div class="exampleBody"><strong>${icon(c.symbol)}${c.name}</strong><p>${c.action}</p><b>${c.example}</b><p>${c.detail}</p><p><strong>Refund:</strong> ${c.refund}</p></div>`;
 }
 function gameExample(i: number) {
   const [name, room, score, desc, path] = gamePreviews[i];
@@ -144,9 +177,9 @@ export function guideDeck(
  <article class="storySlide">
  <h2>Play a chip</h2>
  <p>Play one in any regular episode (not the Final or episodes without departures), or save it. Tap a chip to preview.</p>
- <div class="chipPreview" role="group" aria-label="Preview chips">${chips.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${icon(previews[i][0])}<span>${c}</span></button>`).join("")}</div>
- <div class="chipDesc" aria-live="polite" aria-atomic="true">${chips.map((_, i) => chipExample(i, true)).join("")}</div>
- <p class="refreshNote">${refresh(eps)} Chalice and Your Shield are each once per series. Your Shield blocks Betrayal and Chalice alongside any chip. Neither is available in the Final.</p>
+ <div class="chipPreview" role="group" aria-label="Preview chips">${chipCards.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${icon(c.symbol)}<span>${c.name}</span></button>`).join("")}</div>
+ <div class="chipDesc" aria-live="polite" aria-atomic="true">${chipCards.map((_, i) => chipExample(i, true)).join("")}</div>
+ <p class="refreshNote">${refresh(eps)} Poisoned Chalice and Your Shield are once per series. No chips or Shields in the Final.</p>
  </article>
  <article class="storySlide storyGames">
  <h2>${icon("games")}Daily Castle Trials</h2>
@@ -188,10 +221,8 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Chips and refunds",
-      `<p>Play at most one chip per regular episode (not the Final or episodes without departures). Each standard chip is available once per round. ${refresh(eps)} Poisoned Chalice is available once per series.</p>
- ${previews.map((_, i) => chipExample(i)).join("")}
- <p>Secretly target one rival. If you correctly predict either departure, Chalice halves their positive episode score once, capped at 15 points lost and rounded in the affected player’s favour. Multiple Chalices don’t stack. Series points and negative scores are safe.</p>
- <h3>Voided picks</h3><p>Dagger and Split Vote return if their outcome is void. Betrayal returns if there’s no banishment. Clean Sweep returns if either departure is void. Chalice returns if your target skips the episode or both departures are void.</p><h3>Your Shield</h3><p>Once per series, secretly block both attacks. You can also play a chip. Your Shield is spent even without an attack and returns if both departures are void. A blocked attack still costs its chip. No chips or personal Shields in the Final.</p>`,
+      `<p>Play at most one chip per regular episode (not the Final or episodes without departures). Each standard chip is available once per round. ${refresh(eps)} Poisoned Chalice and Your Shield are each once per series.</p>
+ ${chipCards.map((_, i) => chipExample(i)).join("")}`,
     ),
     section(
       "The Final",
