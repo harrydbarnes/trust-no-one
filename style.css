@@ -2239,6 +2239,18 @@ dialog#guide{gap:5px;padding-top:7px}
   padding-top: 12px;
   border-top: 1px solid rgba(217, 197, 156, 0.2);
 }
+.castTile.hasPhoto {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.castPhoto {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
 @media (prefers-reduced-motion: no-preference) {
   .bdAccordion > details::details-content {
     interpolate-size: allow-keywords;

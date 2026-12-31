@@ -9,7 +9,7 @@ rules_version = '2';
 // Shared Series Collections:
 //   - admins/{u}: Series Admin marker doc (exists == Series Admin)
 //   - config/private: { code: string, honourCatchUp?: bool } (legacy invite code & catch-up setting)
-//   - config/cast: { names: list<string>, seats?: list<string> } (series cast list)
+//   - config/cast: { names: list<string>, seats?: list<string>, photos?: map<string, string> } (series cast list)
 //   - config/settings: { chipRefreshEps: list<int>(<=4, 2..30, strictly ascending) } (global chip-refresh episodes, default [6])
 //   - episodes/{e}: { lock: timestamp, final: bool, closed: bool, noBan?: bool, finalWeek?: bool }
 //   - checks/{e}: episode verification data (readable after lock)
@@ -208,10 +208,10 @@ service cloud.firestore {
         && p.removed is int && p.removed >= 0 && p.removed <= 50
         && (e != '1' || (
           cast.size() == 0
-            ? (p.original.size() == 0 && p.count >= 3 && p.count <= 5 && (!('dice' in p) || p.dice.size() == 0 || p.dice.size() == p.count))
+            ? (p.original.size() == 0 && p.count >= 1 && p.count <= 5 && (!('dice' in p) || p.dice.size() == 0 || p.dice.size() == p.count))
             : (
-              (p.original.size() >= 3 && (p.original.size() == 3 || p.count >= p.original.size()) && p.original.toSet().size() == p.original.size() && cast.hasAll(p.original))
-              || (p.original.size() == 0 && 'dice' in p && p.dice.size() >= 3 && p.dice.size() == p.count)
+              (p.original.size() >= 1 && p.count >= 1 && p.count <= 5 && (p.original.size() == 3 || p.count >= p.original.size()) && p.original.toSet().size() == p.original.size() && cast.hasAll(p.original))
+              || (p.original.size() == 0 && p.count >= 1 && p.count <= 5 && 'dice' in p && p.dice.size() >= 1 && p.dice.size() == p.count)
             )
         ))
         && p.last is list && p.last.size() <= 2 && p.last.toSet().size() == p.last.size() && cast.hasAll(p.last)

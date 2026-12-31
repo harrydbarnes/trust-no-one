@@ -52,11 +52,11 @@ test("series bonus, total removed, final wagers and averages", () => {
     [],
     "2027-01-03",
   ).a;
-  assert.equal(a.pre, 35);
+  assert.equal(a.pre, 32);
   // Ep 1: 40 (ban 10 + kill 10 + offer 20) + pre 30 = 70
-  // Ep 8 (final): stake capped at 15 (+15), last Y (+10), last Z (-5) = +20; pre removed (+5) -> total 95
-  assert.equal(a.total, 95);
-  assert.equal(a.avg, 47.5);
+  // Ep 8 (final): stake capped at 15 (+15), last Y (+10), last Z (-5) = +20; pre removed (+2) -> total 92
+  assert.equal(a.total, 92);
+  assert.equal(a.avg, 46);
   // League form excludes series, final wager, and prize winner points: (40 + 0) / 2 = 20
   assert.equal(a.formAvg, 20);
 });
@@ -468,8 +468,8 @@ test("per-episode twists score live, never spoil earlier views, survive Chalice,
 
   // After Final (Ep 5): secretPair + anyRecruit never happened -> noAll scores +10 at Final
   const after5 = tally(["yesAll", "noAll"], eps, picks, results, [], "2027-01-09");
-  assert.equal(after5.yesAll.pre, 22); // 12 twists + 10 removed
-  assert.equal(after5.noAll.pre, 16); // 6 (secretPair + anyRecruit) + 10 removed
+  assert.equal(after5.yesAll.pre, 17); // 12 twists + 5 removed
+  assert.equal(after5.noAll.pre, 11); // 6 (secretPair + anyRecruit) + 5 removed
 });
 test("late arrivals keep their first removal estimate at half value only before Episode 3", () => {
   const scores = tally(
@@ -488,8 +488,8 @@ test("late arrivals keep their first removal estimate at half value only before 
     [],
     "2027-01-12",
   );
-  assert.equal(scores.a.pre, 5);
-  assert.equal(scores.b.pre, 2);
+  assert.equal(scores.a.pre, 2);
+  assert.equal(scores.b.pre, 1);
   assert.equal(scores.c.pre, 0);
   assert.equal(scores.d.pre, 0);
 });

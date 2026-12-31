@@ -87,6 +87,7 @@ type State = {
   eps: Episode[];
   cast: string[];
   castSeats: string[];
+  castPhotos: Record<string, string>;
   chipRefreshEps: number[];
   honourCatchUp: boolean;
   approvals: Record<string, Record<string, boolean>>;
@@ -123,6 +124,7 @@ const blank = (): State => ({
   eps: [],
   cast: [],
   castSeats: [],
+  castPhotos: {},
   chipRefreshEps: [...DEFAULT_CHIP_REFRESH_EPS],
   honourCatchUp: false,
   approvals: {},
@@ -951,7 +953,7 @@ function restoreOrigGrid(form: HTMLFormElement) {
   const rawCount = Number(
     form.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3,
   );
-  const count = Math.min(5, Math.max(3, rawCount || 3));
+  const count = Math.min(5, Math.max(1, rawCount || 3));
   const countInput = form.querySelector<HTMLInputElement>('input[name="count"]');
   if (countInput) countInput.value = String(count);
   form.querySelectorAll<HTMLButtonElement>("[data-orig-count]").forEach((b) => {
@@ -1399,7 +1401,7 @@ function picks(isCatchUp = false) {
     let x = s.ps[a.id]?.[s.id];
     return !a.final && !!x?.personalShield && !refundShield(x, s.rs[a.id], a);
   });
-  const origCountVal = Math.min(5, Math.max(3, p.count || 3));
+  const origCountVal = Math.min(5, Math.max(1, p.count || 3));
   const resolvedOrig = resolveOriginalTraitors(p, seatOrder());
   const selectedOrig = resolvedOrig.names;
   const savedDice = (p.dice || []).slice(0, origCountVal);
@@ -1455,11 +1457,11 @@ function picks(isCatchUp = false) {
          panel(
            '<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2>' +
              `<p class="reassure">Nobody knows yet. Go with your gut. You can change everything until <strong>${esc(fmtLockTime(lock(e)))}</strong>. Later episodes are much quicker.</p>` +
-             '<p>First, how many starting Traitors will be picked at the start? <strong>5 pts</strong> for the right count, <strong>5 pts</strong> per right name, and <strong>+10</strong> for all of them.</p>' +
-             `<div class="countRow" role="group" aria-label="Number of starting Traitors">${[3, 4, 5]
+             '<p>First, how many starting Traitors will Claudia choose at the Round Table? <strong>5 pts</strong> for the right count, <strong>5 pts</strong> per right name, and <strong>+10</strong> for all of them. <small>Unless the show changes the mechanic; if anything unexpected happens (such as a recruitment by the end of Episode 1), admin discretion applies.</small></p>' +
+             `<div class="countRow" role="group" aria-label="Number of starting Traitors">${[1, 2, 3, 4, 5]
                .map(
                  (n) =>
-                   `<button type="button" class="pill${origCountVal === n ? " active" : ""}" data-orig-count="${n}" aria-pressed="${origCountVal === n}">${n} Traitors</button>`,
+                   `<button type="button" class="pill${origCountVal === n ? " active" : ""}" data-orig-count="${n}" aria-pressed="${origCountVal === n}">${n} Traitor${n === 1 ? "" : "s"}</button>`,
                )
                .join("")}</div>` +
              `<input type="hidden" name="count" value="${origCountVal}">` +
@@ -1470,10 +1472,10 @@ function picks(isCatchUp = false) {
                    : "") +
                  `<div class="origHead"><strong id="origCounter">${selectedOrig.length} of ${origCountVal} selected</strong><button type="button" class="quiet" data-roll-cast="1">🎲 Roll for me</button></div>` +
                  `<div class="origGrid" role="group" aria-label="Choose starting Traitors">${cast
-                   .map(
-                     (name) =>
-                       `<button type="button" class="castTile${selectedOrig.includes(name) ? " active" : ""}" data-orig-pick="${esc(name)}" aria-pressed="${selectedOrig.includes(name)}">${esc(name)}</button>`,
-                   )
+                   .map((name) => {
+                     const photo = s.castPhotos?.[name];
+                     return `<button type="button" class="castTile${selectedOrig.includes(name) ? " active" : ""}${photo ? " hasPhoto" : ""}" data-orig-pick="${esc(name)}" aria-pressed="${selectedOrig.includes(name)}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
+                   })
                    .join("")}</div>` +
                  [0, 1, 2, 3, 4]
                    .map(
@@ -1525,7 +1527,7 @@ function picks(isCatchUp = false) {
            "<h2>Late arrival</h2>" +
              input(
                "removed",
-               "Total Traitors removed by the end · 5 pts, 2 if one out",
+               "Total Traitors removed by the end · 2 pts, 1 if one out",
                p.removed,
                'type="number" min="0" max="50" required',
              ),
@@ -4671,13 +4673,14 @@ async function form(f: HTMLFormElement) {
     if (e.id !== "1" && first && !s.ps["1"]?.[s.id]) p.removed = first.removed;
     if (e.id === "1") {
       if (!s.cast.length) {
-        if (p.count < 3 || p.count > 5)
-          throw Error("Choose 3, 4 or 5 starting Traitors.");
+        if (p.count < 1 || p.count > 5)
+          throw Error("Choose 1 to 5 starting Traitors.");
         if (p.dice && p.dice.length && p.dice.length !== p.count)
           p.dice = p.dice.slice(0, p.count);
-      } else if (p.original.length < 3 || p.original.length !== p.count) {
+      } else if (p.original.length < 1 || p.original.length !== p.count) {
+        const target = Math.min(5, Math.max(1, p.count || 3));
         throw Error(
-          `Select ${Math.min(5, Math.max(3, p.count || 3))} starting Traitors (${p.original.length} selected).`,
+          `Select ${target} starting Traitor${target === 1 ? "" : "s"} (${p.original.length} selected).`,
         );
       }
     }
@@ -4773,7 +4776,16 @@ async function form(f: HTMLFormElement) {
     )
       return;
     const seats = assignCastSeats(names, s.castSeats || []);
-    if (cloud) await cloud.put("config/cast", { names, seats });
+    const photos = Object.fromEntries(
+      Object.entries(s.castPhotos || {}).filter(([k, v]) => names.includes(k) && v),
+    );
+    if (cloud)
+      await cloud.put("config/cast", {
+        names,
+        seats,
+        ...(Object.keys(photos).length ? { photos } : {}),
+      });
+    s.castPhotos = photos;
     record("Updated cast");
     s.cast = names;
     s.castSeats = seats;
@@ -5025,7 +5037,7 @@ app.addEventListener("click", (ev) => {
     if (!f) return;
     const n = Math.min(
       5,
-      Math.max(3, +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3)),
+      Math.max(1, +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3)),
     );
     const rolled = rollUniqueSeats(n);
     const diceInput = f.querySelector<HTMLInputElement>('input[name="dice"]');
@@ -5041,7 +5053,7 @@ app.addEventListener("click", (ev) => {
     if (!f) return;
     const n = Math.min(
       5,
-      Math.max(3, +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3)),
+      Math.max(1, +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3)),
     );
     const tiles = [
       ...f.querySelectorAll<HTMLButtonElement>("[data-orig-pick]"),

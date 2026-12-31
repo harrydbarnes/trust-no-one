@@ -24,8 +24,8 @@ const awards = {
   twist: ["Each correct twist", "+3"],
   set: ["All starting Traitors, no extras", "+10 extra"],
   count: ["Correct starting count", "+5"],
-  removed: ["Traitors removed by the Final", "+10"],
-  close: ["One away from the total", "+5"],
+  removed: ["Traitors removed by the Final", "+5"],
+  close: ["One away from the total", "+2"],
 };
 const points = (...keys: (keyof typeof awards)[]) =>
   `<dl class="pointList">${keys.map((k) => `<div><dt>${awards[k][0]}</dt><dd>${awards[k][1]}</dd></div>`).join("")}</dl>`;
@@ -206,7 +206,7 @@ export function fullRules(eps: number[], deadline: string) {
     section(
       "Series predictions",
       points("original", "set", "count", "removed", "close", "twist") +
-        `<p>Before Episode 1, choose three to five starting Traitors. Recruits don’t count as starting Traitors. Include them in your estimate of how many Traitors leave.</p>
+        `<p>Before Episode 1, choose one to five starting Traitors. Starting Traitors are the Traitors Claudia chooses at the Round Table (unless the show changes the mechanic). Recruits don’t count as starting Traitors, though if anything unexpected happens (such as a recruitment by the end of Episode 1), admin discretion applies. Include recruits in your estimate of how many Traitors leave.</p>
  <p>If the cast is unknown, roll for seat numbers now or come back once it’s announced (usually New Year’s Day) before lock. Without names or a roll, you miss the name points.</p>
  <p>Early removal is one prediction. Choose no removal, a removal with a return, or a removal without a return. A return settles it immediately. Otherwise it settles at the Final. Wrong twists score zero.</p>`,
     ),
@@ -235,7 +235,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Joining late",
-      `<p>Catch up first. Joining on Episode 2 lets your first estimate of Traitors removed earn half points at the Final (5 for an exact match, 2 if one away). From Episode 3 onwards there is no removed-Traitors bonus. Future episode picks score normally.</p><p>If a league enables the catch-up honour system, players who miss a live lock can submit blind picks up to 1 hour before the next episode (closed in Final week), with no chips or Safe Passage. Main standings stay strict unless the league host approves an episode, with a toggle to include unapproved catch-up picks.</p>`,
+      `<p>Catch up first. Joining on Episode 2 lets your first estimate of Traitors removed earn half points at the Final (2 for an exact match, 1 if one away). From Episode 3 onwards there is no removed-Traitors bonus. Future episode picks score normally.</p><p>If a league enables the catch-up honour system, players who miss a live lock can submit blind picks up to 1 hour before the next episode (closed in Final week), with no chips or Safe Passage. Main standings stay strict unless the league host approves an episode, with a toggle to include unapproved catch-up picks.</p>`,
     ),
     section(
       "Deadlines and spoilers",

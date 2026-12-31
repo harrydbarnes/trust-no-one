@@ -682,7 +682,7 @@ export function tally(
           }
         }
         if (e.final) {
-          const value = [10, 5][Math.abs(p.removed - r.removed)] || 0;
+          const value = [5, 2][Math.abs(p.removed - r.removed)] || 0;
           delta += value;
           s.lines.push({
             round: "Series",
@@ -712,7 +712,7 @@ export function tally(
           +firstEp.id < 3 &&
           first?.removed != null
         ) {
-          const value = [5, 2][Math.abs(first.removed - r.removed)] || 0;
+          const value = [2, 1][Math.abs(first.removed - r.removed)] || 0;
           const firstMeta: { catchUp?: boolean; approved?: boolean } =
             first.catchUp
               ? {

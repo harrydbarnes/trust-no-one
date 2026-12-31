@@ -1322,7 +1322,10 @@ test("pre-cast Episode 1 picks and dice seat validation work in firestore.rules"
     await assertFails(writeEp1({ dice: [2, 2, 17] }));
     await assertFails(writeEp1({ dice: [0, 9, 17] }));
     await assertFails(writeEp1({ dice: [2, 9, 31] }));
-    await assertFails(writeEp1({ count: 2, dice: [2, 9] }));
+    await assertSucceeds(writeEp1({ count: 1, dice: [2] }));
+    await assertSucceeds(writeEp1({ count: 2, dice: [2, 9] }));
+    await assertFails(writeEp1({ count: 0, dice: [] }));
+    await assertFails(writeEp1({ count: 6, dice: [1, 2, 3, 4, 5, 6] }));
 
     // Post-cast: allows dice-backed pick OR named original picks, rejects empty original + empty dice
     await env.withSecurityRulesDisabled(async (c) => {
