@@ -754,7 +754,8 @@ function join() {
   return (
     hero("The Traitors · Series 5", "Trust No One", false) +
     `<div class="join">${panel(
-      `<p class="tagline">Predict banishments and murders. Outwit your friends.</p>
+      `<h2 class="homeWelcome">Welcome to the Traitors Fantasy League</h2>
+      <p class="tagline">Predict banishments and murders. Outwit your friends.</p>
       <div class="stack">
         ${cloud ? btn("flow:create1", "Create a league", "primary") : ""}
         ${cloud ? btn("flow:joinCode", code ? "Join a league" : "Join or sign in") : ""}
