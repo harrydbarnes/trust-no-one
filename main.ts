@@ -1286,12 +1286,9 @@ function epWelcomeKey(epId: string) {
   return `tno_epwelcome_${demo ? "demo" : s.leagueId || "legacy"}_${s.id}_${epId}`;
 }
 function epWelcomeBanner(e: Episode) {
-  if (lsGet(epWelcomeKey(e.id))) return "";
+  if (e.id === "1" || lsGet(epWelcomeKey(e.id))) return "";
   let msg = "";
-  if (e.id === "1" && e.noBan && e.closed) {
-    msg =
-      "Series Predictions (before Episode 1): there’s usually no banishment or murder in Episode 1, so you’re predicting the starting Traitors and series twists today.";
-  } else if (e.final) {
+  if (e.final) {
     msg =
       "Welcome to the Final. Chips are replaced by your All In wager (up to 15 pts) and optional prize winner picks.";
   } else if (e.noBan && e.closed) {
@@ -1408,10 +1405,12 @@ function picks(isCatchUp = false) {
   const resolvedOrig = resolveOriginalTraitors(p, seatOrder());
   const selectedOrig = resolvedOrig.names;
   const savedDice = (p.dice || []).slice(0, origCountVal);
+  const introEyebrow =
+    e.id === "1" ? "Opening night · Series predictions" : "New to the league?";
   const introText =
-    e.id === "1" && e.noBan && e.closed
-      ? `New here? Make your Episode 1 series predictions before ${fmtUkShortTime(lock(e))} UK.`
-      : `New here? Make your Episode ${e.id} predictions before ${fmtUkShortTime(lock(e))} UK.`;
+    e.id === "1"
+      ? `Predict the starting Traitors and series twists before ${fmtUkShortTime(lock(e))} UK. Later episodes are much quicker.`
+      : `Make your Episode ${e.id} predictions before ${fmtUkShortTime(lock(e))} UK.`;
   return (
     hero(
       welcomeLine +
@@ -1435,13 +1434,12 @@ function picks(isCatchUp = false) {
         sincePanel +
         peekPanel +
         (!old && !s.submitted[s.id] && !lsGet(guideKey())
-          ? `<div class="introStrip"><span>${esc(introText)}</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
-          : "") +
-        epWelcomeBanner(e) +
+          ? `<div class="introStrip" role="status"><div class="introBody"><div class="eyebrow">${esc(introEyebrow)}</div><p>${esc(introText)}</p></div><div class="introActions">${btn("help", "How to play", "quiet")}${btn("dismissIntro", "Got it", "quiet", "Dismiss introduction")}</div></div>`
+          : epWelcomeBanner(e)) +
         commissionerNote(e)) +
     (isCatchUp && cutoffMs !== null
-      ? `<section class="deadline"><div class="row"><strong>Catch-up closes ${esc(fmtShareLock(cutoffMs))} UK</strong><span>${points} pts</span></div></section>`
-      : `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>`) +
+      ? `<section class="deadline"><div class="row"><strong>Catch-up closes ${esc(fmtShareLock(cutoffMs))} UK</strong>${hasResults ? `<span>${points} pts</span>` : ""}</div></section>`
+      : `<section class="deadline"><div class="row"><strong>${e.final ? "Final" : "Episode " + esc(e.id)} picks lock ${time(e)}</strong>${hasResults ? `<span>${points} pts</span>` : ""}</div><div id="countdown" role="timer" aria-live="off"></div><details class="scheduleDrop"><summary>Episode schedule</summary><div class="scheduleList">${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</div></details></section>`) +
     (isCatchUp ? "" : catchUpPanel()) +
     (!isCatchUp && old && !d && editKey !== draftKey(e)
       ? summary(e, old) + btn("puzzles", "Play today’s trials")
@@ -1459,8 +1457,8 @@ function picks(isCatchUp = false) {
          "orig",
          panel(
            '<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2>' +
-             `<p class="reassure">Nobody knows yet. Go with your gut. You can change everything until <strong>${esc(fmtLockTime(lock(e)))}</strong>. Later episodes are much quicker.</p>` +
              '<p>First, how many starting Traitors will Claudia choose at the Round Table? <strong>5 pts</strong> for the right count, <strong>5 pts</strong> per right name, and <strong>+10</strong> for all of them. <small>Unless the show changes the mechanic; if anything unexpected happens (such as a recruitment by the end of Episode 1), admin discretion applies.</small></p>' +
+             `<p class="reassure">Nobody knows yet. Go with your gut. You can change everything until <strong>${esc(fmtLockTime(lock(e)))}</strong>.</p>` +
              `<div class="countRow" role="group" aria-label="Number of starting Traitors">${[1, 2, 3, 4, 5]
                .map(
                  (n) =>
@@ -1684,8 +1682,8 @@ function setupSteps(resume = 0) {
   const buttons = labels.map((name, i) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = i + 1 + " · " + name;
-    button.onclick = () => move(i);
+    button.innerHTML = `<span class="stepNum">${i + 1}</span><span class="stepName">${esc(name)}</span>`;
+    button.onclick = () => show(i);
     steps.append(button);
     return button;
   });
@@ -1695,7 +1693,6 @@ function setupSteps(resume = 0) {
     if (focus && editing) remember(form!);
     panels.forEach((panel, j) => {
       panel.hidden = j !== step;
-      buttons[j].disabled = saveText !== "Update picks" && j > step + 1;
       if (j === step) buttons[j].setAttribute("aria-current", "step");
       else buttons[j].removeAttribute("aria-current");
     });
@@ -1708,46 +1705,30 @@ function setupSteps(resume = 0) {
     countPicks();
     if (focus) {
       buttons[step].focus({ preventScroll: true });
-      steps.scrollIntoView({ block: "start" });
+      steps.scrollIntoView({ block: "start", behavior: "smooth" });
     }
   }
-  function move(i: number) {
-    if (i > step) {
-      const bad = panels[step].querySelector<
-        HTMLInputElement | HTMLSelectElement
-      >(":invalid");
-      if (bad) return void bad.reportValidity();
-      if (panels[step].dataset.reviewSection === "orig" && form!.querySelector(".origGrid")) {
-        const data = new FormData(form!);
-        const count = Math.min(5, Math.max(3, Number(data.get("count")) || 3));
-        const originals = ["o0", "o1", "o2", "o3", "o4"]
-          .map((k) => data.get(k))
-          .filter(Boolean);
-        if (new Set(originals).size !== originals.length)
-          return toast("Choose different starting Traitors.");
-        if (originals.length < 3 || originals.length !== count)
-          return toast(
-            `Select ${count} starting Traitors (${originals.length} of ${count} selected).`,
-          );
-      }
-    }
-    if (i !== step) show(i);
-  }
-  back.onclick = () => move(step - 1);
+  back.onclick = () => show(step - 1);
   form.addEventListener("submit", (event) => {
     if (saveText === "Update picks" || step === lastStep) {
       const data = new FormData(form);
       if (form.querySelector(".origGrid")) {
-        const count = Math.min(5, Math.max(3, Number(data.get("count")) || 3));
+        const count = Math.min(5, Math.max(1, Number(data.get("count")) || 3));
         const originals = ["o0", "o1", "o2", "o3", "o4"]
           .map((k) => data.get(k))
           .filter(Boolean);
-        if (originals.length < 3 || originals.length !== count) {
+        if (new Set(originals).size !== originals.length) {
+          event.preventDefault();
+          event.stopPropagation();
+          show(0);
+          return toast("Choose different starting Traitors.");
+        }
+        if (originals.length < 1 || originals.length !== count) {
           event.preventDefault();
           event.stopPropagation();
           show(0);
           return toast(
-            `Select ${count} starting Traitors (${originals.length} of ${count} selected).`,
+            `Select ${count} starting Traitor${count === 1 ? "" : "s"} (${originals.length} of ${count} selected).`,
           );
         }
       }
@@ -1762,7 +1743,7 @@ function setupSteps(resume = 0) {
     }
     event.preventDefault();
     event.stopPropagation();
-    if (step < lastStep) move(step + 1);
+    if (step < lastStep) show(step + 1);
   });
   show(resume >= 0 && resume <= lastStep ? resume : 0, false);
 }
