@@ -851,6 +851,9 @@ export const saveSettings = (chipRefreshEps: number[]) =>
     chipRefreshEps: normalizeChipRefreshEps(chipRefreshEps),
   });
 
+export const recordStart = (date: string, id: string, game: string, leagueId: string) =>
+  put(scope(leagueId, "games/" + date + "/trialStarts/" + id + "_" + game), { date, id, game });
+
 export const saveGameScore = (
   date: string,
   id: string,

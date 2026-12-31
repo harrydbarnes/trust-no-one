@@ -97,7 +97,7 @@ const gamePreviews = [
     "Traitor Tile",
     "The library",
     "8 tries · up to 10 game pts",
-    "Guess a five-letter castle word. Exactly one tile lies on each wrong guess. The winning row tells the truth. Fewer guesses earn more points (up to 10).",
+    "Guess a five-letter castle word. Exactly one tile lies on each wrong guess. The winning row tells the truth. Solve in up to three tries for 10 points. Tries four to eight earn 9, 8, 6, 4 or 3 points. Unsolved scores 0.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [

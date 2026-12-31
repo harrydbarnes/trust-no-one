@@ -4425,7 +4425,8 @@ async function gameAction(v: string) {
       (g) => g.id !== s.id || g.game !== game || g.date !== date,
     );
     s.games.push(row);
-  });
+  }, cloud && !demo && !closedGames() ? (game, date) =>
+    cloud!.recordStart(date, s.id, game, s.leagueId) : undefined);
   render();
   if (finished) {
     scrollTo(0, 0);

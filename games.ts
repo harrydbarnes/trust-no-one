@@ -77,7 +77,7 @@ const art = (k: string) =>
 const levels = ["Open", "Guarded", "Secret", "Cryptic"];
 const explain: Record<string, string> = {
   TraitorTile:
-    '<p>Guess the five-letter castle word in eight tries. On every wrong guess exactly one tile lies. The winning row is truthful. Press Enter to guess. Keys show letters tried.</p><div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter exact">O</span><span class="letter">W</span><span class="letter">N</span></div><p>Green means right place, a gold ring means elsewhere and a line means absent or no copies left. If the word is CHIRP, the green O in CROWN is lying. It should be underlined.</p><details><summary>Scoring</summary><p>Score 10, 10, 9, 8, 7, 5, 3 or 2 by try, or 0 if unsolved.</p>',
+    '<p>Guess the five-letter castle word in eight tries. On every wrong guess exactly one tile lies. The winning row is truthful. Press Enter to guess. Keys show letters tried.</p><div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter exact">O</span><span class="letter">W</span><span class="letter">N</span></div><p>Green means right place, a gold ring means elsewhere and a line means absent or no copies left. If the word is CHIRP, the green O in CROWN is lying. It should be underlined.</p><details><summary>Scoring</summary><p>Solve in up to three tries for 10 points. Tries four to eight earn 9, 8, 6, 4 or 3 points. Unsolved scores 0.</p>',
   Breakfast:
     '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four place cards and seat them together. Selected words turn gold. Each word belongs to one table.<details><summary>Scoring</summary><p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
   Spot: '<div class="example">“Both are on the same side.”</div>If the speaker is Faithful, the pair share a role. If the speaker is a Traitor, their roles differ. Faithful always tell the truth. Traitors always lie. Tap to mark each suspect, then accuse them together. Marking Faithful is optional. “If A, then B” is false only when A is true and B is false.<details><summary>Scoring</summary><p>Score 10 first time, 5 second time or zero after two misses.</p>',
@@ -667,9 +667,11 @@ export function games(
     '<section class="panel trial trial' + mode + '">' + html + "</section>"
   );
 }
+const recordedStarts = new Set<string>();
 export async function play(
   v: string,
   save: (g: string, date: string, points: number) => Promise<void>,
+  started?: (game: string, date: string) => Promise<void>,
 ) {
   if (Object.hasOwn(labels, v)) {
     guide = false;
@@ -784,6 +786,12 @@ export async function play(
     x.selected = [];
     if (x.errors === 4 || x.solved.length === 4)
       x.points = tableScore(x.solved.length, x.errors);
+  }
+  const startKey = prefix + mode;
+  if (started && date >= "2027-01-01" && !recordedStarts.has(startKey) &&
+      (x.guesses?.length || x.opened?.length || x.marks?.some(Boolean) || x.selected?.length)) {
+    recordedStarts.add(startKey);
+    void started(mode, date).catch(() => recordedStarts.delete(startKey));
   }
   persist();
   if (x.points != null) {

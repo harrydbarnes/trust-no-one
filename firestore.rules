@@ -172,10 +172,14 @@ service cloud.firestore {
 
     function validScoreData(d, date, key) {
       return d.keys().hasOnly(['id', 'game', 'date', 'points'])
-        && key == d.id + '_' + d.game
+        && d.points is int && d.points >= 0 && d.points <= 10
+        && validTrial(d, date, key);
+    }
+
+    function validTrial(d, date, key) {
+      return key == d.id + '_' + d.game
         && d.game in ['TraitorTile', 'Breakfast', 'Spot', 'ChestHunt']
         && d.date == date
-        && d.points is int && d.points >= 0 && d.points <= 10
         && date == string(request.time.year()) + '-'
           + (request.time.month() < 10 ? '0' : '') + string(request.time.month()) + '-'
           + (request.time.day() < 10 ? '0' : '') + string(request.time.day());
@@ -778,6 +782,11 @@ service cloud.firestore {
       allow write: if admin() && !pending(e);
     }
 
+    match /games/{date}/trialStarts/{key} {
+      allow create: if own(request.resource.data.id)
+        && request.resource.data.keys().hasOnly(["id", "date", "game"])
+        && validTrial(request.resource.data, date, key);
+    }
     match /games/{date}/scores/{key} {
       allow read: if member();
       allow create: if own(request.resource.data.id)
@@ -977,6 +986,11 @@ service cloud.firestore {
         allow delete: if leagueHost(leagueId) || admin();
       }
 
+      match /games/{date}/trialStarts/{key} {
+        allow create: if leagueOwn(leagueId, request.resource.data.id)
+          && request.resource.data.keys().hasOnly(["id", "date", "game"])
+          && validTrial(request.resource.data, date, key);
+      }
       match /games/{date}/scores/{key} {
         allow read: if leagueMember(leagueId) || leagueHost(leagueId) || admin();
         allow create: if leagueOwn(leagueId, request.resource.data.id)
