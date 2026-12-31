@@ -278,11 +278,9 @@ export function refund(
   if (!p.chip) return false;
   if (e?.final) return true;
   if (!r) return false;
-  if (p.chip === chips[4])
-    return (
-      (!r.ban.length && !r.kill.length) ||
-      (!!activeIds && !!p.rival && !activeIds.includes(p.rival))
-    );
+  if ((p.chip === chips[3] || p.chip === chips[4]) &&
+      activeIds && p.rival && !activeIds.includes(p.rival)) return true;
+  if (p.chip === chips[4]) return !r.ban.length && !r.kill.length;
   if (p.chip === chips[2]) return !r.ban.length || !r.kill.length;
   return !(p.chip === chips[3] || p.target === "ban" ? r.ban : r.kill).length;
 }
@@ -442,7 +440,7 @@ export function tally(
           won.includes(p.shield) ? 5 : 0,
         );
       }
-      if (!e.final && refund(p, r, e, active))
+      if (!e.final && refund(p, r, e, Object.keys(ps)))
         addOrd(p.chip + " returned", 0);
       if (!e.final && refundShield(p, r, e))
         addOrd("Safe Passage returned", 0);

@@ -617,6 +617,7 @@ test("Safe Passage can be played alongside a normal chip, is used even if unatta
 test("Chalice refunds when victim did not play or when both departures are void, but not when both calls miss", () => {
   const ep = { id: "2", final: false };
   const ch = { ...miss, chip: "Poisoned Chalice", rival: "ghost" };
+  assert.equal(refund({ ...ch, chip: "Betrayal" }, r, ep, ["a", "b"]), true);
   // Victim did not play -> refunded
   assert.equal(refund(ch, r, ep, ["a", "b"]), true);
   // Victim played, both calls missed -> NOT refunded

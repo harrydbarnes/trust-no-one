@@ -890,9 +890,9 @@ function twistOutcome(k: TwistKey) {
 }
 const info = [
   "Double one pick. Lose 5 if wrong.",
-  "Add a second name to one pick. Either earns 5.",
+  "Pick two names for murder or banishment. Either earns 7 instead of 10.",
   "Get both banishment and murder right for a +20 bonus (40 pts, plus any rare bonuses).",
-  "Steal 5 if you call the banishment and your rival misses (victims lose at most 10 per episode).",
+  "Gain 5 if you get the banishment right and your rival gets it wrong. If they skip, you get the chip back.",
   "Choose one rival. Get either departure right to halve their positive episode score (capped at 15 pts lost, rounded in their favour). Once per series.",
 ];
 // Only the player's own form fields stay on this device. Never submit on restore.
@@ -1773,10 +1773,10 @@ function extras() {
     c = (app.querySelector("[name=chip]") as HTMLSelectElement).value,
     k = chips.indexOf(c);
   const examples = [
-    "Double one pick’s points: 10 becomes 20, or 15 becomes 30 if rare. A miss costs 5.",
-    "Pick two different names for one outcome. Either right earns 7, plus 5 if rare.",
+    "Double one pick’s points. Earn 20, or 30 with Lone Wolf. A miss costs 5.",
+    "Pick two different names for one outcome. Either right earns 7 instead of 10, plus 5 for Lone Wolf.",
     "Get both banishment and murder right for a +20 bonus (40 pts, plus any rare bonuses). Getting just one right scores normally.",
-    "Pick a league rival. If you call the banishment right and they play but miss it, you steal 5 points from them (victims lose at most 10 pts per episode).",
+    "Choose a rival. If you get the banishment right and they get it wrong, you gain 5. Each successful attacker earns 5, but your rival loses at most 10 to Betrayals per episode. Safe Passage blocks the attack. If they skip, you get the chip back.",
     "Play once per series (not in the Final). Pick one rival and get either departure right to halve their positive episode score (capped at 15 lost, rounded in their favour). Multiple Chalices don’t stack, and two players can poison each other.",
   ];
   box.innerHTML =

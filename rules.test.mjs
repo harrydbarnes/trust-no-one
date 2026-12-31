@@ -1198,8 +1198,8 @@ test("config/settings chipRefreshEps validates schema and controls chip rounds A
     );
     await assertFails(deleteDoc(doc(adminDb, "config/settings")));
 
-    const writeChipPick = (e, prefix) => {
-      const token = prefix + "0";
+    const writeChipPick = (e, prefix, betray = false) => {
+      const token = prefix + (betray ? "3" : "0");
       const w = writeBatch(playerDb);
       w.set(doc(playerDb, "episodes/" + e + "/picks/plr"), {
         ban: "A",
@@ -1208,7 +1208,8 @@ test("config/settings chipRefreshEps validates schema and controls chip rounds A
         original: [],
         removed: 0,
         count: 0,
-        chip: "Dagger",
+        chip: betray ? "Betrayal" : "Dagger",
+        ...(betray ? { rival: "victim" } : {}),
         target: "ban",
         token,
         last: [],
@@ -1221,6 +1222,15 @@ test("config/settings chipRefreshEps validates schema and controls chip rounds A
     };
     await prepEp(5);
     await assertFails(writeChipPick("5", "B"));
+    await env.withSecurityRulesDisabled(async (c) => {
+      const d = c.firestore();
+      await setDoc(doc(d, "players/plr/chips/A3"), { e: "4" });
+      await setDoc(doc(d, "episodes/4/picks/plr"), { chip: "Betrayal", rival: "victim", target: "ban" });
+      await setDoc(doc(d, "episodes/4/picks/victim"), { ban: "A" });
+    });
+    await assertFails(writeChipPick("5", "A", true));
+    await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), "episodes/4/picks/victim")));
+    await assertSucceeds(writeChipPick("5", "A", true));
     await assertSucceeds(writeChipPick("5", "A"));
     await prepEp(6);
     await assertFails(writeChipPick("6", "A"));

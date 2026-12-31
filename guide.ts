@@ -35,18 +35,18 @@ const chipCards = [
     symbol: "dagger" as const,
     action: "Double your murder or banishment pick.",
     example: "10 → 20 pts",
-    short: "Rare hit earns 30. Miss costs 5.",
-    detail: "Rare hit earns 30. A miss costs 5.",
+    short: "With Lone Wolf you earn 30. A miss costs 5.",
+    detail: "Dagger doubles the Lone Wolf bonus too, so 15 becomes 30. A miss costs 5.",
     refund: "Returned if your chosen departure is void.",
   },
   {
     name: chips[1],
     symbol: "split" as const,
     action: "Pick two names for murder or banishment.",
-    example: "Either right · +7 pts",
-    short: "Rare hit adds 5. Pays once.",
+    example: "Either right · 7 instead of 10",
+    short: "Score once. Lone Wolf adds 5.",
     detail:
-      "Rare hit adds 5. Pays once even if two people leave; both names count towards rare-pick popularity.",
+      "Score once even if both names are right. Lone Wolf adds 5. Both names count when working out how popular each pick was.",
     refund: "Returned if your chosen departure is void.",
   },
   {
@@ -62,21 +62,21 @@ const chipCards = [
   {
     name: chips[3],
     symbol: "rival" as const,
-    action: "Steal 5 points from one rival.",
+    action: "Choose one rival in your league.",
     example: "You +5 · Rival −5",
-    short: "Nail the banishment while your rival plays and misses.",
+    short: "Get the banishment right while your rival plays and gets it wrong. If they skip, you get the chip back.",
     detail:
-      "Pick a league rival. If you nail the banishment and they play but miss it, you take 5 pts from them (capped at 10 lost per episode across multiple Betrayals).",
-    refund: "Returned if there’s no banishment.",
+      "If you predict the banishment correctly and your rival submits a wrong prediction, you gain 5 points and they lose 5. Each successful attacker earns 5, but your rival can lose at most 10 to Betrayals per episode. Safe Passage blocks the attack.",
+    refund: "Returned if there’s no banishment or your rival skips the episode.",
   },
   {
     name: chips[4],
     symbol: "cup" as const,
     action: "Halve one rival’s episode score.",
     example: "Rival’s 20 → 10 pts",
-    short: "Hit murder or banishment to halve their points. Once per series.",
+    short: "Get murder or banishment right. Even a rival who gets both right can lose up to 15 points.",
     detail:
-      "Once per series. Secretly target one rival and hit either departure to halve their positive episode points (max 15 lost, rounded in their favour). Series points and negative scores are safe; multiple Chalices don’t stack; rivals can poison each other.",
+      "Once per series. Secretly target one rival and hit either departure to halve their positive episode points (max 15 lost, rounded in their favour). Your rival can lose points even if both their predictions are right. Safe Passage blocks the attack. Series points and negative scores are safe. Multiple Chalices only halve the score once. Rivals can poison each other.",
     refund: "Returned if your target skips the episode or both departures are void.",
   },
   {
@@ -171,7 +171,7 @@ export function guideDeck(
  <article class="storySlide">
  <h2>${icon("coin")}Earn points</h2>
  ${points("original", "ban", "kill", "rare", "offer", "shield", "twist")}
- <p><strong>Lone Wolf:</strong> +5 extra if you’re the only one (or under a quarter of your league) to call a banishment or murder right.</p>
+ <p><strong>Lone Wolf</strong> gives you 5 extra points for a correct banishment or murder pick if fewer than a quarter of those who submitted picked that person for the same outcome. You also qualify if you alone picked them and at least three players submitted.</p>
  <p><strong>Wrong guesses score 0</strong>, except optional riskier plays (Dagger, recruitment, and Final picks).</p>
  <p class="guideHint"><strong>Watch at your own pace.</strong> Break the seal after watching to see results and unlock your next picks.</p>
  </article>
