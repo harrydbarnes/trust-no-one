@@ -101,7 +101,20 @@ function progress(k: string, z: any) {
   if (k === "Spot") return remaining(2 - z.errors, "attempt");
   return armourScore(z.guesses) + "/10 points forged";
 }
-export function shareLines(rows: any[], user: string, d: string) {
+export function squares(points?: number) {
+  if (points == null) return "⬜".repeat(5);
+  return "🟩".repeat(Math.floor(points / 2)) +
+    "🟨".repeat(points % 2) + "⬛".repeat(5 - Math.ceil(points / 2));
+}
+export function dailyText(rows: any[], user: string, d: string) {
+  return [
+    "🏰 Trust No One · Castle Trials",
+    ...shareLines(rows, user, d, true),
+    "Reckon you can beat me?",
+    "https://harrydbarnes.github.io/trust-no-one/",
+  ].join("\n");
+}
+export function shareLines(rows: any[], user: string, d: string, emoji = false) {
   const totals = new Map<string, number>();
   const mine = rows.filter((g) => g.date === d && g.id === user);
   for (const g of rows)
@@ -114,13 +127,11 @@ export function shareLines(rows: any[], user: string, d: string) {
       month: "long",
       timeZone: "Europe/London",
     }),
-    ...Object.keys(labels).map(
-      (k) =>
-        labels[k] +
-        " · " +
-        (mine.find((g) => g.game === k)?.points ?? "–") +
-        "/10",
-    ),
+    ...Object.keys(labels).map((k) => {
+      const points = mine.find((g) => g.game === k)?.points;
+      const row = emoji ? squares(points) + " " : "";
+      return labels[k] + " · " + row + (points ?? "–") + "/10";
+    }),
     total +
       "/40 · #" +
       rank +

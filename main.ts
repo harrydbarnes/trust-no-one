@@ -3083,7 +3083,8 @@ function draw() {
               ranking("daily", "Today") +
               (day(now()) < "2027-01-01"
                 ? ""
-                : ranking("weekly", "This week · best five days")) +
+                : ranking("weekly", "This week · best five days") +
+                  ranking("games", "This series")) +
               "</div>")
       : sealed()
         ? seal()
@@ -4087,14 +4088,10 @@ async function action(a: string) {
     return;
   }
   if (cmd === "dailyShare" || cmd === "dailyCard") {
-    const lines = rooms!.shareLines(s.games, s.id, day(now()));
+    const date = day(now());
     if (cmd === "dailyCard")
-      return saveCard("The castle trials", lines, "daily-trials");
-    const text = [
-      "🏰 Trust No One · Castle trials",
-      ...lines,
-      "Reckon you can beat me?",
-    ].join("\n");
+      return saveCard("The Castle Trials", rooms!.shareLines(s.games, s.id, date), "daily-trials");
+    const text = rooms!.dailyText(s.games, s.id, date);
     if (navigator.share)
       try {
         await navigator.share({ text });

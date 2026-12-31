@@ -656,7 +656,7 @@ test("the castle rotates through 40 solo and 20 paired councils", () => {
       assert.notEqual(c.a, c.b);
     });
 });
-import { shareLines } from "./games.ts";
+import { shareLines, dailyText, squares } from "./games.ts";
 test("daily share card only uses today's scores and aggregates the streak", () => {
   const rows = [
     { date: "2027-01-02", game: "Letter", id: "me", points: 10 },
@@ -877,4 +877,32 @@ test("trial counters use singular and plural", async () => {
   for (const noun of ["try", "attempt", "mistake"])
     assert.equal(remaining(1, noun), "1 " + noun + " left");
   assert.equal(remaining(2, "try"), "2 tries left");
+});
+
+test("daily text distinguishes missing scores from zero without sharing invites or answers", () => {
+  for (let n = 0; n <= 10; n++) {
+    const row = [...squares(n)];
+    assert.equal(row.length, 5);
+    assert.equal(row.reduce((v, c) => v + ["⬛", "🟨", "🟩"].indexOf(c), 0), n);
+  }
+  const date = "2027-01-01";
+  const text = dailyText([
+    {date, game: "Letter", id: "a", points: 7, code: "SECRET", answer: "cloak"},
+    {date, game: "Spot", id: "a", points: 0},
+  ], "a", date);
+  assert.ok(text.includes("The Traitors’ Letter · 🟩🟩🟩🟨⬛ 7/10"));
+  assert.ok(text.includes("Breakfast Tables · ⬜⬜⬜⬜⬜ –/10"));
+  assert.ok(text.includes("Spot the Traitor · ⬛⬛⬛⬛⬛ 0/10"));
+  assert.ok(text.endsWith("https://harrydbarnes.github.io/trust-no-one/"));
+  assert.doesNotMatch(text, /SECRET|cloak|invite/i);
+});
+test("series combines the short opening week and each subsequent best five", () => {
+  const rows = Array.from({length: 12}, (_, i) => ({
+    date: new Date(Date.UTC(2026, 11, 31 + i)).toISOString().slice(0, 10),
+    id: "a", game: "Letter", points: 8,
+  }));
+  const player = tally(["a"], [], {}, {}, rows, "2027-01-11").a;
+  assert.equal(player.games, (3 + 5 + 1) * 8);
+  assert.equal(player.weekly, 8);
+  assert.equal(player.daily, 8);
 });

@@ -199,7 +199,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Daily games",
-      `<p>Four spoiler-free Castle Trials (The Traitors’ Letter, Breakfast Tables, Spot the Traitor and The Armoury) reset at midnight UK time. Each pays up to 10 game points, with one submission per trial each day.</p><p>Games Champion adds your best five daily totals each Monday to Sunday, or all available days in a shorter week. Practice days and streaks don’t add points. Games never change the prediction league.</p>`,
+      `<p>Four spoiler-free Castle Trials (The Traitors’ Letter, Breakfast Tables, Spot the Traitor and The Armoury) reset at midnight UK time. Each pays up to 10 game points, with one submission per trial each day.</p><p>Your league’s This series board shows your Games Champion score from 1 January. It adds your best five daily totals each Monday to Sunday, or all available days in a shorter week. Practice days and streaks don’t add points. Games never change the prediction league.</p><p>Share results includes the public game link and no invite code. Each green square is worth 2 points, yellow 1 and black 0. Five white squares mean unplayed.</p>`,
     ),
     section(
       "Joining late",
