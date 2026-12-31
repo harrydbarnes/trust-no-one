@@ -3110,7 +3110,7 @@ function draw() {
                     "</details>",
                 );
   app.innerHTML =
-    (demo
+    (demo && !(page === "Games" && rooms?.inRoom())
       ? '<div class="row"><small>Rehearsal · ' +
         new Date(now()).toISOString().slice(0, 16).replace("T", " ") +
         " UK</small>" +
@@ -5011,6 +5011,20 @@ function hold(ev: Event) {
   }
 }
 app.onpointerdown = hold;
+document.addEventListener("keydown", (e) => {
+  const input = app.querySelector<HTMLInputElement>("#puzzle input[readonly]");
+  if (!input || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || document.querySelector("dialog[open]")) return;
+  if (e.target instanceof HTMLElement && e.target !== input && e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (/^[a-z]$/i.test(e.key)) {
+    input.value = (input.value + e.key).slice(0, input.maxLength);
+  } else if (e.key === "Backspace") {
+    input.value = input.value.slice(0, -1);
+  } else if (e.key === "Enter" && !(e.target instanceof HTMLElement && e.target.closest("button, a"))) {
+    if (!e.repeat) app.querySelector<HTMLButtonElement>('[data-act="game:submit"], #puzzle button')?.click();
+  } else return;
+  e.preventDefault();
+  input.focus({ preventScroll: true });
+});
 app.onkeydown = (e) => {
   if ([" ", "Enter"].includes(e.key) && !e.repeat) hold(e);
 };

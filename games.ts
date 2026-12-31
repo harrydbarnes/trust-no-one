@@ -73,12 +73,12 @@ const art = (k: string) =>
 const levels = ["Open", "Guarded", "Secret", "Cryptic"];
 const explain: Record<string, string> = {
   Letter:
-    '<div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter">O</span></div>For example, if the message is CHIRP and you try CROWN, C is correct and R belongs elsewhere. Filled means right place. Dashed means right letter, wrong place. Underlined means absent or no copies left. Guess any valid five-letter word. The answer belongs in the castle.<p>Six tries. Score 10, 9, 8, 6, 4 or 2 points. Miss all six for zero.</p>',
+    '<div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter">O</span></div>For example, if the message is CHIRP and you try CROWN, C is correct and R belongs elsewhere. Filled means right place. Dashed means right letter, wrong place. Underlined means absent or no copies left. Tap the letters and press Enter. Guess any valid five-letter word. The answer belongs in the castle.<p>Six tries. Score 10, 9, 8, 6, 4 or 2 points. Miss all six for zero.</p>',
   Breakfast:
-    '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four words and seat them together. Watch for words that fit two tables. The links range from simple sets to hidden phrases.<p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
+    '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four words and seat them together. Selected words turn gold. The links range from simple sets to hidden phrases.<p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
   Spot: '<div class="example">“Both are on the same side.”</div>If the speaker is Faithful, the pair share a role. If the speaker is a Traitor, their roles differ. Faithful always tell the truth. Traitors always lie. An “if” statement is false only when its condition holds and its conclusion fails.<p>Mark your suspicions, then accuse the required number together. Score 10 first time, 5 second time or zero after two misses.</p>',
   Armoury:
-    '<div class="example">SHI<b>E</b>LD · ST<b>E</b><b>E</b>L</div>Use only the seven letters shown. Include the gold letter in every word. Repeat letters freely. Four or more letters, no proper names.<p>Four letters earn half a point, five or more earn 1. Use all seven different letters for a one-off bonus point. Round the total down, up to 10. At 10 points your score is sealed automatically. You can pause until midnight UK time or bank a smaller score early.</p>',
+    '<div class="example">SHI<b>E</b>LD · ST<b>E</b><b>E</b>L</div>Tap the letters or type, then select Submit word. Use only the seven letters shown. Include the gold letter in every word. Repeat letters freely. Four or more letters, no proper names.<p>Four letters earn half a point, five or more earn 1. Use all seven different letters for a one-off bonus point. Round the total down, up to 10. At 10 points your score is sealed automatically. You can pause until midnight UK time or bank a smaller score early.</p>',
 };
 let guide = false;
 function notes(k: string) {
@@ -90,12 +90,15 @@ function notes(k: string) {
 }
 const lesson = () =>
   "lesson2:" + prefix.slice(0, prefix.lastIndexOf(date)) + mode;
+export function remaining(n: number, noun: string) {
+  return n + " " + (n === 1 ? noun : noun === "try" ? "tries" : noun + "s") + " left";
+}
 function progress(k: string, z: any) {
   if (!z) return "";
   if (z.points != null) return "Save result";
-  if (k === "Letter") return 6 - z.guesses.length + " tries left";
+  if (k === "Letter") return remaining(6 - z.guesses.length, "try");
   if (k === "Breakfast") return z.solved.length + "/4 tables seated";
-  if (k === "Spot") return 2 - z.errors + " attempts left";
+  if (k === "Spot") return remaining(2 - z.errors, "attempt");
   return armourScore(z.guesses) + "/10 points forged";
 }
 export function shareLines(rows: any[], user: string, d: string) {
@@ -214,7 +217,7 @@ function hub(
       ? button(ongoing[0], "Continue · " + labels[ongoing[0]], "primary")
       : "") +
     (done.length
-      ? '<button data-act="dailyShare" class="primary">Share results</button> <button data-act="dailyCard">Save card</button>'
+      ? '<div class="dailyActions"><button data-act="dailyShare" class="primary">Share results</button> <button data-act="dailyCard">Save card</button></div>'
       : "") +
     '</section><div class="rooms">' +
     keys
@@ -282,7 +285,7 @@ const persist = () => {
   } catch {}
 };
 const field = (limit: number) =>
-  `<form id="puzzle"><label>Your word<input name="word" maxlength="${limit}" required pattern=" *[a-zA-Z]+ *" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></label><button class="primary">Submit word</button></form>`;
+  `<form id="puzzle"><input aria-label="Your word" readonly inputmode="none" name="word" maxlength="${limit}" required pattern=" *[a-zA-Z]+ *" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">${limit === 5 ? "" : '<button class="primary">Submit word</button>'}</form>`;
 function hints(guess: string) {
   let letters = words[idx].split(""),
     a = guess.split(""),
@@ -488,20 +491,8 @@ export function games(
     );
   if (mode === "Letter")
     html +=
-      "<p>Intercept the Traitors’ five-letter message · " +
-      (6 - x.guesses.length) +
-      " tries left. A filled tile is correct; a dashed circle is misplaced.</p>" +
-      '<div class="guesses">' +
-      x.guesses.map(hints).join("") +
-      "</div>" +
-      (x.guesses.length
-        ? '<p class="used">Letters tried · ' +
-          [...new Set<string>(x.guesses.join("").split(""))]
-            .sort()
-            .join(" ")
-            .toUpperCase() +
-          "</p>"
-        : "") +
+      "<p>" + remaining(6 - x.guesses.length, "try") + " · Filled means correct, dashed means misplaced.</p>" +
+      '<div class="guesses">' + x.guesses.map(hints).join("") + "</div>" +
       field(5) +
       '<div class="letterKeys">' +
       ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
@@ -530,7 +521,7 @@ export function games(
             "</div>",
         )
         .join("") +
-      button("erase", "Delete") +
+      button("erase", "Delete") + button("submit", "Enter", "primary") +
       "</div>";
   if (mode === "Spot") {
     const { count, clues } = mystery(idx);
@@ -539,8 +530,8 @@ export function games(
       "<p>" +
       (count === 1 ? "One Traitor lies." : "Two Traitors both lie.") +
       " All Faithful tell the truth. " +
-      (2 - x.errors) +
-      " attempts left.</p><small>Tap a name to cycle through suspect, Faithful and unmarked.</small>" +
+      remaining(2 - x.errors, "attempt") +
+      ".</p><small>Tap a name to cycle through suspect, Faithful and unmarked.</small>" +
       clues
         .map(
           (c, j) =>
@@ -567,8 +558,8 @@ export function games(
   if (mode === "Breakfast")
     html +=
       "<p>Choose four related words. " +
-      (4 - x.errors) +
-      " mistakes left.</p>" +
+      remaining(4 - x.errors, "mistake") +
+      ".</p>" +
       '<p class="gold">' +
       (x.note || "") +
       "</p>" +
@@ -591,7 +582,7 @@ export function games(
         .map((w, j) =>
           x.solved.some((k: number) => tables[idx][k][1].includes(w))
             ? ""
-            : `<button type="button" data-act="game:tile${j}" class="${x.selected.includes(w) ? "active" : ""}" aria-pressed="${x.selected.includes(w)}">${w}</button>`,
+            : `<button type="button" data-act="game:tile${j}" style="--size:${Math.min(3.5, 29 / w.length)}vw" class="${x.selected.includes(w) ? "active" : ""}" aria-pressed="${x.selected.includes(w)}">${w}</button>`,
         )
         .join("") +
       "</div><br>" +
@@ -641,7 +632,7 @@ export function games(
               (armourScore(x.guesses) === 1 ? " point" : " points"),
           )
         : "");
-  return '<section class="panel">' + html + "</section>";
+  return '<section class="panel trial trial' + mode + '">' + html + "</section>";
 }
 export async function play(
   v: string,

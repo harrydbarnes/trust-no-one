@@ -857,3 +857,10 @@ test("optional Shield winner pick scores +5 flat on Ep 2+ non-Final, supports mu
 });
 
 
+
+test("trial counters use singular and plural", async () => {
+  const { remaining } = await import("./games.ts");
+  for (const noun of ["try", "attempt", "mistake"])
+    assert.equal(remaining(1, noun), "1 " + noun + " left");
+  assert.equal(remaining(2, "try"), "2 tries left");
+});

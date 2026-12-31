@@ -2660,3 +2660,41 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
     animation: none !important;
   }
 }
+.dailyActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.dailyActions button, .trial .letterKeys button { margin: 0; }
+.trial .tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.trial .tiles button {
+  padding: 2px;
+  height: 54px;
+  font: bold clamp(10px, var(--size), 15px) Arial, sans-serif;
+  letter-spacing: -.03em;
+}
+.trial .tiles button.active {
+  background: #ffda82;
+  color: #112621;
+  border: 2px solid white;
+  box-shadow: inset 0 0 0 2px #754919;
+}
+.trial #puzzle input { text-align: center; text-transform: uppercase; margin: 0; }
+.letterKeys { text-align: center; }
+.trial .letterKeys > button { width: 45%; margin-inline: 1%; }
+@media (max-height: 850px) {
+  .trial { padding: 10px; }
+  .trial h2 { font-size: 22px; margin: 5px 0; }
+  .trial p { font-size: 14px; margin: 5px 0; }
+  .trial .roomTitle { display: none; }
+  .trial .guesses > div { line-height: 1; }
+  .trial .letter { line-height: 20px; font-size: 18px; padding: 2px 9px; margin: 1px 3px; }
+  .trial .brew { margin: 6px auto; grid-template-columns: repeat(3, 48px); gap: 3px; }
+  .trial .orb { height: 48px; padding: 0; }
+  .trial #puzzle { margin: 6px 0; }
+  .trial #puzzle input { padding: 6px; }
+}

@@ -67,14 +67,14 @@ const gamePreviews = [
     "The Traitors’ Letter",
     "The library",
     "6 tries · up to 10 game pts",
-    "Intercept a five-letter message from the Traitors. Filled means right place, dashed means right letter in the wrong place.",
+    "Tap or type five letters and press Enter. Filled means right place, dashed means right letter in the wrong place.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [
     "Breakfast Tables",
     "The great hall",
     "4 groups · up to 10 game pts",
-    "Find four secret links between sixteen words and seat each group together. Up to four mistakes allowed.",
+    "Select four related words in the grid and seat them together. Up to four mistakes allowed.",
     "M11 24a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M18 5h12 M18 43h12 M5 18v12 M43 18v12 M24 16v16 M16 24h16",
   ],
   [
