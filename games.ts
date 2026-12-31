@@ -75,10 +75,10 @@ const explain: Record<string, string> = {
   Letter:
     '<div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter">O</span></div>For example, if the message is CHIRP and you try CROWN, C is correct and R belongs elsewhere. Filled means right place. Dashed means right letter, wrong place. Underlined means absent or no copies left. Tap the letters and press Enter. Guess any valid five-letter word. The answer belongs in the castle.<p>Six tries. Score 10, 9, 8, 6, 4 or 2 points. Miss all six for zero.</p>',
   Breakfast:
-    '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four words and seat them together. Selected words turn gold. Each word belongs to one table. The links range from simple sets to hidden phrases.<p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
+    '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four place cards and seat them together. Selected words turn gold. Each word belongs to one table. The links range from simple sets to hidden phrases.<p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
   Spot: '<div class="example">“Both are on the same side.”</div>If the speaker is Faithful, the pair share a role. If the speaker is a Traitor, their roles differ. Faithful always tell the truth. Traitors always lie. An “if” statement is false only when its condition holds and its conclusion fails.<p>Mark your suspicions, then accuse the required number together. Score 10 first time, 5 second time or zero after two misses.</p>',
   Armoury:
-    '<div class="example">SHI<b>E</b>LD · ST<b>E</b><b>E</b>L</div>Tap the letters or type, then select Submit word. Use only the seven letters shown. Include the gold letter in every word. Repeat letters freely. Four or more letters, no proper names. Look for a hidden word that uses all seven letters.<p>Four letters earn half a point, five or more earn 1. Use all seven different letters for a one-off bonus point. Round the total down, up to 10. At 10 points your score is sealed automatically. You can pause until midnight UK time or bank a smaller score early.</p>',
+    '<div class="example">SHI<b>E</b>LD · ST<b>E</b><b>E</b>L</div>Tap the letters or type, then select Submit word. Use only the seven letters shown. Include the gold letter at the centre of the shield in every word. Repeat letters freely. Four or more letters, no proper names. Look for a hidden word that uses all seven letters.<p>Four letters earn half a point, five or more earn 1. Use all seven different letters for a one-off bonus point. Round the total down, up to 10. At 10 points your score is sealed automatically. You can pause until midnight UK time or bank a smaller score early.</p>',
 };
 let guide = false;
 function notes(k: string) {
@@ -191,10 +191,11 @@ function hub(
       ? '<section class="panel finish" role="status"><h2>' +
         labels[finished] +
         "</h2>" +
-        comparison(finished) +
+        '<div class="resultScore">' + comparison(finished) + "</div>" +
         answer(finished) +
+        '<div class="resultActions">' +
         (next ? button(next, "Next trial · " + labels[next], "primary") : "") +
-        button("back", "Show all games") +
+        button("back", "Show all games") + "</div>" +
         "</section>"
       : "";
   return (
@@ -358,18 +359,14 @@ function answer(k: string) {
       describe(answer) +
       (count === 1 ? " lied." : " both lied.") +
       "</p>" +
-      clues
-        .map(
-          (c, j) =>
-            "<small>" +
-            names[j] +
-            " · " +
-            (seats(answer).includes(j) ? "False" : "True") +
-            " · " +
-            statement(c, names) +
-            "</small><br>",
-        )
-        .join("") +
+      '<div class="verdicts">' +
+      clues.map((c, j) => {
+        const liar = seats(answer).includes(j);
+        return `<div class="verdict ${liar ? "lie" : ""}">
+          <strong>${names[j]} · ${liar ? "Traitor" : "Faithful"}</strong>
+          <b>${liar ? "False" : "True"}</b>
+          <p>${statement(c, names)}</p></div>`;
+      }).join("") + "</div>" +
       "<details><summary>Why no other answer works</summary>" +
       candidates(count)
         .filter((m) => m !== answer)
@@ -390,28 +387,39 @@ function answer(k: string) {
       "</details>"
     );
   }
+  // Other devices can see the score without having this browser’s attempts.
+  const record = notes(k);
+  const guesses: string[] = Array.isArray(record?.guesses)
+    ? record.guesses.filter((w: unknown) => typeof w === "string" && /^[a-z]+$/.test(w))
+    : [];
   if (k === "Armoury") {
-    const found = notes(k)?.guesses || [];
-    return (
-      "<p>All seven letters · " +
-      pots[idx][1].find((v: string) => new Set(v).size === 7) +
-      "</p><details><summary>More possible words</summary>" +
-      pots[idx][1]
-        .filter((w: string) => !found.includes(w))
-        .slice(0, 16)
-        .join(", ") +
-      "</details>"
-    );
+    const answers: string[] = pots[idx][1];
+    const found = guesses.filter(w => answers.includes(w));
+    const missed = answers.filter(w => !found.includes(w));
+    const bonus = found.some(w => new Set(w).size === 7);
+    return `<div class="forgeResult">
+      <small>All seven letters</small>
+      <strong>${answers.find(w => new Set(w).size === 7)?.toUpperCase()}</strong>
+      ${found.length ? `<p>${found.length} ${found.length === 1 ? "word" : "words"} found · ${bonus ? "+1 bonus earned" : "No bonus"}</p>
+      <p>${found.join(" · ")}</p>` : ""}
+      ${missed.length ? `<details><summary>${found.length ? "Words you missed" : "Possible words"} (${missed.length})</summary>
+      <p class="wordList">${missed.join(" · ")}</p></details>` : ""}
+    </div>`;
   }
-  const text =
-    k === "Letter"
-      ? "The word was " + words[idx].toUpperCase()
-      : k === "Breakfast"
-        ? tables[idx]
-            .map((g: any) => g[0] + ": " + g[1].join(", "))
-            .join("<br>")
-        : "";
-  return text && "<p>" + text + "</p>";
+  if (k === "Letter") {
+    return `<div class="dispatch"><span aria-hidden="true">T</span>
+      <small>The secret word</small><strong>${words[idx].toUpperCase()}</strong></div>
+      <div class="guesses">${guesses.filter(w => w.length === 5).map(hints).join("")}</div>`;
+  }
+  if (k === "Breakfast") {
+    return '<div class="seatingPlan">' + tables[idx].map(([link, group]: [string, string[]], i: number) => {
+      const status = Array.isArray(record?.solved)
+        ? (record.solved.includes(i) ? "Seated" : "Missed") : levels[i];
+      return `<div class="solved group${i}"><small>${status}</small>
+        <strong>${link}</strong>${group.join(" · ")}</div>`;
+    }).join("") + "</div>";
+  }
+  return "";
 }
 export function trialStats(
   rows: { id: string; date: string; game: string; points: number }[],
@@ -634,13 +642,14 @@ export function games(
             ? "Keep forging. The shield is taking shape."
             : "Use every letter in one word for +1.") +
       "</p>" +
-      button("back", "Pause until later", "primary") +
+      button("back", "Pause until later", "quiet pauseTrial") +
       (x.guesses.length
         ? button(
             "finish",
             "Bank " +
               armourScore(x.guesses) +
               (armourScore(x.guesses) === 1 ? " point" : " points"),
+            "bankTrial",
           )
         : "");
   return '<section class="panel trial trial' + mode + '">' + html + "</section>";

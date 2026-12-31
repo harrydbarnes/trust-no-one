@@ -906,3 +906,41 @@ test("series combines the short opening week and each subsequent best five", () 
   assert.equal(player.weekly, 8);
   assert.equal(player.daily, 8);
 });
+
+test("trial reviews show local attempts and avoid inferring missed groups on another device", async () => {
+  const { games } = await import("./games.ts");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const date = "2027-01-01";
+  const [words, , pots] = JSON.parse(atob(data));
+  const records = new Map();
+  const rows = ["Letter", "Breakfast", "Spot", "Armoury"].map(game => ({
+    game, date, points: 2, id: "viewer",
+  }));
+  const render = () => games(date, "viewer", rows, true);
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true, value: { getItem: key => records.get(key) ?? null },
+  });
+  try {
+    const other = render();
+    assert.doesNotMatch(other, />Missed<|No bonus|Words you missed/);
+    assert.equal(other.match(/class="verdict /g).length, 5);
+    assert.match(other, /Traitor<\/strong>\s*<b>False/);
+    assert.match(other, /Faithful<\/strong>\s*<b>True/);
+    const key = "trials2:practiceviewer" + date;
+    records.set(key + "Breakfast", JSON.stringify({ solved: [2] }));
+    records.set(key + "Letter", JSON.stringify({ guesses: [words[9]] }));
+    records.set(key + "Armoury", JSON.stringify({
+      guesses: [pots[9][1].find(w => new Set(w).size === 7)],
+    }));
+    const review = render();
+    assert.match(review, /group2"><small>Seated/);
+    assert.equal(review.match(/>Missed</g).length, 3);
+    assert.match(review, /1 word found · \+1 bonus earned/);
+    assert.match(review, /Words you missed/);
+    assert.match(review, /class="dispatch"/);
+    assert.equal(review.match(/class="letter exact"/g).length, 5);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  }
+});

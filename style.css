@@ -2698,3 +2698,122 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
   .trial #puzzle { margin: 6px 0; }
   .trial #puzzle input { padding: 6px; }
 }
+
+/* Folded place cards */
+.trial .tiles button:not(.active) {
+  color: #352716;
+  background: linear-gradient(#b79b6b 5%, #ead7ae 6%, #fffae9 15%, #f0e0be 92%, #c7ab78 94%);
+  border: 1px solid #bda475;
+  border-radius: 4px 4px 2px 2px;
+  box-shadow: inset 0 0 0 3px #fff8df77, 0 3px 2px #0005;
+}
+.trial .tiles button.active {
+  background: #ffcb52;
+  box-shadow: inset 0 0 0 2px #754919, inset 0 -6px #754919;
+  border-color: #fff6d7;
+}
+.trial .tiles button:focus-visible { outline: 3px solid #91eddb; }
+
+/* Keep the shield behind the full touch targets. */
+.trial .brew {
+  position: relative;
+  isolation: isolate;
+  width: fit-content;
+  padding: 12px 22px 18px;
+}
+.brew::before, .brew::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: linear-gradient(120deg, #926935, #ffe6ac 35%, #916134 70%, #e9ca87);
+  clip-path: polygon(50% 0,100% 5%,96% 52%,88% 69%,72% 86%,50% 100%,28% 86%,12% 69%,4% 52%,0 5%);
+}
+.brew::after {
+  inset: 4px;
+  z-index: -1;
+  background: linear-gradient(90deg, #214843 50%, #173330 50%);
+}
+.trial .brew .orb { transform: none; border: 1px solid #cbb07d; }
+.trial .brew .orb0 { box-shadow: 0 0 0 2px #704c22, 0 0 12px #ffce6670; }
+.trial .pauseTrial { background: transparent; border-color: transparent; text-decoration: underline; }
+.trial .bankTrial { display: block; margin-top: 12px; }
+.resultScore { border-block: 1px solid #897348; padding: 10px 0; margin-bottom: 16px; }
+.resultScore strong { font: 600 1.5rem var(--title); color: var(--gold); }
+.resultScore p, .verdict p { margin: 4px 0 0; }
+.resultActions, .seatingPlan, .verdicts { display: grid; gap: 8px; margin: 14px 0; }
+.finish .resultActions button { margin: 0; }
+.seatingPlan .solved, .verdict {
+  border-radius: 7px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+  color: #fff;
+}
+.seatingPlan strong, .forgeResult strong { display: block; font-size: 1.1rem; margin: 4px 0; }
+.seatingPlan small, .dispatch small { color: inherit; letter-spacing: .09em; text-transform: uppercase; }
+.verdict {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  border-left: 3px solid #95dab2;
+  background: #174038;
+}
+.verdict p { grid-column: 1 / -1; }
+.verdict b { color: #adf2ca; }
+.verdict.lie { border-color: #ffaf99; background: #47282b; }
+.verdict.lie b { color: #ffc1ad; }
+.forgeResult strong { color: var(--gold); letter-spacing: .08em; }
+.forgeResult .wordList { max-height: 35vh; overflow: auto; overflow-wrap: anywhere; }
+.dispatch {
+  position: relative;
+  margin: 28px auto 16px;
+  padding: 32px 6px 16px;
+  text-align: center;
+  background: linear-gradient(150deg,#e0c79d,#fff6dd,#e7cfaa);
+  color: #432c1b;
+  outline: 1px solid #937144;
+  outline-offset: -6px;
+  max-width: 380px;
+}
+.dispatch strong { display: block; font: bold 2rem var(--title); letter-spacing: .18em; }
+.dispatch span {
+  position: absolute;
+  top: -22px;
+  left: calc(50% - 22px);
+  width: 44px;
+  border-radius: 48% 52% 47% 53%;
+  background: radial-gradient(circle, #7e1c20 48%, #bc4942 52%, #651318 62%, #af312e);
+  color: #ffd798;
+  box-shadow: 1px 3px 4px #23040066;
+  font: bold 22px/44px Georgia, serif;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .finish .dispatch { animation: openLetter .55s ease-out; }
+  .finish .dispatch span { animation: liftSeal .55s ease-out; }
+  @keyframes openLetter { from { opacity: 0; transform: translateY(10px) scaleY(.84); } }
+  @keyframes liftSeal { from { transform: translateY(40px) rotate(-20deg); } }
+}
+@media (min-width: 700px) {
+  .finish .seatingPlan { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .finish .resultActions { grid-template-columns: 2fr 1fr; }
+  .finish .resultActions button:only-child { grid-column: 1 / -1; }
+}
+.trial { position: relative; }
+.trial > [data-act="game:help"] { position: absolute; right: 10px; top: 10px; }
+.dispatch strong { color: #412511; }
+.seatingPlan .solved strong { color: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .finish .dispatch::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#efdbb7, #c69c66);
+    clip-path: polygon(0 0, 100% 0, 50% 65%);
+    transform-origin: top;
+    animation: unfoldLetter .55s ease-out forwards;
+  }
+  @keyframes unfoldLetter {
+    from { transform: scaleY(1); }
+    to { transform: scaleY(0); }
+  }
+}
