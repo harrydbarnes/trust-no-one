@@ -78,7 +78,7 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
         stake: 0,
         side: "Faithful",
       });
-      w.set(doc(db, "episodes/" + e + "/hidden/a"), { active: false });
+      w.set(doc(db, "episodes/" + e + "/hidden/a"), { active: false, shield: false, target: "" });
       w.set(doc(db, "players/a/chips/A0"), { e });
       return w.commit();
     }
@@ -344,7 +344,7 @@ test("multi-league creation, join, picks, spoiler protection, role separation, a
       side: "Faithful",
     });
     pickBatch.set(doc(guestDb, `leagues/${leagueId}/episodes/1/hidden/bob`), {
-      active: false,
+      active: false, shield: false, target: "",
     });
     pickBatch.set(doc(guestDb, `leagues/${leagueId}/players/bob/chips/A0`), {
       e: "1",
@@ -990,7 +990,7 @@ test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExi
     function writeLegacyPick(e, pickData, { hidden = false, chipToken = "" } = {}) {
       const w = writeBatch(db);
       w.set(doc(db, `episodes/${e}/picks/a`), pickData);
-      w.set(doc(db, `episodes/${e}/hidden/a`), { active: hidden });
+      w.set(doc(db, `episodes/${e}/hidden/a`), { active: hidden, shield: false, target: hidden ? "victim" : "" });
       if (chipToken) w.set(doc(db, `players/a/chips/${chipToken}`), { e });
       if (hidden) w.set(doc(db, "players/a/chips/S4"), { e });
       return w.commit();
@@ -1000,7 +1000,7 @@ test("noBan episodes enforce empty ban, chip restrictions, and optional earlyExi
       const w = writeBatch(db);
       w.set(doc(db, `leagues/${leagueId}/episodes/${e}/picks/a`), pickData);
       w.set(doc(db, `leagues/${leagueId}/episodes/${e}/hidden/a`), {
-        active: hidden,
+        active: hidden, shield: false, target: hidden ? "victim" : "",
       });
       if (chipToken)
         w.set(doc(db, `leagues/${leagueId}/players/a/chips/${chipToken}`), {
@@ -1142,6 +1142,7 @@ test("config/settings chipRefreshEps validates schema and controls chip rounds A
       const d = c.firestore();
       await setDoc(doc(d, "admins/adm"), { ok: true });
       await setDoc(doc(d, "config/cast"), { names: ["A", "B", "C", "D"] });
+      await setDoc(doc(d,"players/victim"),{uid:"victim"});
       for (const n of ["1", "5", "6", "10", "14", "18"]) {
         await setDoc(doc(d, "episodes/" + n), ep(60000));
       }
@@ -1214,7 +1215,7 @@ test("config/settings chipRefreshEps validates schema and controls chip rounds A
         stake: 0,
         side: "Faithful",
       });
-      w.set(doc(playerDb, "episodes/" + e + "/hidden/plr"), { active: false });
+      w.set(doc(playerDb, "episodes/" + e + "/hidden/plr"), { active: false, shield: false, target: "" });
       w.set(doc(playerDb, "players/plr/chips/" + token), { e });
       return w.commit();
     };
@@ -1232,7 +1233,7 @@ test("config/settings chipRefreshEps validates schema and controls chip rounds A
     await assertSucceeds(writeChipPick("18", "E"));
 
     // Poisoned Chalice stays once per series even across refresh boundary
-    const writeChalice = (e) => {
+    const writeChalice = (e, target="victim", shield=false) => {
       const w = writeBatch(playerDb);
       w.set(doc(playerDb, "episodes/" + e + "/picks/plr"), {
         ban: "A",
@@ -1248,14 +1249,26 @@ test("config/settings chipRefreshEps validates schema and controls chip rounds A
         stake: 0,
         side: "Faithful",
       });
-      w.set(doc(playerDb, "episodes/" + e + "/hidden/plr"), { active: true });
+      w.set(doc(playerDb, "episodes/" + e + "/hidden/plr"), { active: true, target, shield });
+      if (shield) w.set(doc(playerDb, "players/plr/chips/S5"), {e});
       w.set(doc(playerDb, "players/plr/chips/S4"), { e });
       return w.commit();
     };
     await prepEp(5);
-    await assertSucceeds(writeChalice("5"));
+    await assertFails(writeChalice("5","plr"));
+    await assertFails(writeChalice("5","missing"));
+    await assertSucceeds(writeChalice("5","victim",true));
     await prepEp(10);
+    // A skipped target returns the Chalice but never returns the defensive Shield.
+    await assertFails(writeChalice("10","victim",true));
+    await env.withSecurityRulesDisabled(async c => {
+      await setDoc(doc(c.firestore(),"episodes/5/picks/victim"), {ban:"C"});
+    });
     await assertFails(writeChalice("10"));
+    await env.withSecurityRulesDisabled(async c => {
+      await deleteDoc(doc(c.firestore(),"episodes/5/picks/victim"));
+    });
+    await assertSucceeds(writeChalice("10"));
   } finally {
     await env.cleanup();
   }
@@ -1299,7 +1312,7 @@ test("pre-cast Episode 1 picks and dice seat validation work in firestore.rules"
         dice: [2, 9, 17],
         ...overrides,
       });
-      w.set(doc(playerDb, "episodes/1/hidden/plr"), { active: false });
+      w.set(doc(playerDb, "episodes/1/hidden/plr"), { active: false, shield: false, target: "" });
       return w.commit();
     };
 
@@ -1363,7 +1376,7 @@ test("pre-cast Episode 1 prediction succeeds when config/cast does not exist", a
       side: "Faithful",
       dice: [2, 9, 17],
     });
-    w.set(doc(playerDb, "episodes/1/hidden/plr"), { active: false });
+    w.set(doc(playerDb, "episodes/1/hidden/plr"), { active: false, shield: false, target: "" });
     await assertSucceeds(w.commit());
   } finally {
     await env.cleanup();
@@ -1409,7 +1422,7 @@ test("optional shield pick field is validated by episode type and cast membershi
         ...overrides,
       };
       w.set(doc(playerDb, `episodes/${e}/picks/plr`), data);
-      w.set(doc(playerDb, `episodes/${e}/hidden/plr`), { active: false });
+      w.set(doc(playerDb, `episodes/${e}/hidden/plr`), { active: false, shield: false, target: "" });
       return w.commit();
     };
 

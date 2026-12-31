@@ -2800,3 +2800,58 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
   .trialTraitorTile #puzzle input { min-height:36px; height:36px; }
   .trialChestHunt .chestGrid { max-width:310px; }
 }
+
+.shieldToggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line, #2a3e3a);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.shieldToggle input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+  accent-color: var(--gold, #c9a86a);
+}
+
+/* Daily games */
+.playingTrial footer, .playingTrial .accountDrawer { display:none; }
+.rooms .room.playable {
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:4px 12px;
+  align-items:center;
+  padding:12px 14px;
+}
+.rooms .playable .row { display:flex; justify-content:start; gap:8px; }
+.rooms .playable .engraving { width:30px; height:30px; order:-1; }
+.rooms .playable h3 { font-size:20px; margin:0; }
+.rooms .playable .eyebrow { display:none; }
+.rooms .playable p, .rooms .playable > small { grid-column:1; font-size:14px; margin:0; line-height:1.3; }
+.rooms .playable > small { color:#c5d5d0; font-size:12px; }
+.rooms .playable .primary { grid-column:2; grid-row:1/4; padding:8px 12px; width:auto; position:static; }
+.rooms .playable .primary::after { content:""; position:absolute; inset:0; }
+.rooms .playable:focus-within { outline:2px solid var(--gold); }
+.gamePeriods { display:flex; gap:4px; margin:16px 0 8px; }
+.gamePeriods button { flex:1; padding:6px 2px; }
+.gamePeriods [aria-pressed=true] { background:var(--gold); color:#102421; }
+.lesson details { margin:12px 0; }
+.lesson summary { cursor:pointer; color:var(--gold); }
+#puzzle { position:relative; }
+.trial #puzzle input { opacity:0; position:absolute; inset:0; height:100%; width:100%; }
+.wordSlots { display:flex; justify-content:center; gap:6px; pointer-events:none; }
+.wordSlots i { display:grid; place-items:center; width:34px; height:36px; border:1px solid #91ab9f; border-radius:5px; background:#0b1918; font:bold 20px var(--title); text-transform:uppercase; }
+#puzzle:focus-within .wordSlots i { border-color:var(--gold); }
+@media(max-width:600px) {
+  .rooms {gap:7px;}
+  .rooms .room.playable {padding:9px 11px;}
+  .rooms .room.playable h3 {font-size:18px;}
+  .trialHead h1 {font-size:26px;}
+  .trialHead p {font-size:14px;}
+}

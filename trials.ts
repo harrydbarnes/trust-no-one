@@ -82,7 +82,7 @@ export const tileScore = (turn: number) =>
 export const tableScore = (groups: number, errors: number) =>
   groups * 2 + (groups === 4 ? Math.max(0, 2 - errors) : 0);
 
-export const chestScore = (n: number) => [0, 10, 10, 10, 9, 8, 7, 5, 4][n] ?? 3;
+export const chestScore = (n: number) => [0, 10, 10, 9, 8, 7, 6, 5, 4][n] ?? 3;
 
 function seedOf(key: string) {
   let n = 2166136261;

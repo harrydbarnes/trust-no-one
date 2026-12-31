@@ -55,9 +55,9 @@ const previews = [
   ],
   [
     "cup",
-    "Halve everyone else’s episode points (secret chip).",
-    "Rivals’ 20 → 10 pts",
-    "Get either banishment or murder right to cut other players’ positive episode scores in half (capped at 15 pts lost, rounded in their favour). Successful Chalice players are safe.",
+    "Secretly target one rival.",
+    "Rival’s 20 → 10 pts",
+    "Get either banishment or murder right to cut their positive episode score in half (capped at 15 pts lost, rounded in their favour). Rivals can poison each other.",
   ],
 ] as const;
 const gameIcon = (path: string) =>
@@ -88,7 +88,7 @@ const gamePreviews = [
     "The Armoury",
     "The armoury",
     "Up to 10 game pts",
-    "Open chests to find the Shield. Numbers count horizontal and vertical steps. One cursed chest lies. Find the Shield in three opens for 10 points, or earn at least 3 by finishing.",
+    "Open chests to find the Shield. Numbers count horizontal and vertical steps. One cursed chest lies. Find the Shield in one or two opens for 10 points, or earn at least 3 by finishing.",
     "M24 4L42 10Q42 35 24 44Q6 35 6 10Z M24 11L28 17L24 32L20 17Z M16 29h16 M24 29v8",
   ],
 ] as const;
@@ -146,7 +146,7 @@ export function guideDeck(
  <p>Play one in any regular episode (not the Final or episodes without departures), or save it. Tap a chip to preview.</p>
  <div class="chipPreview" role="group" aria-label="Preview chips">${chips.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${icon(previews[i][0])}<span>${c}</span></button>`).join("")}</div>
  <div class="chipDesc" aria-live="polite" aria-atomic="true">${chips.map((_, i) => chipExample(i, true)).join("")}</div>
- <p class="refreshNote">${refresh(eps)} Chalice is once per series.</p>
+ <p class="refreshNote">${refresh(eps)} Chalice and Your Shield are each once per series. Your Shield blocks Betrayal and Chalice alongside any chip. Neither is available in the Final.</p>
  </article>
  <article class="storySlide storyGames">
  <h2>${icon("games")}Daily Castle Trials</h2>
@@ -190,8 +190,8 @@ export function fullRules(eps: number[], deadline: string) {
       "Chips and refunds",
       `<p>Play at most one chip per regular episode (not the Final or episodes without departures). Each standard chip is available once per round. ${refresh(eps)} Poisoned Chalice is available once per series.</p>
  ${previews.map((_, i) => chipExample(i)).join("")}
- <p>Chalice halves gains once, capped at 15 points lost and rounded in the affected player’s favour. Multiple Chalices don’t stack. Series points and negative scores are safe.</p>
- <h3>Voided picks</h3><p>Dagger and Split Vote return if their outcome is void. Betrayal returns if there’s no banishment. Clean Sweep returns if either departure is void. Chalice returns if both are void.</p>`,
+ <p>Secretly target one rival. If you correctly predict either departure, Chalice halves their positive episode score once, capped at 15 points lost and rounded in the affected player’s favour. Multiple Chalices don’t stack. Series points and negative scores are safe.</p>
+ <h3>Voided picks</h3><p>Dagger and Split Vote return if their outcome is void. Betrayal returns if there’s no banishment. Clean Sweep returns if either departure is void. Chalice returns if your target skips the episode or both departures are void.</p><h3>Your Shield</h3><p>Once per series, secretly block both attacks. You can also play a chip. Your Shield is spent even without an attack and returns if both departures are void. A blocked attack still costs its chip. No chips or personal Shields in the Final.</p>`,
     ),
     section(
       "The Final",

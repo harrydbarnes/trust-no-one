@@ -44,6 +44,7 @@ export const twistList = [
   },
 ] as const;
 export type TwistKey = (typeof twistList)[number]["key"];
+export const SHIELD_KEY = "S5";
 export type PickRow = {
   ban: string;
   kill: string;
@@ -51,6 +52,7 @@ export type PickRow = {
   target: string;
   chip: string;
   rival: string;
+  personalShield?: boolean;
   offer: string;
   shield?: string;
   original: string[];
@@ -232,11 +234,28 @@ export const names = (p: PickRow, k: string) =>
     k === "ban" ? p.ban : p.kill,
     ...(p.chip === chips[1] && p.target === k ? [p.extra] : []),
   ].filter(Boolean);
-export function refund(p: PickRow, r: Result) {
-  if (!p.chip || !r) return false;
-  if (p.chip === chips[4]) return !r.ban.length && !r.kill.length;
+export function refund(
+  p: PickRow,
+  r?: Result,
+  e?: Episode,
+  activeIds?: string[],
+) {
+  if (!p.chip) return false;
+  if (e?.final) return true;
+  if (!r) return false;
+  if (p.chip === chips[4])
+    return (
+      (!r.ban.length && !r.kill.length) ||
+      (!!activeIds && !!p.rival && !activeIds.includes(p.rival))
+    );
   if (p.chip === chips[2]) return !r.ban.length || !r.kill.length;
   return !(p.chip === chips[3] || p.target === "ban" ? r.ban : r.kill).length;
+}
+export function refundShield(p?: PickRow, r?: Result, e?: Episode) {
+  if (!p?.personalShield) return false;
+  if (e?.final) return true;
+  if (!r) return false;
+  return !r.ban.length && !r.kill.length;
 }
 const calendar = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/London",
@@ -327,11 +346,10 @@ export function tally(
     if (!r) continue;
     const epTwists = new Set<string>(r.twists || []);
     let active = allIds.filter((i) => ps[i]);
+    const calls = (i: string, k: "ban" | "kill") => e.final ? [ps[i][k]] : names(ps[i], k);
     const hit = (i: string, k: "ban" | "kill") =>
-      names(ps[i], k).some((x) => r[k].includes(x));
-    let poison = active.filter(
-      (i) => ps[i].chip === chips[4] && (hit(i, "ban") || hit(i, "kill")),
-    );
+      calls(i, k).some((x) => r[k].includes(x));
+    const noDepartures = !r.ban.length && !r.kill.length;
     const epOrd: Record<string, number> = {};
     const epFinalExtra: Record<string, number> = {};
     for (let i of active) {
@@ -370,7 +388,10 @@ export function tally(
           won.includes(p.shield) ? 5 : 0,
         );
       }
-      if (refund(p, r)) addOrd(p.chip + " returned", 0);
+      if (!e.final && refund(p, r, e, active))
+        addOrd(p.chip + " returned", 0);
+      if (!e.final && refundShield(p, r, e))
+        addOrd("Your Shield returned", 0);
       let bmPoints = 0;
       for (let k of ["ban", "kill"] as const) {
         const category = k === "ban" ? "Banishment" : "Murder";
@@ -379,14 +400,14 @@ export function tally(
             addOrd(category + " void", 0);
           continue;
         }
-        let dagger = p.chip === chips[0] && p.target === k,
-          split = p.chip === chips[1] && p.target === k;
+        let dagger = !e.final && p.chip === chips[0] && p.target === k,
+          split = !e.final && p.chip === chips[1] && p.target === k;
         if (hit(i, k)) {
-          let rare = names(p, k).some(
+          let rare = calls(i, k).some(
             (x) =>
               r[k].includes(x) &&
               ((n) => n * 4 < active.length || (n === 1 && active.length > 2))(
-                active.filter((j) => names(ps[j], k).includes(x)).length,
+                active.filter((j) => calls(j, k).includes(x)).length,
               ),
           );
           s.lone += +rare;
@@ -408,7 +429,7 @@ export function tally(
             dagger ? -5 : 0,
           );
       }
-      if (p.chip === chips[2] && b && m) {
+      if (!e.final && p.chip === chips[2] && b && m) {
         addOrd("Clean Sweep · bonus", 20);
         bmPoints += 20;
       }
@@ -425,44 +446,89 @@ export function tally(
       epOrd[i] = ordPoints;
       epFinalExtra[i] = finalExtra;
     }
-    // Betrayal pass: every successful betrayer gets +5, each victim loses at most 10 per episode
+    const shieldBlocked: Record<string, boolean> = {};
+    const hasShield = (id: string) =>
+      !e.final && !noDepartures && !!ps[id]?.personalShield;
+    // Betrayal pass: every successful betrayer gets +5, each victim loses at most 10 per episode (unless shielded)
     const betrayalLoss: Record<string, number> = {};
-    for (let i of active) {
-      let p = ps[i];
-      if (
-        p.chip === chips[3] &&
-        hit(i, "ban") &&
-        active.includes(p.rival) &&
-        !hit(p.rival, "ban")
-      ) {
-        scores[i].lines.push({
-          round: e.id,
-          label: "Betrayal · from " + p.rival,
-          value: 5,
-        });
-        epOrd[i] = (epOrd[i] || 0) + 5;
-        const alreadyLost = betrayalLoss[p.rival] || 0;
-        const loss = Math.min(5, Math.max(0, 10 - alreadyLost));
-        if (loss > 0) {
-          scores[p.rival].lines.push({
+    if (!e.final) {
+      for (let i of active) {
+        let p = ps[i];
+        if (
+          p.chip === chips[3] &&
+          hit(i, "ban") &&
+          active.includes(p.rival) &&
+          !hit(p.rival, "ban")
+        ) {
+          if (hasShield(p.rival)) {
+            shieldBlocked[p.rival] = true;
+            scores[i].lines.push({
+              round: e.id,
+              label: "Betrayal · blocked by " + p.rival + "’s Shield",
+              value: 0,
+            });
+            continue;
+          }
+          scores[i].lines.push({
             round: e.id,
-            label: "Betrayal · to " + i,
-            value: -loss,
+            label: "Betrayal · from " + p.rival,
+            value: 5,
           });
-          epOrd[p.rival] = (epOrd[p.rival] || 0) - loss;
-          betrayalLoss[p.rival] = alreadyLost + loss;
+          epOrd[i] = (epOrd[i] || 0) + 5;
+          const alreadyLost = betrayalLoss[p.rival] || 0;
+          const loss = Math.min(5, Math.max(0, 10 - alreadyLost));
+          if (loss > 0) {
+            scores[p.rival].lines.push({
+              round: e.id,
+              label: "Betrayal · to " + i,
+              value: -loss,
+            });
+            epOrd[p.rival] = (epOrd[p.rival] || 0) - loss;
+            betrayalLoss[p.rival] = alreadyLost + loss;
+          }
         }
       }
     }
-    // Poisoned Chalice pass: halve non-exempt players' positive episode totals (capped at 15 lost, rounded in victim's favour)
+    // Targeted Poisoned Chalice pass: halve targeted victim's positive episode total once, capped at 15 lost, rounded in victim's favour
+    const poisonedBy: Record<string, string[]> = {};
+    if (!e.final) {
+      for (let i of active) {
+        let p = ps[i];
+        if (
+          p.chip === chips[4] &&
+          p.rival &&
+          p.rival !== i &&
+          active.includes(p.rival) &&
+          (hit(i, "ban") || hit(i, "kill"))
+        ) {
+          if (hasShield(p.rival)) {
+            shieldBlocked[p.rival] = true;
+            scores[i].lines.push({
+              round: e.id,
+              label: "Poisoned Chalice · blocked by " + p.rival + "’s Shield",
+              value: 0,
+            });
+          } else {
+            (poisonedBy[p.rival] ??= []).push(i);
+          }
+        }
+      }
+    }
     for (let i of active) {
+      if (shieldBlocked[i]) {
+        scores[i].lines.push({
+          round: e.id,
+          label: "Your Shield did its job!",
+          value: 0,
+        });
+      }
       let totalEp = (epOrd[i] || 0) + (epFinalExtra[i] || 0);
-      if (poison.length && !poison.includes(i) && totalEp > 0) {
+      if (!e.final && poisonedBy[i]?.length && totalEp > 0) {
         const cut = Math.min(15, Math.floor(totalEp / 2));
         if (cut > 0) {
           scores[i].lines.push({
             round: e.id,
-            label: "Poisoned Chalice · episode halved",
+            label: "Poisoned Chalice · from " + poisonedBy[i].join(", "),
             value: -cut,
           });
           epOrd[i] = (epOrd[i] || 0) - cut;

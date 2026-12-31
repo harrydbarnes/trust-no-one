@@ -25,6 +25,7 @@ import {
   millisToUkTime,
   normalizeChipRefreshEps,
   refund,
+  refundShield,
   resolveOriginalTraitors,
   tally,
   twistList,
@@ -812,6 +813,7 @@ const empty = (): PickRow => ({
   shield: "",
   chip: "",
   rival: "",
+  personalShield: false,
   target: "ban",
   original: [],
   count: "" as any,
@@ -868,7 +870,7 @@ const info = [
   "Add a second name to one pick. Either earns 5.",
   "Get both banishment and murder right for a +20 bonus (40 pts, plus any rare bonuses).",
   "Steal 5 if you call the banishment and your rival misses (victims lose at most 10 per episode).",
-  "Get either pick right to halve other players’ positive episode scores (capped at 15 pts lost, rounded in their favour). Once per series.",
+  "Choose one rival. Get either departure right to halve their positive episode score (capped at 15 pts lost, rounded in their favour). Once per series.",
 ];
 // Only the player's own form fields stay on this device. Never submit on restore.
 type Draft = {
@@ -974,7 +976,9 @@ function restoreForm() {
     for (const field of root.querySelectorAll<
       HTMLInputElement | HTMLSelectElement
     >("input, select")) {
-      if (Object.hasOwn(d.fields, field.name))
+      if (field instanceof HTMLInputElement && field.type === "checkbox")
+        field.checked = Object.hasOwn(d.fields, field.name);
+      else if (Object.hasOwn(d.fields, field.name))
         field.value = d.fields[field.name];
     }
   }
@@ -1023,7 +1027,8 @@ function summary(e: Episode, p: PickRow) {
       row("Shield", p.shield || "") +
       (e.final
         ? row("All In", p.side + " · " + p.stake + " pts") +
-          row("Prize winners", p.last.join(", "))
+          row("Prize winners", p.last.join(", ")) +
+          row("Chips", "No chips or personal Shields in the Final.")
         : e.noBan && e.closed
           ? ""
           : row("Chip", p.chip || "None") +
@@ -1032,7 +1037,11 @@ function summary(e: Episode, p: PickRow) {
               ["Dagger", "Split Vote"].includes(p.chip) ? labels[p.target] : "",
             ) +
             row("Second pick", p.extra) +
-            row("Rival", p.rival)) +
+            row(
+              p.chip === chips[4] ? "Target" : "Rival",
+              [chips[3], chips[4]].includes(p.chip) ? p.rival : "",
+            ) +
+            row("Your Shield", p.personalShield ? "Active" : "")) +
       (e.id !== "1" && !visible().some((a) => s.ps[a.id]?.[s.id])
         ? row("Traitors removed", String(p.removed))
         : "") +
@@ -1184,17 +1193,26 @@ function sinceLastVisit(points: number, rank: number, openEp: string) {
           : `Moved to <strong>#${rank}</strong>`,
       );
     }
-    const returnedChips = visible()
-      .filter((a) => +a.id > prev!.seen && +a.id <= s.seen)
-      .map((a) => {
+    const newlySeen = visible().filter((a) => +a.id > prev!.seen && +a.id <= s.seen);
+    const returnedChips = newlySeen
+      .flatMap((a) => {
         const p = s.ps[a.id]?.[s.id];
-        return p?.chip && refund(p, s.rs[a.id]) ? p.chip : "";
-      })
-      .filter(Boolean);
+        const activeIds = Object.keys(s.ps[a.id] || {});
+        const out: string[] = [];
+        if (p?.chip && !a.final && refund(p, s.rs[a.id], a, activeIds))
+          out.push(p.chip);
+        if (p?.personalShield && !a.final && refundShield(p, s.rs[a.id], a))
+          out.push("Your Shield");
+        return out;
+      });
     if (returnedChips.length)
       notes.push(
         `Chip returned: <strong>${esc(returnedChips.join(", "))}</strong>`,
       );
+    const shieldWorked = newlySeen.some((a) =>
+      linesFor(s.id, a).some((l) => l.label === "Your Shield did its job!"),
+    );
+    if (shieldWorked) notes.push("<strong>Your Shield did its job!</strong>");
   }
   if (openEp && openEp !== prev.openEp) {
     notes.push(`Episode <strong>${esc(openEp)}</strong> predictions opened`);
@@ -1350,9 +1368,17 @@ function picks() {
   let used = visible()
     .filter((a) => {
       let x = s.ps[a.id]?.[s.id];
-      return x?.chip && !refund(x, s.rs[a.id]);
+      return (
+        !a.final &&
+        x?.chip &&
+        !refund(x, s.rs[a.id], a, Object.keys(s.ps[a.id] || {}))
+      );
     })
     .map((a) => key(a, s.ps[a.id][s.id].chip, s.chipRefreshEps));
+  let shieldUsed = visible().some((a) => {
+    let x = s.ps[a.id]?.[s.id];
+    return !a.final && !!x?.personalShield && !refundShield(x, s.rs[a.id], a);
+  });
   const origCountVal = Math.min(5, Math.max(3, p.count || 3));
   const resolvedOrig = resolveOriginalTraitors(p, seatOrder());
   const selectedOrig = resolvedOrig.names;
@@ -1553,7 +1579,8 @@ function picks() {
                .map((i) =>
                  sel("last" + i, "Prize winner " + (i + 1), cast, p.last[i]),
                )
-               .join(""),
+               .join("") +
+             '<p class="hint">No chips or personal Shields in the Final.</p>',
          ),
        )
      : e.noBan && e.closed
@@ -1575,11 +1602,14 @@ function picks() {
                      !used.includes(key(e, c, s.chipRefreshEps)) &&
                      !(e.closed && c === chips[2]) &&
                      !(e.noBan && (c === chips[2] || c === chips[3])) &&
-                     !(c === chips[3] && s.players.length < 2),
+                     !((c === chips[3] || c === chips[4]) && s.players.length < 2),
                  ),
                  p.chip,
                ) +
-               '<div id="extras"></div>',
+               '<div id="extras"></div>' +
+               (shieldUsed
+                 ? '<p class="hint">Your Shield has already been used this series.</p>'
+                 : `<label class="shieldToggle"><input type="checkbox" name="personalShield" value="1"${p.personalShield ? " checked" : ""}> <span><strong>Your Shield</strong> · Block all Chalices and Betrayals against you this episode. Once per series, alongside any chip. Spent even if nobody attacks.</span></label>`),
            ),
          )
  }
@@ -1707,7 +1737,7 @@ function extras() {
     "Pick two different names for one outcome. Either right earns 7, plus 5 if rare.",
     "Get both banishment and murder right for a +20 bonus (40 pts, plus any rare bonuses). Getting just one right scores normally.",
     "Pick a league rival. If you call the banishment right and they play but miss it, you steal 5 points from them (victims lose at most 10 pts per episode).",
-    "Secret chip, once per series. Get either pick right to halve other players’ positive episode scores (capped at 15 pts lost, rounded in their favour). Successful Chalice players are safe and multiple Chalices don’t stack.",
+    "Play once per series (not in the Final). Pick one rival and get either departure right to halve their positive episode score (capped at 15 lost, rounded in their favour). Multiple Chalices don’t stack, and two players can poison each other.",
   ];
   box.innerHTML =
     (k >= 0
@@ -1715,7 +1745,7 @@ function extras() {
         examples[k] +
         " " +
         (k === 4
-          ? "Returned if both outcomes are void."
+          ? "Returned if both outcomes are void or if your target does not play."
           : k === 2
             ? "Returned if either outcome is void."
             : k === 3
@@ -1734,10 +1764,10 @@ function extras() {
       : "") +
     (k === 1
       ? sel("extra", "Second name", remaining(), p.extra, true)
-      : k === 3
+      : k === 3 || k === 4
         ? sel(
             "rival",
-            "Your rival",
+            k === 4 ? "Target player" : "Your rival",
             s.players.filter((i) => i !== s.id),
             p.rival,
             true,
@@ -1775,6 +1805,19 @@ function seal() {
     "</div>"
   );
 }
+const gamePeriods = {daily:"Today", weekly:"This week", games:"This series"};
+let gamePeriod: keyof typeof gamePeriods = "daily";
+function gameRankings() {
+  const d = day(now());
+  const scoring = d >= "2027-01-01";
+  const field = scoring ? gamePeriod : "daily";
+  const start = field === "daily" ? d : field === "weekly" ? week(d) : "2027-01-01";
+  const hasResults = s.games.some(g => g.date >= start && g.date <= d &&
+    (field === "daily" || g.date >= "2027-01-01") && s.players.includes(g.id));
+  const tabs = scoring ? `<div class="gamePeriods" role="group" aria-label="League standings">${Object.entries(gamePeriods).map(([key,label]) =>
+    `<button data-act="period:${key}" aria-pressed="${key===field}">${label}</button>`).join("")}</div>` : "";
+  return `<section id="gameRanks">${tabs}${hasResults ? ranking(field, gamePeriods[field]) : "<p>No scores yet for this period.</p>"}</section>`;
+}
 function ranking(field: string, title: string) {
   let all = scores();
   const tag = field === "total" ? "h1" : "h2";
@@ -1811,6 +1854,8 @@ function breakdown(lines: { round: string; label: string; value: number }[]) {
   );
 }
 function modTagForLine(label: string) {
+  if (label.includes("Your Shield")) return "Your Shield";
+  if (label.includes("blocked by")) return "Blocked";
   if (label.includes("Poisoned Chalice")) return "Halved by Chalice";
   if (label.startsWith("Clean Sweep")) return "Clean Sweep";
   if (label.startsWith("Betrayal")) return "Betrayal";
@@ -1837,6 +1882,7 @@ function pointsSourceBuckets(
       seriesFinal += l.value;
     } else if (
       chips.some((c) => l.label.includes(c)) ||
+      l.label.includes("Your Shield") ||
       twistShorts.includes(l.label as any)
     ) {
       chipsTwists += l.value;
@@ -2343,13 +2389,18 @@ function league() {
                         p.ban && "Banished " + p.ban,
                         p.kill && "Murdered " + p.kill,
                         p.offer && "Offer " + p.offer,
-                      p.shield && "Shield " + p.shield,
                         p.shield && "Shield " + p.shield,
                         ["Dagger", "Split Vote"].includes(p.chip)
                           ? p.chip + " (" + labels[p.target] + ")"
                           : p.chip,
                         p.extra,
-                        p.rival,
+                        [chips[3], chips[4]].includes(p.chip) && p.rival,
+                        p.personalShield && !e.final && "Your Shield",
+                        r &&
+                          linesFor(i, e).some(
+                            (l) => l.label === "Your Shield did its job!",
+                          ) &&
+                          "Your Shield did its job!",
                         resolveOriginalTraitors(p, seatOrder()).names.join(", "),
                         e.id === "1" &&
                           "Originals " + p.count + " · Removed " + p.removed,
@@ -2367,7 +2418,12 @@ function league() {
                           : []),
                         e.final &&
                           p.side + " " + p.stake + " · " + p.last.join(", "),
-                        refund(p, r) && "Chip returned",
+                        !e.final &&
+                          refund(p, r, e, Object.keys(s.ps[e.id] || {})) &&
+                          "Chip returned",
+                        !e.final &&
+                          refundShield(p, r, e) &&
+                          "Your Shield returned",
                       ]
                         .filter(Boolean)
                         .join(" · "),
@@ -2707,7 +2763,7 @@ function admin() {
       ) +
       (s.isSeriesAdmin || demo
         ? panel(
-            `<h2>Chip refresh episodes</h2><p>Set up to 4 episodes where the 4 standard chips refresh globally (Poisoned Chalice stays once per series).</p><p><small>${esc(roundRanges.join(" · "))}</small></p><form id="chipSettings">${input("chipRefreshEps", "Refresh episodes (comma-separated, e.g. 6 or 6, 10)", refreshEps.join(", "), 'placeholder="6" inputmode="numeric"')}${submit("Save chip refreshes")}</form>`,
+            `<h2>Chip refresh episodes</h2><p>Set up to 4 episodes where the 4 standard chips refresh globally (Poisoned Chalice and Your Shield stay once per series).</p><p><small>${esc(roundRanges.join(" · "))}</small></p><form id="chipSettings">${input("chipRefreshEps", "Refresh episodes (comma-separated, e.g. 6 or 6, 10)", refreshEps.join(", "), 'placeholder="6" inputmode="numeric"')}${submit("Save chip refreshes")}</form>`,
           )
         : "");
   } else if (adminTab === "Results") {
@@ -2953,8 +3009,8 @@ let signedOut = false;
 let lastPage = "";
 function render() {
   // Retired practice results may still arrive from storage or other leagues.
-  s.games = (s.games || []).filter(g => g.date < "2026-12-31" ||
-    !["Cipher", "Letter", "Cauldron", "Armoury"].includes(g.game));
+  s.games = (s.games || []).filter(g =>
+    ["TraitorTile", "Breakfast", "Spot", "ChestHunt"].includes(g.game));
   cached = undefined;
   const open = [...app.querySelectorAll("details[open] > summary")].map(
     (x) => x.textContent,
@@ -2962,6 +3018,7 @@ function render() {
   const here = page + (recap?.id || "");
   app.classList.toggle("still", here === lastPage);
   draw();
+  document.body.classList.toggle("playingTrial",page === "Games" && !!rooms?.inRoom());
   app.querySelectorAll("details > summary").forEach((x) => {
     if (here === lastPage && open.includes(x.textContent))
       (x.parentElement as HTMLDetailsElement).open = true;
@@ -3082,13 +3139,7 @@ function draw() {
           ) +
           (rooms!.inRoom()
             ? ""
-            : '<div class="grid">' +
-              ranking("daily", "Today") +
-              (day(now()) < "2027-01-01"
-                ? ""
-                : ranking("weekly", "This week · best five days") +
-                  ranking("games", "This series")) +
-              "</div>")
+            : gameRankings())
       : sealed()
         ? seal()
         : page === "Picks"
@@ -3565,6 +3616,12 @@ function simulate() {
 }
 async function action(a: string) {
   let [cmd, v] = a.split(":");
+  if (cmd === "period" && Object.hasOwn(gamePeriods,v)) {
+    gamePeriod = v as keyof typeof gamePeriods;
+    document.getElementById("gameRanks")!.outerHTML = gameRankings();
+    document.querySelector<HTMLButtonElement>(".gamePeriods [aria-pressed=true]")?.focus({preventScroll:true});
+    return;
+  }
   if (cmd === "editPicks" || cmd === "discardDraft") {
     const e = next();
     if (!e || sealed()) return render();
@@ -4400,8 +4457,9 @@ async function form(f: HTMLFormElement) {
       offer: d.offer || "",
       shield: e.id !== "1" && !e.final ? d.shield || "" : "",
       extra: d.extra || "",
-      rival: d.rival || "",
-      chip: e.noBan && e.closed ? "" : d.chip || "",
+      rival: e.final ? "" : d.rival || "",
+      chip: e.final || (e.noBan && e.closed) ? "" : d.chip || "",
+      personalShield: e.final || (e.noBan && e.closed) ? false : Boolean(d.personalShield),
       side: d.side || "Faithful",
       target: e.closed ? "ban" : e.noBan ? "kill" : d.target || "ban",
       stake: +d.stake || 0,
@@ -4417,6 +4475,11 @@ async function form(f: HTMLFormElement) {
       shieldBlock: d.shieldBlock || "",
       secretTraitor: d.secretTraitor || "",
     };
+    if (
+      p.chip === chips[4] &&
+      (!p.rival || p.rival === s.id || !s.players.includes(p.rival))
+    )
+      throw Error("Choose another player to target with the Poisoned Chalice.");
     if (
       new Set(p.original).size !== p.original.length ||
       new Set(p.last).size !== p.last.length ||
@@ -4953,6 +5016,8 @@ function updateReviewPanel(f: HTMLFormElement) {
         `on ${d.target === "ban" ? "Banishment" : "Murder"}`,
       d.chip === "Split Vote" && d.extra && `with ${d.extra}`,
       d.chip === "Betrayal" && d.rival && `vs ${cap(d.rival)}`,
+      d.chip === "Poisoned Chalice" && d.rival && `on ${cap(d.rival)}`,
+      d.personalShield && "Your Shield",
     ].filter(Boolean);
     sections.push(
       `<div class="row line"><span>Chip</span><strong>${esc(chipBits.join(" · "))}</strong> <button type="button" class="quiet" data-review-target="chip">Edit</button></div>`,
@@ -5028,7 +5093,13 @@ document.addEventListener("keydown", (e) => {
     if (!e.repeat) app.querySelector<HTMLButtonElement>('[data-act="game:submit"], #puzzle button')?.click();
   } else return;
   e.preventDefault();
+  input.dispatchEvent(new Event("input", {bubbles:true}));
   input.focus({ preventScroll: true });
+});
+app.addEventListener("input", event => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.name !== "word") return;
+  app.querySelectorAll(".wordSlots i").forEach((slot,i) => slot.textContent = input.value[i] || "");
 });
 app.onkeydown = (e) => {
   const chest = e.target instanceof HTMLButtonElement && e.target.dataset.act?.match(/^game:chest(\d+)$/);
@@ -5682,7 +5753,10 @@ function openGuide(rules = false) {
   showReference(rules);
   help.showModal();
 }
-document.querySelector<HTMLButtonElement>("#help")!.onclick = () => openGuide();
+document.querySelector<HTMLButtonElement>("#help")!.onclick = () => {
+  if (page === "Games" && rooms?.inRoom() && app.querySelector(".trial")) return run(() => gameAction("help"));
+  openGuide();
+};
 help.addEventListener("cancel", (e) => {
   if (supportsTopLayerExit()) return;
   e.preventDefault();

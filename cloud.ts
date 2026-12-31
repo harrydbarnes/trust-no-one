@@ -33,6 +33,7 @@ import {
   lock,
   day,
   normalizeChipRefreshEps,
+  SHIELD_KEY,
   type Episode,
   type PickRow,
 } from "./engine";
@@ -657,7 +658,14 @@ export async function load(target: any, onHistoryReady?: () => void) {
           const hidden =
             rounds.get(secretKey) || (await list(path + "/hidden"));
           rounds.set(secretKey, hidden);
-          for (let i in ps) if (hidden[i]?.active) ps[i].chip = chips[4];
+          for (let i in ps) {
+            const h = hidden[i];
+            if (h?.active) {
+              ps[i].chip = chips[4];
+              ps[i].rival = h.target || "";
+            }
+            if (h?.shield) ps[i].personalShield = true;
+          }
         }
         s.ps[e.id] = ps;
       } else if (+e.id === seen + 1) {
@@ -665,7 +673,12 @@ export async function load(target: any, onHistoryReady?: () => void) {
           answers = (await read("checks/" + e.id))?.answers || [];
         let p = await read(path + "/picks/" + id);
         if (p) {
-          if ((await read(path + "/hidden/" + id))?.active) p.chip = chips[4];
+          const h = await read(path + "/hidden/" + id);
+          if (h?.active) {
+            p.chip = chips[4];
+            p.rival = h.target || "";
+          }
+          if (h?.shield) p.personalShield = true;
           s.ps[e.id] = { [id]: p };
         }
       }
@@ -760,19 +773,30 @@ export async function save(
 ) {
   let w = writeBatch(db),
     prefix = scope(leagueId, "episodes/" + e.id),
-    hidden = p.chip === chips[4],
+    chip = e.final ? "" : p.chip,
+    rival = e.final ? "" : p.rival,
+    shield = e.final ? false : !!p.personalShield,
+    hidden = chip === chips[4],
     ledger = scope(leagueId, "players/" + i + "/chips/");
-  let token = p.chip && !hidden ? key(e, p.chip, refreshEps) : "";
+  let token = chip && !hidden ? key(e, chip, refreshEps) : "";
+  const { personalShield: _omitShield, ...pickDoc } = p;
   w.set(ref(prefix + "/picks/" + i), {
-    ...p,
-    chip: hidden ? "" : p.chip,
+    ...pickDoc,
+    chip: hidden ? "" : chip,
+    rival: hidden ? "" : rival,
     token,
   });
-  w.set(ref(prefix + "/hidden/" + i), { active: hidden });
+  w.set(ref(prefix + "/hidden/" + i), {
+    active: hidden,
+    target: hidden ? rival : "",
+    shield,
+  });
   w.update(ref(scope(leagueId, "players/" + i)), { submittedEp: e.id });
-  if (old?.chip && old.chip !== p.chip)
+  if (old?.chip && old.chip !== chip)
     w.delete(ref(ledger + key(e, old.chip, refreshEps)));
-  if (p.chip) w.set(ref(ledger + key(e, p.chip, refreshEps)), { e: e.id });
+  if (chip) w.set(ref(ledger + key(e, chip, refreshEps)), { e: e.id });
+  if (old?.personalShield && !shield) w.delete(ref(ledger + SHIELD_KEY));
+  if (shield) w.set(ref(ledger + SHIELD_KEY), { e: e.id });
   await w.commit();
 }
 

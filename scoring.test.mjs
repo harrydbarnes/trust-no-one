@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tally, week, refund } from "./engine.ts";
+import { tally, week, refund, refundShield, SHIELD_KEY } from "./engine.ts";
 const p = {
   ban: "A",
   kill: "B",
@@ -70,15 +70,15 @@ test("standard chips and corrections", () => {
     30,
   );
 });
-test("two successful chalices halve non-exempt positive scores without stacking", () => {
-  let q = { ...p, chip: "Poisoned Chalice" },
+test("two simultaneous targeted chalices halve the victim once, capped at 15 lost, after Betrayal", () => {
+  let q = { ...p, chip: "Poisoned Chalice", rival: "c" },
     a = score({
       a: q,
       b: q,
       c: { ...p, chip: "Betrayal", rival: "d" },
       d: miss,
     });
-  // a and b are exempt (40 each). c has 40 + 5 (betrayal) = 45 -> cut min(15, floor(45/2)) = 15 -> 30. d has -5 (stays -5).
+  // a and b are not targeted (40 each). c has 40 + 5 (betrayal) = 45 -> halved once, capped at 15 lost -> 30. d has -5.
   assert.deepEqual(
     Object.values(a).map((x) => x.total),
     [40, 40, 30, -5],
@@ -145,7 +145,7 @@ test("trial scoring boundaries", () => {
     [0, 1, 2, 3].map((n) => tableScore(4, n)),
     [10, 9, 8, 8],
   );
-  assert.deepEqual([1,2,3,4,5,6,7,8,9,25].map(chestScore),[10,10,10,9,8,7,5,4,3,3]);
+  assert.deepEqual([1,2,3,4,5,6,7,8,9,25].map(chestScore),[10,10,9,8,7,6,5,4,3,3]);
 });
 test("best five daily totals decide a full week, including a shared win", () => {
   const rows = [];
@@ -407,7 +407,7 @@ test("per-episode twists score live, never spoil earlier views, survive Chalice,
       },
     },
     3: {
-      yesAll: { ...miss, ban: "A", kill: "", chip: "Poisoned Chalice" },
+      yesAll: { ...miss, ban: "A", kill: "", chip: "Poisoned Chalice", rival: "noAll" },
       noAll: { ...miss, ban: "A", kill: "" },
     },
   };
@@ -477,17 +477,90 @@ test("late arrivals keep their first removal estimate at half value", () => {
   assert.equal(scores.a.pre, 5);
   assert.equal(scores.b.pre, 2);
 });
-test("poisoned chalice halves positive episode totals (capped at 15 lost, rounded in victim favour), keeping negatives", () => {
+test("targeted poisoned chalice halves positive episode totals (capped at 15 lost, rounded in victim's favour) and leaves untargeted players and negatives untouched", () => {
   const a = score({
-    a: { ...p, chip: "Poisoned Chalice" },
+    a: { ...p, chip: "Poisoned Chalice", rival: "d" },
     b: { ...miss, chip: "Dagger", target: "ban" },
-    c: { ...p, offer: "" }, // 10 + 10 = 20 -> cut 10 -> 10
-    d: { ...p, ban: "A", kill: "Y", offer: "", chip: "Split Vote", target: "ban", extra: "X" }, // 7 -> cut floor(7/2)=3 -> 4
+    c: { ...p, offer: "" }, // 10 + 10 = 20 -> untargeted, stays 20
+    d: { ...p, ban: "A", kill: "Y", offer: "", chip: "Split Vote", target: "ban", extra: "X" }, // 7 -> loses 3, keeps 4
   });
   assert.equal(a.a.total, 40);
   assert.equal(a.b.total, -5);
-  assert.equal(a.c.total, 10);
+  assert.equal(a.c.total, 20);
   assert.equal(a.d.total, 4);
+});
+test("mutual chalices poison each other with no self-immunity", () => {
+  const a = score({
+    a: { ...p, offer: "", chip: "Poisoned Chalice", rival: "b" }, // 20 -> loses 10 -> 10
+    b: { ...p, offer: "", chip: "Poisoned Chalice", rival: "a" }, // 20 -> loses 10 -> 10
+    c: { ...p, offer: "" }, // untargeted -> 20
+  });
+  assert.equal(a.a.total, 10);
+  assert.equal(a.b.total, 10);
+  assert.equal(a.c.total, 20);
+});
+test("Your Shield blocks both Poisoned Chalice and Betrayal, attackers gain nothing, and emits reveal line", () => {
+  const a = score({
+    victim: { ...miss, kill: "B", personalShield: true }, // 10 pts (murder hit, ban miss) + Your Shield
+    betrayer: { ...p, offer: "", chip: "Betrayal", rival: "victim" }, // hits ban, victim missed ban -> blocked, gets 0 from Betrayal
+    poisoner: { ...p, offer: "", chip: "Poisoned Chalice", rival: "victim" }, // hits ban & kill -> blocked
+  });
+  assert.equal(a.victim.total, 10);
+  assert.equal(a.betrayer.total, 20); // no +5 from Betrayal
+  assert.equal(a.poisoner.total, 20);
+  assert.ok(
+    a.victim.lines.some((l) => l.label === "Your Shield did its job!"),
+  );
+  // Victim played, so neither attacker gets a refund
+  assert.equal(
+    refund({ ...p, chip: "Poisoned Chalice", rival: "victim" }, r, { id: "2", final: false }, ["victim", "betrayer", "poisoner"]),
+    false,
+  );
+  assert.equal(
+    refund({ ...p, chip: "Betrayal", rival: "victim" }, r, { id: "2", final: false }, ["victim", "betrayer", "poisoner"]),
+    false,
+  );
+});
+test("Your Shield can be played alongside a normal chip, is used even if unattacked, and refunds only if no ban and no kill", () => {
+  const ep = { id: "2", final: false };
+  const shieldedDagger = { ...p, offer: "", chip: "Dagger", target: "ban", personalShield: true };
+  const res = tally(["a", "b"], [ep], { 2: { a: shieldedDagger, b: miss } }, { 2: r }, [], "2027-01-03");
+  assert.equal(res.a.total, 30); // ban 20 (Dagger) + kill 10
+  assert.equal(res.a.lines.some((l) => l.label === "Your Shield did its job!"), false);
+  assert.equal(refundShield(shieldedDagger, r, ep), false);
+  assert.equal(refundShield(shieldedDagger, { ...r, ban: [], kill: [] }, ep), true);
+  assert.equal(refundShield(shieldedDagger, { ...r, ban: [] }, ep), false);
+  assert.equal(SHIELD_KEY, "S5");
+});
+test("Chalice refunds when victim did not play or when both departures are void, but not when both calls miss", () => {
+  const ep = { id: "2", final: false };
+  const ch = { ...miss, chip: "Poisoned Chalice", rival: "ghost" };
+  // Victim did not play -> refunded
+  assert.equal(refund(ch, r, ep, ["a", "b"]), true);
+  // Victim played, both calls missed -> NOT refunded
+  assert.equal(refund({ ...miss, chip: "Poisoned Chalice", rival: "b" }, r, ep, ["a", "b"]), false);
+  // No ban and no kill -> refunded
+  assert.equal(refund({ ...miss, chip: "Poisoned Chalice", rival: "b" }, { ...r, ban: [], kill: [] }, ep, ["a", "b"]), true);
+});
+test("Chalice and Your Shield saved on an episode later marked Final have no effect and do not count as used", () => {
+  const finalEp = { id: "12", date: "2027-01-22", final: true, closed: false };
+  const ch = { ...p, offer: "", chip: "Poisoned Chalice", rival: "b", personalShield: true };
+  const victim = { ...p, offer: "", personalShield: true };
+  const res = tally(
+    ["a", "b"],
+    [finalEp],
+    { 12: { a: ch, b: victim } },
+    { 12: r },
+    [],
+    "2027-01-23",
+  );
+  // No halving, no shield lines, both score normal 20 for Ep 12 (+5 late-arrival removed estimate = 25 total)
+  assert.equal(res.a.log["12"], 20);
+  assert.equal(res.b.log["12"], 20);
+  assert.equal(res.b.lines.some((l) => l.label.includes("Chalice") || l.label.includes("Shield")), false);
+  // Does not count as used (refund/refundShield return true for Final)
+  assert.equal(refund(ch, r, finalEp, ["a", "b"]), true);
+  assert.equal(refundShield(ch, r, finalEp), true);
 });
 test("Clean Sweep awards a flat +20 bonus and preserves Lone Wolf bonuses", () => {
   // 4 players so a's ban+kill are both rare (+5 each): 10+5 + 10+5 + 20 = 50
