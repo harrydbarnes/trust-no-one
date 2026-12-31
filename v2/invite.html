@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="title.css">
 <body data-mode="sealed" class="loading"><div id="curtain" role="status">A private invitation</div>
 <div id="entry">
- <div id="card"><img id="ledge" src="cliff.png" alt=""><img id="sentinel" src="roost.png" alt="Owl looking across the loch"><div id="inside"></div><div id="flap"><div id="ink"></div></div><div class="wax left"></div><div class="wax right"></div></div>
+ <div id="card"><img id="ledge" src="cliff.webp" alt=""><img id="sentinel" src="roost.webp" alt="Owl looking across the loch"><div id="inside"></div><div id="flap"><div id="ink"></div></div><div class="wax left"></div><div class="wax right"></div></div>
  <header><small>A PRIVATE INVITATION</small><h1 id="league"></h1><i id="from"></i></header>
  <footer><button id="open" disabled>Preparing…</button><div><span id="soundHint">Sound recommended</span><button hidden id="continue">Continue to how to play</button></div></footer>
 </div>
@@ -36,15 +36,27 @@
 <details><summary>Transcript</summary><p></p>
 <label>Optional timed narration <input type="file" accept="audio/*"></label></details>
 </main>
-<audio src="score.wav" preload="auto"></audio>
+<audio preload="auto"></audio>
 <script>
 const params=new URLSearchParams(location.search)
 const hostBridge=window.frameElement?.castleInvite
 window.invitation=hostBridge?{league:hostBridge.leagueName,host:hostBridge.hostName||"Your host"}:{league:(params.get('league')||'The Sunday Roast').slice(0,55),host:(params.get('host')||'Harry').slice(0,40)}
 </script>
-<script src="art.js"></script>
-<script src="props.js"></script>
-<script src="rooms.js"></script>
+<script>
+// Decide before requesting any room textures. Many mobile browsers omit connection.type.
+const connection=navigator.connection || {}
+const constrained=connection.saveData || connection.type==='cellular' ||
+  ['slow-2g','2g','3g'].includes(connection.effectiveType)
+const phone=matchMedia('(max-width: 760px), (pointer: coarse)').matches
+const quality=params.get('quality')
+const light=quality==='light' || (quality!=='fine' &&
+  (constrained || (phone && !['wifi','ethernet'].includes(connection.type))))
+const folder=light?'light/':'fine/'
+const paintings=[0,1,2].map(i=>folder+i+'.webp')
+const rooms=Object.fromEntries(['wager','brazier','library','bar','relics','roost']
+  .map((key,i)=>[key,folder+(i+3)+'.webp']))
+document.querySelector('audio').src=folder+'score.mp3'
+</script>
 <script src="paint.js"></script>
 <script src="film.js"></script>
 <script src="player.js"></script>

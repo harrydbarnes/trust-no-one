@@ -1,12 +1,14 @@
 # Trust No One · V2 film
 
-Start here for a new chat. Edit the standalone source in C:/Dev/trust-no-one/v2. Check git status first. Work has been local and uncommitted on castle-intro-v1. Do not switch branches, publish, deploy, or change V1, site onboarding or league data for film edits. A new checkout will not contain untracked files. Keep the project pack and source together.
+The film and website are tracked on main. The website mounts v2/invite.html from main.ts after resolving the invitation. Keep the standalone editor v2/index.html and its full-quality sources separate from the playback assets. Publishing main deploys the site.
 
-## Invitation prototype
+The website loads only one of fine/ or light/ plus cliff.webp and roost.webp. Test both with ?quality=fine and ?quality=light. Run npm run build to copy the delivery files. If artwork or score changes, re-encode before building. Preserve source pixel dimensions. WebP quality 92 and 73 respectively, effort 5, common foreground WebP quality 91. Number 0 through 8 in order of paintings after props.js, then Object.values(rooms). Encode score.wav to stereo MP3 at 128 and 80 kbps respectively. Original files remain available for editing.
 
-Skip asks for confirmation. The cinematic replaces invite1 in the proposed journey, then goes to invite2. WhatsApp uses cliff-share.jpg. Reserve turret.png for a possible murder pick confirmation. The recipient sees cliff.png and roost.png over the WebGL loch. The 1.8-second invitation prelude uses negative camera time before the film clock starts. Test using invite.html. The downloadable film begins at zero.
+## Website invitation
 
-Open share.html to set a league and host and preview invite.html. Both names are local query parameters. mount-invite.js is a standalone adapter, not mounted in production. Pass validated inviteInfo from invite1 and a callback to openGate. Keep direct sign-in outside the iframe. Completed viewings enable a per-league shortcut on this browser. Serve an absolute public og:image for cliff-share.jpg on the actual invitation URL. No live invitation is created here. The video export control on index.html records in real time. Keep that tab visible. The untracked v2 folder persists across branch changes. Check git status before edits.
+Skip asks for confirmation. The cinematic replaces invite1 in the live journey, then goes to invite2. WhatsApp uses cliff-share.jpg. Reserve turret.png for a possible murder pick confirmation. The recipient sees cliff.png and roost.png over the WebGL loch. The 1.8-second invitation prelude uses negative camera time before the film clock starts. Test using invite.html. The downloadable film begins at zero.
+
+Use invite.html for local previews with league and host query parameters. Production passes the resolved names through frame.castleInvite in main.ts. Keep direct sign-in outside the iframe. Completed viewings enable a per-league shortcut on this browser. The social image is cliff-share.jpg.
 
 ## Current cut
 

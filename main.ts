@@ -38,7 +38,7 @@ import {
   type ScoreLine,
   type TwistKey,
 } from "./engine";
-import { ask, saveCard } from "./experience";
+import { ask, saveCard, saveInvitation } from "./experience";
 let rooms: typeof import("./games") | undefined;
 async function loadRooms() {
   return (rooms ??= await import("./games"));
@@ -659,7 +659,7 @@ function join() {
   // Invitation Screen 1: Personalised invitation with wax seal
 
   if (flow === "invite1" && code) {
-    return `${inAppBanner}<div id="castle"></div><div class="join">${btn("signInDirect", "Already playing? Sign in", "quiet")} ${btn("openGate", "Continue without loading the film", "quiet")}</div>`;
+    return `${inAppBanner}<div id="castle"></div><div class="join">${btn("signInDirect", "Already playing? Sign in", "quiet")} <span id="filmFallback" hidden>${btn("openGate", "Continue without the film", "quiet")}</span></div>`;
   }
 
   // Invitation Screen 2: How it works (skippable)
@@ -3188,6 +3188,21 @@ function draw() {
           },
         },
       });
+      const fallback = app.querySelector<HTMLElement>("#filmFallback");
+      if (fallback) {
+        const checkLoad = () => {
+          if (!frame.isConnected) return;
+          const body = frame.contentDocument?.body;
+          fallback.hidden = !!body?.dataset.mode && !body.classList.contains("loading");
+        };
+        setTimeout(checkLoad, 8000);
+        frame.addEventListener("load", () => {
+          const body = frame.contentDocument?.body;
+          if (body) new MutationObserver(checkLoad).observe(body, {
+            attributes: true, attributeFilter: ["class"],
+          });
+        });
+      }
       frame.src = "./v2/invite.html";
       castle.append(frame);
     }
@@ -4254,19 +4269,11 @@ async function action(a: string) {
     return refresh();
   }
   if (cmd === "saveInvite") {
-    await saveCard(
-      "You’re faithfully invited",
-      [
-        s.leagueName,
-        "The Traitors UK · Series 5",
-        "Invited by " + cap(s.id),
-        s.eps.some((e) => lock(e) > now())
-          ? "Picks close " + time(s.eps.find((e) => lock(e) > now())!)
-          : "Watch at your own pace",
-        "Open the private link to join.",
-      ],
-      "league-invitation",
-    );
+    try {
+      await saveInvitation(s.leagueName, cap(s.id));
+    } catch {
+      toast("Couldn’t save the invitation. Try again or copy the invite link.");
+    }
     return;
   }
   if (cmd === "copy" || cmd === "share") {
@@ -4418,7 +4425,8 @@ async function gameAction(v: string) {
       (g) => g.id !== s.id || g.game !== game || g.date !== date,
     );
     s.games.push(row);
-  });
+  }, cloud && !demo && !closedGames() ? (game, date) =>
+    cloud!.recordStart(date, s.id, game, s.leagueId) : undefined);
   render();
   if (finished) {
     scrollTo(0, 0);

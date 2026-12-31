@@ -243,7 +243,8 @@ sound.onclick=()=>{
 bar.oninput=()=>{
  if(!ready)return
  start.hidden=true;show(+bar.value);epoch=performance.now()-1000*t
- if(running)run()
+ if(t>=duration)pause()
+ else if(running)run()
  else for(let audio of [score,voice])if(audio.src)audio.currentTime=Math.min(t,audio.duration||t)
 }
 get('[type=file]').onchange=e=>{

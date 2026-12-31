@@ -112,6 +112,53 @@ export async function saveCard(
     c.fillStyle = i === lines.length - 1 ? "#d9c59c" : "#ece7dc";
     c.fillText(line, 540, 430 + i * 86, 910);
   });
+  return exportCard(canvas, filename, "Trust No One · " + title);
+}
+
+export async function saveInvitation(league: string, sender: string) {
+  const art = new Image();
+  art.src = "./v2/cliff-share.jpg";
+  await Promise.all([
+    art.decode(),
+    document.fonts?.load('600 72px "Bodoni Moda"').catch(() => []),
+  ]);
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 900;
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#060e12";
+  c.fillRect(0, 0, 1200, 900);
+  c.drawImage(art, 0, 270);
+  const mist = c.createLinearGradient(0, 270, 0, 385);
+  mist.addColorStop(0, "#060e12");
+  mist.addColorStop(1, "rgba(6,14,18,0)");
+  c.fillStyle = mist;
+  c.fillRect(0, 270, 1200, 115);
+  c.textAlign = "center";
+  c.fillStyle = "#e6c486";
+  c.font = "bold 26px Georgia, serif";
+  c.fillText("A  P R I V A T E   I N V I T A T I O N", 600, 79);
+  c.fillStyle = "#f9ebce";
+  let size = 76;
+  do {
+    c.font = '600 ' + size-- + 'px "Bodoni Moda", Georgia, serif';
+  } while (c.measureText(league).width > 1070 && size > 43);
+  const chars = Array.from(league);
+  if (c.measureText(league).width > 1070) {
+    let cut = Math.ceil(chars.length / 2);
+    const gap = chars.findIndex((ch,i) => i >= cut - 4 && i <= cut + 4 && ch === " ");
+    if (gap > 0) cut = gap;
+    c.fillText(chars.slice(0, cut).join("").trim(), 600, 147, 1070);
+    c.fillText(chars.slice(cut).join("").trim(), 600, 202, 1070);
+  } else {
+    c.fillText(league, 600, 184, 1070);
+  }
+  c.font = "italic 38px Georgia, serif";
+  c.fillText("From " + sender, 600, 264, 1000);
+  return exportCard(canvas, "private-invitation", "An invitation has arrived");
+}
+
+async function exportCard(canvas: HTMLCanvasElement, filename: string, title: string) {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/png"),
   );
@@ -121,7 +168,7 @@ export async function saveCard(
       try {
         await navigator.share({
           files: [file],
-          title: "Trust No One · " + title,
+          title,
         });
         return;
       } catch (err: any) {

@@ -59,7 +59,7 @@ body:not(.loading) #curtain{opacity:0;visibility:hidden;transition:opacity .45s,
 #inside{opacity:0;clip-path:polygon(26.7% 30%,73% 30%,74.8% 49%,25.5% 49%);background:linear-gradient(160deg,#512911,#e9b876 54%,#95612c)}
 #inside:before{content:"";position:absolute;inset:31% 27% 51%;background:linear-gradient(#6b391b,#e8c388 6%,#fce3af);box-shadow:0 0 8px #241309}
 #inside:after{content:"";position:absolute;inset:0;background:linear-gradient(127deg,#98622e,#fad494 48%,#bc7f41);clip-path:polygon(26% 35%,50% 44%,74% 35%,75% 49%,25% 49%)}
-#flap,.wax{background:url(cliff.png) center/100% 100%}
+#flap,.wax{background:url(cliff.webp) center/100% 100%}
 #flap{clip-path:polygon(26.8% 30%,73% 30%,73.5% 36%,50% 44%,26% 36%);transform-origin:50% 30%;transform-style:preserve-3d}
 #flap:before{content:"";position:absolute;inset:37.8% 44% 55% 44%;background:linear-gradient(#f4ce8b,#cf8b45);border-radius:50%}
 .wax{clip-path:polygon(44% 38%,50% 38%,49.6% 42%,50.5% 43%,49.7% 44%,50% 49%,44% 49%)}
@@ -74,7 +74,7 @@ body:not(.loading) #curtain{opacity:0;visibility:hidden;transition:opacity .45s,
 #inside:after{clip-path:polygon(26% 35%,50% 44%,74% 35%,75% 48%,25% 48%);background:linear-gradient(127deg,#a0652f,#e5ae62 48%,#ae7237);box-shadow:inset 0 0 20px #361905}
 .wax{mask-image:radial-gradient(ellipse 4.95% 4.55% at 50% 43.75%,black 83%,transparent 99%);-webkit-mask-image:radial-gradient(ellipse 4.95% 4.55% at 50% 43.75%,black 83%,transparent 99%)}
 #flap:before{inset:0;background:linear-gradient(155deg,#e0a461 29%,#f5ca87 38%,#ab682e 46%);border-radius:0;mask-image:radial-gradient(ellipse 8% 8% at 50% 44%,black 60%,transparent);-webkit-mask-image:radial-gradient(ellipse 8% 8% at 50% 44%,black 60%,transparent)}
-#inside:before,#inside:after{background-image:linear-gradient(#69351066,#f8ce8466),url(cliff.png);background-size:100%,1800% 1400%;background-position:center,36% 35%}
+#inside:before,#inside:after{background-image:linear-gradient(#69351066,#f8ce8466),url(cliff.webp);background-size:100%,1800% 1400%;background-position:center,36% 35%}
 #inside:after{background-position:center,31% 45%;filter:brightness(.94)}
 
 #inside{clip-path:polygon(26.5% 30%,73% 30%,75% 52%,25% 52%)} #inside:after{clip-path:polygon(26% 35%,50% 44%,74% 35%,75% 52%,25% 52%)}
