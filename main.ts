@@ -82,6 +82,7 @@ type State = {
     name?: string;
   }>;
   submitted: Record<string, string>;
+  chipSubmitted: Record<string, string>;
   seen: number;
   code: string;
   eps: Episode[];
@@ -119,6 +120,7 @@ const blank = (): State => ({
   hostName: "",
   myLeagues: [],
   submitted: {},
+  chipSubmitted: {},
   seen: 0,
   code: "",
   eps: [],
@@ -1834,6 +1836,18 @@ function seal() {
         esc(exits[0]) +
         " left in this episode.</p>"
       : "";
+  const chipsInPlay =
+    !curEp.final && !(curEp.noBan && curEp.closed)
+      ? s.players.filter(
+          (pid) =>
+            s.chipSubmitted?.[pid] === curEp.id ||
+            (demo && !!s.ps[curEp.id]?.[pid]?.chip),
+        ).length
+      : 0;
+  const chipTease =
+    chipsInPlay > 0
+      ? `<p class="chipTease">🗡️ ${chipsInPlay === 1 ? "A chip is" : `${chipsInPlay} chips are`} in play for Episode ${esc(curEp.id)}. Break the seal to see if ${chipsInPlay === 1 ? "it" : "one"} landed on you.</p>`
+      : "";
   const myPick = s.ps[curEp.id]?.[s.id];
   const eligibleCatchUp = canSubmitCatchUp(curEp);
   const cutoffMs = eligibleCatchUp ? catchUpCutoff(curEp, s.eps) : null;
@@ -1849,7 +1863,7 @@ function seal() {
         : "";
   return (
     '<div class="sealed">' +
-    panel(`<div class="envelope"><div class="seal">♜</div></div><h1>${esc(sealTitle)}</h1><p>${sealSub}</p>${hint}
+    panel(`<div class="envelope"><div class="seal">♜</div></div><h1>${esc(sealTitle)}</h1><p>${sealSub}</p>${chipTease}${hint}
  ${hasChallenge && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left (first name works)", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}${catchUpOffer}`) +
     (aired() - s.seen > 1 ? btn("catchup", "I’m fully caught up") : "") +
     (closedGames() ? "" : btn("Games", "Play daily games")) +
@@ -4712,6 +4726,7 @@ async function form(f: HTMLFormElement) {
     }
     (s.ps[e.id] ??= {})[s.id] = p;
     s.submitted[s.id] = e.id;
+    (s.chipSubmitted ??= {})[s.id] = p.chip ? e.id : "";
     lsSet(guideKey(), "1");
     editing = false;
     catchUpMode = false;

@@ -166,7 +166,8 @@ service cloud.firestore {
       let diff = req.diff(res).affectedKeys();
       let seenOk = !diff.hasAny(['seen']) || (req.seen is int && req.seen == res.seen + 1 && !pending(string(req.seen)));
       let subOk = !diff.hasAny(['submittedEp']) || (req.submittedEp is string && req.submittedEp.size() <= 10);
-      return diff.hasOnly(['seen', 'submittedEp']) && diff.size() > 0 && seenOk && subOk;
+      let chipOk = !diff.hasAny(['chipEp']) || (req.chipEp is string && req.chipEp.size() <= 10);
+      return diff.hasOnly(['seen', 'submittedEp', 'chipEp']) && diff.size() > 0 && seenOk && subOk && chipOk;
     }
 
     function validScoreData(d, date, key) {

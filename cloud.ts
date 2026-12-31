@@ -612,9 +612,12 @@ export async function load(target: any, onHistoryReady?: () => void) {
   const isSeriesAdmin = !!seriesAdmin;
   const isHost = isSeriesAdmin || !!hostDoc || leagueDoc?.hostUid === uid;
   const submitted: Record<string, string> = {};
+  const chipSubmitted: Record<string, string> = {};
   for (const [pid, pdata] of Object.entries<any>(members)) {
     if (pdata.uid !== null && pdata.submittedEp)
       submitted[pid] = pdata.submittedEp;
+    if (pdata.uid !== null && pdata.chipEp)
+      chipSubmitted[pid] = pdata.chipEp;
   }
   const myLeagues = listLeaguesFromMap(acc);
 
@@ -629,6 +632,7 @@ export async function load(target: any, onHistoryReady?: () => void) {
     admin: isHost || isSeriesAdmin,
     myLeagues,
     submitted,
+    chipSubmitted,
     code: leagueId ? leagueDoc?.code || acc?.code || "" : cfg?.code || "",
     cast: cast?.names || [],
     castSeats: cast?.seats || [],
@@ -806,7 +810,10 @@ export async function save(
     target: hidden ? rival : "",
     shield,
   });
-  w.update(ref(scope(leagueId, "players/" + i)), { submittedEp: e.id });
+  w.update(ref(scope(leagueId, "players/" + i)), {
+    submittedEp: e.id,
+    chipEp: chip ? e.id : "",
+  });
   if (!catchUp) {
     if (old?.chip && old.chip !== chip)
       w.delete(ref(ledger + key(e, old.chip, refreshEps)));
