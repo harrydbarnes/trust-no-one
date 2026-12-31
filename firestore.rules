@@ -8,10 +8,10 @@ rules_version = '2';
 //
 // Shared Series Collections:
 //   - admins/{u}: Series Admin marker doc (exists == Series Admin)
-//   - config/private: { code: string } (legacy invite code)
+//   - config/private: { code: string, honourCatchUp?: bool } (legacy invite code & catch-up setting)
 //   - config/cast: { names: list<string>, seats?: list<string> } (series cast list)
 //   - config/settings: { chipRefreshEps: list<int>(<=4, 2..30, strictly ascending) } (global chip-refresh episodes, default [6])
-//   - episodes/{e}: { lock: timestamp, final: bool, closed: bool, noBan?: bool }
+//   - episodes/{e}: { lock: timestamp, final: bool, closed: bool, noBan?: bool, finalWeek?: bool }
 //   - checks/{e}: episode verification data (readable after lock)
 //   - results/{e}: { ban: list<string>, kill: list<string>, twists?: list<string>, ... } (spoiler-protected)
 //
@@ -24,18 +24,20 @@ rules_version = '2';
 //   - resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
 //   - players/{i}: { uid: string, seen: int, joined: timestamp, submittedEp?: string(<=10) }
 //   - players/{i}/chips/{k}: { e: string }
-//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyRemoval?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor?, dice?, shield? }
+//   - episodes/{e}/picks/{i}: { ban, kill, extra, offer, chip, rival, target, original, count, removed, side, stake, last, token, earlyRemoval?, secretPair?, plainSight?, anyRecruit?, shieldBlock?, secretTraitor?, dice?, shield?, catchUp? }
 //   - episodes/{e}/hidden/{i}: { active: bool, target: string(<=20), shield: bool }
+//   - catchup/{docId}: { ep: string(<=10), player: string(<=20), approved: bool }
 //   - games/{date}/scores/{key}: { id: string, game: string, date: string, points: int(0..10) }
 //
 // Private League Collections (leagues/{leagueId}):
-//   - leagues/{leagueId}: { name: string(1..60), code: string(12..100), hostUid: string, hostName: string(1..20), created: timestamp }
+//   - leagues/{leagueId}: { name: string(1..60), code: string(12..100), hostUid: string, hostName: string(1..20), created: timestamp, honourCatchUp?: bool }
 //   - leagues/{leagueId}/hosts/{u}: League Host marker doc
 //   - leagues/{leagueId}/resets/{i}: { token: string, uid: string, code: string, expires: timestamp }
 //   - leagues/{leagueId}/players/{i}: { uid: string | null, seen: int, joined: timestamp, submittedEp?: string(<=10) }
 //   - leagues/{leagueId}/players/{i}/chips/{k}: { e: string }
 //   - leagues/{leagueId}/episodes/{e}/picks/{i}: same schema as legacy picks
 //   - leagues/{leagueId}/episodes/{e}/hidden/{i}: { active: bool, target: string(<=20), shield: bool }
+//   - leagues/{leagueId}/catchup/{docId}: { ep: string(<=10), player: string(<=20), approved: bool }
 //   - leagues/{leagueId}/games/{date}/scores/{key}: same schema as legacy scores
 //
 // ===============================================================
@@ -69,6 +71,24 @@ service cloud.firestore {
 
     function pending(e) {
       return request.time < ep(e).lock;
+    }
+
+    function catchUpWindow(e) {
+      let nextId = e.matches('[0-9]+') ? string(int(e) + 1) : '';
+      return nextId != ''
+        && !pending(e)
+        && !ep(e).final
+        && !ep(e).get('finalWeek', false)
+        && exists(/databases/$(db)/documents/episodes/$(nextId))
+        && !ep(nextId).final
+        && request.time < ep(nextId).lock - duration.value(1, 'h');
+    }
+
+    function validCatchUpApproval(d) {
+      return d.keys().hasOnly(['ep', 'player', 'approved'])
+        && 'ep' in d && d.ep is string && d.ep.size() > 0 && d.ep.size() <= 10
+        && 'player' in d && d.player is string && d.player.size() > 0 && d.player.size() <= 20
+        && 'approved' in d && d.approved is bool;
     }
 
     // Reads global chip-refresh episodes (defaults to [6] when config/settings or field is absent).
@@ -165,9 +185,10 @@ service cloud.firestore {
         ? get(/databases/$(db)/documents/config/cast).data.get('names', [])
         : [];
       let noBan = ep(e).get('noBan', false);
-      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyRemoval', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor', 'dice', 'shield'])
+      return p.keys().hasOnly(['ban', 'kill', 'extra', 'offer', 'chip', 'rival', 'target', 'original', 'count', 'removed', 'side', 'stake', 'last', 'token', 'earlyRemoval', 'secretPair', 'plainSight', 'anyRecruit', 'shieldBlock', 'secretTraitor', 'dice', 'shield', 'catchUp'])
         && p.original is list && p.original.size() <= 5
         && (!('dice' in p) || validDiceSeats(p.dice))
+        && (!('catchUp' in p) || p.catchUp is bool)
         && p.get('extra', '') is string && p.get('extra', '').size() <= 60
         && p.get('rival', '') is string && p.get('rival', '').size() <= 20
         && (!('earlyRemoval' in p) || p.earlyRemoval in ['', 'None', 'Returns', 'No return'])
@@ -300,6 +321,11 @@ service cloud.firestore {
 
     function eligible(i, e) {
       return own(i) && pending(e) && player(i).seen == int(e) - 1;
+    }
+
+    function legacyCatchUpEnabled() {
+      return exists(/databases/$(db)/documents/config/private)
+        && get(/databases/$(db)/documents/config/private).data.get('honourCatchUp', false) == true;
     }
 
     function checkLegacyClaim(accPath, i) {
@@ -436,6 +462,11 @@ service cloud.firestore {
       return leagueOwn(leagueId, i) && pending(e) && leaguePlayer(leagueId, i).seen == int(e) - 1;
     }
 
+    function leagueCatchUpEnabled(leagueId) {
+      return exists(/databases/$(db)/documents/leagues/$(leagueId))
+        && get(/databases/$(db)/documents/leagues/$(leagueId)).data.get('honourCatchUp', false) == true;
+    }
+
     function leagueClaim(leagueId, i, code) {
       let accPath = /databases/$(db)/documents/accounts/$(request.auth.uid);
       return isAuthenticated()
@@ -483,12 +514,13 @@ service cloud.firestore {
     }
 
     function validLeagueData(d) {
-      return d.keys().hasOnly(['name', 'code', 'hostUid', 'hostName', 'created'])
+      return d.keys().hasOnly(['name', 'code', 'hostUid', 'hostName', 'created', 'honourCatchUp'])
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 60
         && d.code is string && d.code.matches('[A-Za-z0-9_-]{12,100}')
         && d.hostName is string && d.hostName.matches('[a-z0-9_-]{1,20}')
         && d.hostUid is string && d.hostUid.size() <= 128
-        && d.created is timestamp;
+        && d.created is timestamp
+        && (!('honourCatchUp' in d) || d.honourCatchUp is bool);
     }
 
     function validDoorDoc(d) {
@@ -660,27 +692,78 @@ service cloud.firestore {
             && (p.chip != 'Betrayal' || (p.rival != i && exists(/databases/$(db)/documents/players/$(p.rival))));
         }
 
-        allow create, update: if eligible(i, e)
-          && token(request.resource.data)
-          && sane(request.resource.data)
-          && (!secret(e, i) || request.resource.data.chip == '');
+        allow create: if own(i) && player(i).seen == int(e) - 1 && sane(request.resource.data) && (
+          pending(e)
+            ? token(request.resource.data)
+              && request.resource.data.get('catchUp', false) == false
+              && (!secret(e, i) || request.resource.data.chip == '')
+            : legacyCatchUpEnabled()
+              && catchUpWindow(e)
+              && request.resource.data.get('catchUp', false) == true
+              && request.resource.data.chip == ''
+              && request.resource.data.token == ''
+        );
+        allow update: if own(i) && player(i).seen == int(e) - 1 && sane(request.resource.data) && (
+          pending(e)
+            ? token(request.resource.data)
+              && request.resource.data.get('catchUp', false) == false
+              && (!secret(e, i) || request.resource.data.chip == '')
+            : legacyCatchUpEnabled()
+              && catchUpWindow(e)
+              && resource.data.get('catchUp', false) == true
+              && request.resource.data.get('catchUp', false) == true
+              && request.resource.data.chip == ''
+              && request.resource.data.token == ''
+        );
       }
 
       match /hidden/{i} {
         allow read: if own(i) || (watched(e) && exists(/databases/$(db)/documents/results/$(e)));
-        allow create, update: if eligible(i, e)
-          && validHiddenBase(request.resource.data)
-          && (request.resource.data.active
-            ? (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed)
-              && after(e, i).chip == ''
-              && request.resource.data.target != ''
-              && request.resource.data.target != i
-              && exists(/databases/$(db)/documents/players/$(request.resource.data.target))
-              && spent(i, 'S4', e))
-            : request.resource.data.target == '')
-          && (!request.resource.data.shield
-            || (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed) && spent(i, 'S5', e)));
+        allow create: if own(i) && player(i).seen == int(e) - 1 && validHiddenBase(request.resource.data) && (
+          pending(e)
+            ? (request.resource.data.active
+              ? (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed)
+                && after(e, i).chip == ''
+                && request.resource.data.target != ''
+                && request.resource.data.target != i
+                && exists(/databases/$(db)/documents/players/$(request.resource.data.target))
+                && spent(i, 'S4', e))
+              : request.resource.data.target == '')
+              && (!request.resource.data.shield
+                || (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed) && spent(i, 'S5', e)))
+            : legacyCatchUpEnabled()
+              && catchUpWindow(e)
+              && !request.resource.data.active
+              && request.resource.data.target == ''
+              && !request.resource.data.shield
+        );
+        allow update: if own(i) && player(i).seen == int(e) - 1 && validHiddenBase(request.resource.data) && (
+          pending(e)
+            ? (request.resource.data.active
+              ? (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed)
+                && after(e, i).chip == ''
+                && request.resource.data.target != ''
+                && request.resource.data.target != i
+                && exists(/databases/$(db)/documents/players/$(request.resource.data.target))
+                && spent(i, 'S4', e))
+              : request.resource.data.target == '')
+              && (!request.resource.data.shield
+                || (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed) && spent(i, 'S5', e)))
+            : legacyCatchUpEnabled()
+              && catchUpWindow(e)
+              && !resource.data.active
+              && !resource.data.shield
+              && !request.resource.data.active
+              && request.resource.data.target == ''
+              && !request.resource.data.shield
+        );
       }
+    }
+
+    match /catchup/{docId} {
+      allow read: if member();
+      allow create, update: if admin() && validCatchUpApproval(request.resource.data);
+      allow delete: if admin();
     }
 
     match /checks/{e} {
@@ -712,7 +795,7 @@ service cloud.firestore {
         && request.resource.data.created == request.time;
       allow update: if (leagueHost(leagueId) || admin())
         && validLeagueData(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'code']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'code', 'honourCatchUp']);
 
       match /hosts/{u} {
         allow read: if leagueMember(leagueId) || leagueHost(leagueId) || admin();
@@ -817,27 +900,78 @@ service cloud.firestore {
               && (p.chip != 'Betrayal' || (p.rival != i && exists(/databases/$(db)/documents/leagues/$(leagueId)/players/$(p.rival))));
           }
 
-          allow create, update: if leagueEligible(leagueId, i, e)
-            && leagueToken(request.resource.data)
-            && leagueSane(request.resource.data)
-            && (!leagueSecret(leagueId, e, i) || request.resource.data.chip == '');
+          allow create: if leagueOwn(leagueId, i) && leaguePlayer(leagueId, i).seen == int(e) - 1 && leagueSane(request.resource.data) && (
+            pending(e)
+              ? leagueToken(request.resource.data)
+                && request.resource.data.get('catchUp', false) == false
+                && (!leagueSecret(leagueId, e, i) || request.resource.data.chip == '')
+              : leagueCatchUpEnabled(leagueId)
+                && catchUpWindow(e)
+                && request.resource.data.get('catchUp', false) == true
+                && request.resource.data.chip == ''
+                && request.resource.data.token == ''
+          );
+          allow update: if leagueOwn(leagueId, i) && leaguePlayer(leagueId, i).seen == int(e) - 1 && leagueSane(request.resource.data) && (
+            pending(e)
+              ? leagueToken(request.resource.data)
+                && request.resource.data.get('catchUp', false) == false
+                && (!leagueSecret(leagueId, e, i) || request.resource.data.chip == '')
+              : leagueCatchUpEnabled(leagueId)
+                && catchUpWindow(e)
+                && resource.data.get('catchUp', false) == true
+                && request.resource.data.get('catchUp', false) == true
+                && request.resource.data.chip == ''
+                && request.resource.data.token == ''
+          );
         }
 
         match /hidden/{i} {
           allow read: if leagueOwn(leagueId, i) || (leagueWatchedIn(leagueId, e) && exists(/databases/$(db)/documents/results/$(e)));
-          allow create, update: if leagueEligible(leagueId, i, e)
-            && validHiddenBase(request.resource.data)
-            && (request.resource.data.active
-              ? (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed)
-                && leagueAfter(leagueId, e, i).chip == ''
-                && request.resource.data.target != ''
-                && request.resource.data.target != i
-                && exists(/databases/$(db)/documents/leagues/$(leagueId)/players/$(request.resource.data.target))
-                && leagueSpent(leagueId, i, 'S4', e))
-              : request.resource.data.target == '')
-            && (!request.resource.data.shield
-              || (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed) && leagueSpent(leagueId, i, 'S5', e)));
+          allow create: if leagueOwn(leagueId, i) && leaguePlayer(leagueId, i).seen == int(e) - 1 && validHiddenBase(request.resource.data) && (
+            pending(e)
+              ? (request.resource.data.active
+                ? (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed)
+                  && leagueAfter(leagueId, e, i).chip == ''
+                  && request.resource.data.target != ''
+                  && request.resource.data.target != i
+                  && exists(/databases/$(db)/documents/leagues/$(leagueId)/players/$(request.resource.data.target))
+                  && leagueSpent(leagueId, i, 'S4', e))
+                : request.resource.data.target == '')
+                && (!request.resource.data.shield
+                  || (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed) && leagueSpent(leagueId, i, 'S5', e)))
+              : leagueCatchUpEnabled(leagueId)
+                && catchUpWindow(e)
+                && !request.resource.data.active
+                && request.resource.data.target == ''
+                && !request.resource.data.shield
+          );
+          allow update: if leagueOwn(leagueId, i) && leaguePlayer(leagueId, i).seen == int(e) - 1 && validHiddenBase(request.resource.data) && (
+            pending(e)
+              ? (request.resource.data.active
+                ? (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed)
+                  && leagueAfter(leagueId, e, i).chip == ''
+                  && request.resource.data.target != ''
+                  && request.resource.data.target != i
+                  && exists(/databases/$(db)/documents/leagues/$(leagueId)/players/$(request.resource.data.target))
+                  && leagueSpent(leagueId, i, 'S4', e))
+                : request.resource.data.target == '')
+                && (!request.resource.data.shield
+                  || (!ep(e).final && !(ep(e).get('noBan', false) && ep(e).closed) && leagueSpent(leagueId, i, 'S5', e)))
+              : leagueCatchUpEnabled(leagueId)
+                && catchUpWindow(e)
+                && !resource.data.active
+                && !resource.data.shield
+                && !request.resource.data.active
+                && request.resource.data.target == ''
+                && !request.resource.data.shield
+          );
         }
+      }
+
+      match /catchup/{docId} {
+        allow read: if leagueMember(leagueId) || leagueHost(leagueId) || admin();
+        allow create, update: if (leagueHost(leagueId) || admin()) && validCatchUpApproval(request.resource.data);
+        allow delete: if leagueHost(leagueId) || admin();
       }
 
       match /games/{date}/scores/{key} {

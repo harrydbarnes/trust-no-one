@@ -14,6 +14,8 @@ import { week } from "./engine";
 import { additions, proposals, readDraft, type Feed } from "./monitor";
 import {
   assignCastSeats,
+  canCatchUp,
+  catchUpCutoff,
   chips,
   chipRoundLabel,
   day,
@@ -33,6 +35,7 @@ import {
   type Episode,
   type PickRow,
   type Result,
+  type ScoreLine,
   type TwistKey,
 } from "./engine";
 import { ask, saveCard } from "./experience";
@@ -47,7 +50,9 @@ let synced = "",
   chartMode: "points" | "rank" = "points",
   chartSelectedIdx = -1,
   chartHits: ChartHit[] = [],
-  shareMode: "episode" | "week" | "series" | "chart" = "series";
+  shareMode: "episode" | "week" | "series" | "chart" = "series",
+  showCatchUp = false,
+  catchUpMode = false;
 const syncedGames = new Set<string>();
 const closedGames = () => s.eps.some((e) => e.final && now() >= lock(e));
 const activityKey = () => "activity:" + (s.leagueId || "original") + ":" + s.id;
@@ -83,6 +88,8 @@ type State = {
   cast: string[];
   castSeats: string[];
   chipRefreshEps: number[];
+  honourCatchUp: boolean;
+  approvals: Record<string, Record<string, boolean>>;
   players: string[];
   late: string[];
   ps: Record<string, Record<string, PickRow>>;
@@ -117,6 +124,8 @@ const blank = (): State => ({
   cast: [],
   castSeats: [],
   chipRefreshEps: [...DEFAULT_CHIP_REFRESH_EPS],
+  honourCatchUp: false,
+  approvals: {},
   players: [],
   late: [],
   ps: {},
@@ -762,7 +771,37 @@ const scores = () =>
     s.games,
     day(now()),
     seatOrder(),
+    { includeCatchUp: showCatchUp, approvals: s.approvals || {} },
   ));
+const isCatchUpApproved = (epId: string, pid: string) =>
+  !!s.ps[epId]?.[pid]?.catchUp && !!s.approvals?.[epId]?.[pid];
+const hasUnapprovedCatchUp = () =>
+  visible().some((ep) =>
+    Object.entries(s.ps[ep.id] || {}).some(
+      ([pid, row]) => !!row?.catchUp && !isCatchUpApproved(ep.id, pid),
+    ),
+  );
+const canSubmitCatchUp = (ep?: Episode) =>
+  !!(
+    ep &&
+    s.honourCatchUp &&
+    canCatchUp(ep, s.eps, now(), true) &&
+    (!s.ps[ep.id]?.[s.id] || s.ps[ep.id]?.[s.id]?.catchUp)
+  );
+function catchUpRowBadge(i: string, row: ReturnType<typeof scores>[string]) {
+  if (!row) return "";
+  const fmtPts = (v: number) => (v > 0 ? "+" : "") + v;
+  const hasUnapprovedCounted =
+    showCatchUp &&
+    row.catchUpEps.some((epId) => !isCatchUpApproved(epId, i));
+  if (hasUnapprovedCounted) {
+    return ` <span class="modTag">Catch-up · ${fmtPts(row.catchUpPts)}</span>`;
+  }
+  if (row.catchUpApprovedEps.length) {
+    return ` <span class="modTag catchUpApproved">Catch-up (approved) · ${fmtPts(row.catchUpApprovedPts)}</span>`;
+  }
+  return "";
+}
 function lsGet(k: string, fallback = "") {
   try {
     return localStorage.getItem(k) ?? fallback;
@@ -1286,20 +1325,21 @@ function homeStandingsPeek(allScores: ReturnType<typeof scores>) {
   const meOutside = !topFive.some((r) => r.id === s.id);
   const meRow = meOutside ? sorted.find((r) => r.id === s.id) : undefined;
   const rowHtml = (r: { id: string; total: number }) =>
-    `<li class="${r.id === s.id ? "me" : ""}"><span>${ranks.get(r.id)}. ${esc(cap(r.id))}${r.id === s.id ? " <small>(You)</small>" : ""}</span><strong>${r.total} pts</strong></li>`;
+    `<li class="${r.id === s.id ? "me" : ""}"><span>${ranks.get(r.id)}. ${esc(cap(r.id))}${r.id === s.id ? " <small>(You)</small>" : ""}${catchUpRowBadge(r.id, allScores[r.id])}</span><strong>${r.total} pts</strong></li>`;
   return panel(
     `<div class="peekHead"><span class="eyebrow">League snapshot</span><strong>${esc(gapLabel)}</strong></div>` +
       `<ol class="board peekBoard">${topFive.map(rowHtml).join("")}${meRow ? `<li class="peekBreak" aria-hidden="true"><span>···</span></li>` + rowHtml(meRow) : ""}</ol>` +
       btn("League", "Full standings & chart →", "quiet"),
   );
 }
-function picks() {
+function picks(isCatchUp = false) {
   let e = next(),
     allScores = scores(),
     points = allScores[s.id].total,
     rank =
       1 + Object.values(allScores).filter((row) => row.total > points).length,
     hasResults = visible().some((ep) => !!s.rs[ep.id]);
+  const cutoffMs = e && isCatchUp ? catchUpCutoff(e, s.eps) : null;
   const welcomeLine =
     "Welcome back, " +
     esc(cap(s.id)) +
@@ -1373,20 +1413,32 @@ function picks() {
         " · Episode " +
         e.id +
         " · " +
-        (e.final ? "Final" : chipRoundLabel(e.id, s.chipRefreshEps)),
-      homeStateHeading(e, old, d, cast.length, justGotResults),
+        (isCatchUp
+          ? "Catch-up"
+          : e.final
+            ? "Final"
+            : chipRoundLabel(e.id, s.chipRefreshEps)),
+      isCatchUp
+        ? `Catch-up picks · Episode ${e.id}`
+        : homeStateHeading(e, old, d, cast.length, justGotResults),
     ) +
-    freshnessBadge() +
-    sincePanel +
-    peekPanel +
-    (!old && !s.submitted[s.id] && !lsGet(guideKey())
-      ? `<div class="introStrip"><span>${esc(introText)}</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
-      : "") +
-    epWelcomeBanner(e) +
-    commissionerNote(e) +
-    `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>` +
-    catchUpPanel() +
-    (old && !d && editKey !== draftKey(e)
+    (isCatchUp
+      ? panel(
+          `<div class="eyebrow">Honour system</div><p>Only submit before watching Episode ${esc(e.id)}. Chips and Safe Passage are disabled. Your league host can approve this episode to count toward normal standings.</p>${btn("cancelCatchUp", "Back to seal", "quiet")}`,
+        )
+      : freshnessBadge() +
+        sincePanel +
+        peekPanel +
+        (!old && !s.submitted[s.id] && !lsGet(guideKey())
+          ? `<div class="introStrip"><span>${esc(introText)}</span><div class="row">${btn("help", "How it works", "quiet")}${btn("dismissIntro", "×", "quiet", "Dismiss introduction")}</div></div>`
+          : "") +
+        epWelcomeBanner(e) +
+        commissionerNote(e)) +
+    (isCatchUp && cutoffMs !== null
+      ? `<section class="deadline"><div class="row"><strong>Catch-up closes ${esc(fmtShareLock(cutoffMs))} UK</strong><span>${points} pts</span></div></section>`
+      : `<section class="deadline"><div class="row"><strong>Locks ${time(e)}</strong><span>${points} pts</span></div><div id="countdown" role="timer" aria-live="off"></div><details><summary>Episode schedule</summary>${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</details></section>`) +
+    (isCatchUp ? "" : catchUpPanel()) +
+    (!isCatchUp && old && !d && editKey !== draftKey(e)
       ? summary(e, old) + btn("puzzles", "Play today’s trials")
       : !cast.length && e.id !== "1"
         ? panel(
@@ -1394,7 +1446,7 @@ function picks() {
           )
         : `
  <form id="picks">
- <div class="draftNote" ${d || old ? "" : "hidden"}><small>${old ? "Your submitted picks count until you update them." : "Only submitted picks count."}</small> ${btn("discardDraft", old ? "Return to saved picks" : "Discard draft", "quiet")}</div>
+ <div class="draftNote" ${!isCatchUp && (d || old) ? "" : "hidden"}><small>${old ? "Your submitted picks count until you update them." : "Only submitted picks count."}</small> ${btn("discardDraft", old ? "Return to saved picks" : "Discard draft", "quiet")}</div>
  ${
    e.id === "1"
      ? tagPanel(
@@ -1465,7 +1517,7 @@ function picks() {
      : ""
  }
  ${
-   +e.id > 1 && !s.ps["1"]?.[s.id] && !visible().some((a) => s.ps[a.id]?.[s.id])
+   +e.id === 2 && !e.final && !s.ps["1"]?.[s.id] && !visible().some((a) => s.ps[a.id]?.[s.id])
      ? tagPanel(
          "Series",
          "late",
@@ -1565,7 +1617,11 @@ function picks() {
        )
      : e.noBan && e.closed
        ? ""
-       : tagPanel(
+       : isCatchUp
+         ? panel(
+             '<h2>Chips unavailable</h2><p>Chips and Safe Passage cannot be played on catch-up picks.</p>',
+           )
+         : tagPanel(
            "Chip",
            "chip",
            panel(
@@ -1594,7 +1650,7 @@ function picks() {
          )
  }
  ${tagPanel("Review", "review", panel('<div class="eyebrow">Final review</div><h2>Check your predictions</h2><div id="reviewBody"><p>Review your choices before sealing them.</p></div>'))}
- <div class="savebar"><small id="picked"></small>${submit(old ? "Update picks" : "Save picks")}</div><p>You can edit until the lock.${e.noBan && e.closed ? "" : " A void pick returns its chip."}</p></form>`)
+ <div class="savebar"><small id="picked"></small>${submit(old ? (isCatchUp ? "Update catch-up picks" : "Update picks") : isCatchUp ? "Save catch-up picks" : "Save picks")}</div><p>${isCatchUp ? "You can edit catch-up picks until 1 hour before the next episode, before breaking the seal." : `You can edit until the lock.${e.noBan && e.closed ? "" : " A void pick returns its chip."}`}</p></form>`)
   );
 }
 // Keep all panels mounted so going back preserves every field.
@@ -1776,10 +1832,23 @@ function seal() {
         esc(exits[0]) +
         " left in this episode.</p>"
       : "";
+  const myPick = s.ps[curEp.id]?.[s.id];
+  const eligibleCatchUp = canSubmitCatchUp(curEp);
+  const cutoffMs = eligibleCatchUp ? catchUpCutoff(curEp, s.eps) : null;
+  const catchUpOffer =
+    eligibleCatchUp && cutoffMs !== null
+      ? `<div class="catchUpOffer">${
+          myPick?.catchUp
+            ? `<p><small>Catch-up picks sealed ✓ Break the seal after watching. You can edit until ${esc(fmtShareLock(cutoffMs))} UK.</small></p>${btn("openCatchUp", "Edit catch-up picks", "quiet")}`
+            : `<p><small>Haven’t watched Episode ${esc(curEp.id)} yet? Honour system · closes ${esc(fmtShareLock(cutoffMs))} UK (no chips or Safe Passage).</small></p>${btn("openCatchUp", "Submit catch-up picks")}`
+        }</div>`
+      : myPick?.catchUp
+        ? `<div class="catchUpOffer"><p><small>Catch-up picks sealed ✓ Break the seal after watching.</small></p></div>`
+        : "";
   return (
     '<div class="sealed">' +
     panel(`<div class="envelope"><div class="seal">♜</div></div><h1>${esc(sealTitle)}</h1><p>${sealSub}</p>${hint}
- ${hasChallenge && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left (first name works)", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}`) +
+ ${hasChallenge && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left (first name works)", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}${catchUpOffer}`) +
     (aired() - s.seen > 1 ? btn("catchup", "I’m fully caught up") : "") +
     (closedGames() ? "" : btn("Games", "Play daily games")) +
     "</div>"
@@ -1798,18 +1867,19 @@ function gameRankings() {
     `<button data-act="period:${key}" aria-pressed="${key===field}">${label}</button>`).join("")}</div>` : "";
   return `<section id="gameRanks">${tabs}${hasResults ? ranking(field, gamePeriods[field]) : "<p>No scores yet for this period.</p>"}</section>`;
 }
-function ranking(field: string, title: string) {
+function ranking(field: string, title: string, extraHead = "") {
   let all = scores();
   const tag = field === "total" ? "h1" : "h2";
   return panel(
     `<${tag}>` +
       title +
       `</${tag}>` +
+      extraHead +
       Object.keys(all)
         .sort((a, b) => (all[b] as any)[field] - (all[a] as any)[field])
         .map(
-          (i, n) =>
-            `<div class="row line"><span>${1 + Object.values(all).filter((o: any) => o[field] > (all[i] as any)[field]).length}.　${badge(i)}</span><strong>${(all[i] as any)[field]} pts</strong></div>`,
+          (i) =>
+            `<div class="row line"><span>${1 + Object.values(all).filter((o: any) => o[field] > (all[i] as any)[field]).length}.　${badge(i)}${field === "total" ? catchUpRowBadge(i, all[i]) : ""}</span><strong>${(all[i] as any)[field]} pts</strong></div>`,
         )
         .join(""),
   );
@@ -1913,16 +1983,11 @@ function pointsSourceBar(
       : "";
   return bar + legend + note;
 }
-function groupedBreakdown(
-  lines: { round: string; label: string; value: number }[],
-) {
+function groupedBreakdown(lines: ScoreLine[]) {
   if (!lines.length) {
     return "<p>Each pick, chip and bonus will appear here when scored.</p>";
   }
-  const groups = new Map<
-    string,
-    { round: string; items: { round: string; label: string; value: number }[] }
-  >();
+  const groups = new Map<string, { round: string; items: ScoreLine[] }>();
   for (const l of lines) {
     const g = groups.get(l.round) || { round: l.round, items: [] };
     g.items.push(l);
@@ -1955,7 +2020,12 @@ function groupedBreakdown(
       const hasLone = items.some((x) => x.label.startsWith("Lone Wolf"));
       const capped = hasSweep && hasLone && bmTotal === 60;
       const title = /^\d+$/.test(k) ? `Episode ${k}` : k;
-      return `<details${isLatestEp ? " open" : ""}><summary><span>${esc(title)}${capped ? ' <span class="modTag">Clean Sweep cap</span>' : ""}</span><strong>${sum > 0 ? "+" : ""}${sum} pts</strong></summary>${items
+      const isCatchUpEp = items.some((x) => x.catchUp);
+      const isApprovedEp = items.some((x) => x.approved);
+      const catchUpPill = isCatchUpEp
+        ? ` <span class="modTag${isApprovedEp ? " catchUpApproved" : ""}">${isApprovedEp ? "Catch-up · Approved" : "Catch-up"}</span>`
+        : "";
+      return `<details${isLatestEp ? " open" : ""}><summary><span>${esc(title)}${catchUpPill}${capped ? ' <span class="modTag">Clean Sweep cap</span>' : ""}</span><strong>${sum > 0 ? "+" : ""}${sum} pts</strong></summary>${items
         .map((x) => {
           const tag = modTagForLine(x.label);
           return `<div class="row line"><span>${esc(x.label)}${tag ? ` <span class="modTag">${esc(tag)}</span>` : ""}</span><strong>${x.value > 0 ? "+" : ""}${x.value}</strong></div>`;
@@ -2235,12 +2305,16 @@ function league() {
           `<div class="championBanner"><div class="eyebrow">🏆 Series Champion${champions.length > 1 ? "s" : ""}</div><h2>${esc(champions.map(cap).join(" & "))}</h2><p><strong>${topTotal} pts</strong> · Crowned at the Final Round Table</p></div>`,
         )
       : "";
+  const catchUpToggle = hasUnapprovedCatchUp()
+    ? `<div class="modeSwitch catchUpToggle" role="group" aria-label="Standings mode"><button type="button" class="pill${!showCatchUp ? " active" : ""}" data-act="catchUpView:strict" aria-pressed="${!showCatchUp}">Strict</button><button type="button" class="pill${showCatchUp ? " active" : ""}" data-act="catchUpView:all" aria-pressed="${showCatchUp}">Include catch-up</button></div>`
+    : "";
   return (
     championBanner +
     ranking(
       "total",
       "League standings · " +
         (s.seen ? "after Episode " + s.seen : "before Episode 1"),
+      catchUpToggle,
     ) +
     freshnessBadge() +
     chartPanel(all) +
@@ -2356,14 +2430,34 @@ function league() {
           s.players
             .map((i) => {
               let p = s.ps[e.id]?.[i];
-              return p
-                ? '<div class="line">' +
-                    badge(i) +
-                    "　<strong>" +
-                    (r
-                      ? linesFor(i, e).reduce((t, l) => t + l.value, 0)
-                      : "…") +
-                    " pts</strong><br>" +
+              if (!p) return "";
+              const approved = isCatchUpApproved(e.id, i);
+              const excluded = !!p.catchUp && !approved && !showCatchUp;
+              const pill = p.catchUp
+                ? ` <span class="modTag${approved ? " catchUpApproved" : ""}">${approved ? "Catch-up · Approved" : "Catch-up"}</span>`
+                : "";
+              const approveBtn =
+                p.catchUp && s.admin
+                  ? " " +
+                    btn(
+                      `toggleApprove:${e.id}|${i}`,
+                      approved ? "Revoke approval" : "Approve",
+                      "quiet",
+                    )
+                  : "";
+              return (
+                '<div class="line">' +
+                badge(i) +
+                pill +
+                "　<strong>" +
+                (excluded
+                  ? "Excluded (strict)"
+                  : r
+                    ? linesFor(i, e).reduce((t, l) => t + l.value, 0) + " pts"
+                    : "…") +
+                "</strong>" +
+                approveBtn +
+                "<br>" +
                     esc(
                       [
                         p.ban && "Banished " + p.ban,
@@ -2408,13 +2502,13 @@ function league() {
                         .filter(Boolean)
                         .join(" · "),
                     ) +
-                    (r
+                    (r && !excluded
                       ? "<details><summary>How this scored</summary>" +
                         breakdown(linesFor(i, e)) +
                         "</details>"
                       : "") +
                     "</div>"
-                : "";
+              );
             })
             .join("") +
           "</details>"
@@ -2620,37 +2714,66 @@ function admin() {
           (p) => s.submitted[p] === nextEp.id || s.ps[nextEp.id]?.[p],
         ).length
       : 0;
-    sectionBody = panel(
-      `<h2>${esc(s.leagueName)}</h2>
+    const catchUpItems = visible().flatMap((ep) =>
+      s.players
+        .filter((pid) => s.ps[ep.id]?.[pid]?.catchUp)
+        .map((pid) => ({
+          epId: ep.id,
+          pid,
+          approved: isCatchUpApproved(ep.id, pid),
+        })),
+    );
+    const honourPanel = panel(
+      `<h2>Catch-up honour system</h2>` +
+        `<p>Let players who missed a live lock submit blind picks up to 1 hour before the next episode (closed in Final week). Chips and Safe Passage are disabled. Main standings stay strict unless you approve a pick below.</p>` +
+        `<div class="chips">${btn("toggleHonour", s.honourCatchUp ? "Disable catch-up picks" : "Enable catch-up picks", s.honourCatchUp ? "" : "primary")}</div>` +
+        `<small>Status: <strong>${s.honourCatchUp ? "Enabled" : "Off (strict live lock only)"}</strong></small>`,
+    );
+    const approvalsPanel = catchUpItems.length
+      ? panel(
+          `<h2>Catch-up approvals</h2><p><small>Approve an episode when a player had a genuine reason to watch late so it counts toward strict standings.</small></p>` +
+            catchUpItems
+              .map(
+                (item) =>
+                  `<div class="row line"><span>Ep ${esc(item.epId)} · ${badge(item.pid)} <span class="modTag${item.approved ? " catchUpApproved" : ""}">${item.approved ? "Approved" : "Pending"}</span></span>${btn(`toggleApprove:${item.epId}|${item.pid}`, item.approved ? "Revoke" : "Approve", item.approved ? "quiet" : "primary")}</div>`,
+              )
+              .join(""),
+        )
+      : "";
+    sectionBody =
+      panel(
+        `<h2>${esc(s.leagueName)}</h2>
         <small>Roster synced · <span id="syncTime">${synced || "Connecting…"}</span></small>
         <p>${s.players.length} member${s.players.length === 1 ? "" : "s"}${nextEp ? ` · <strong>${submittedCount} of ${s.players.length}</strong> submitted for Episode ${nextEp.id}` : ""}</p>
         <div class="chips">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("remind", "Copy reminder for pending players", "quiet")}</div>` +
-        s.players
-          .map((i) => {
-            const ready = nextEp
-              ? s.submitted[i] === nextEp.id || !!s.ps[nextEp.id]?.[i]
-              : false;
-            const isMe = i === s.id;
-            return (
-              '<div class="row line"><span>' +
-              badge(i) +
-              (isMe ? " <small>(You)</small>" : "") +
-              (nextEp
-                ? ' <span class="statusPill ' +
-                  (ready ? "ready" : "waiting") +
-                  '">' +
-                  (ready ? "Submitted ✓" : "Pending") +
-                  "</span>"
-                : "") +
-              "</span><span>" +
-              (!isMe
-                ? btn("remove:" + i, "Remove", "quiet", "Remove " + cap(i))
-                : "") +
-              "</span></div>"
-            );
-          })
-          .join(""),
-    );
+          s.players
+            .map((i) => {
+              const ready = nextEp
+                ? s.submitted[i] === nextEp.id || !!s.ps[nextEp.id]?.[i]
+                : false;
+              const isMe = i === s.id;
+              return (
+                '<div class="row line"><span>' +
+                badge(i) +
+                (isMe ? " <small>(You)</small>" : "") +
+                (nextEp
+                  ? ' <span class="statusPill ' +
+                    (ready ? "ready" : "waiting") +
+                    '">' +
+                    (ready ? "Submitted ✓" : "Pending") +
+                    "</span>"
+                  : "") +
+                "</span><span>" +
+                (!isMe
+                  ? btn("remove:" + i, "Remove", "quiet", "Remove " + cap(i))
+                  : "") +
+                "</span></div>"
+              );
+            })
+            .join(""),
+      ) +
+      honourPanel +
+      approvalsPanel;
   } else if (adminTab === "Episodes") {
     const refreshEps = normalizeChipRefreshEps(s.chipRefreshEps);
     const roundRanges: string[] = [];
@@ -3101,8 +3224,12 @@ function draw() {
   }
   if (sealed()) {
     editing = false;
+    if (!canSubmitCatchUp(next())) catchUpMode = false;
     if (page !== "Games") page = "Picks";
+  } else {
+    catchUpMode = false;
   }
+  const activeCatchUp = sealed() && catchUpMode && page === "Picks" && canSubmitCatchUp(next());
   document.title = `${page} · ${s.leagueName && s.leagueName !== "Trust No One" ? s.leagueName + " · " : ""}Trust No One`;
   let tabs = sealed()
     ? ["Picks", "Games"]
@@ -3135,8 +3262,10 @@ function draw() {
           (rooms!.inRoom()
             ? ""
             : gameRankings())
-      : sealed()
-        ? seal()
+      : activeCatchUp
+        ? picks(true)
+        : sealed()
+          ? seal()
         : page === "Picks"
           ? picks()
           : page === "League"
@@ -3615,6 +3744,53 @@ async function action(a: string) {
     gamePeriod = v as keyof typeof gamePeriods;
     document.getElementById("gameRanks")!.outerHTML = gameRankings();
     document.querySelector<HTMLButtonElement>(".gamePeriods [aria-pressed=true]")?.focus({preventScroll:true});
+    return;
+  }
+  if (cmd === "openCatchUp") {
+    if (!canSubmitCatchUp(next())) return render();
+    catchUpMode = true;
+    page = "Picks";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (cmd === "cancelCatchUp") {
+    catchUpMode = false;
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (cmd === "catchUpView") {
+    showCatchUp = v === "all";
+    render();
+    return;
+  }
+  if (cmd === "toggleHonour" && s.admin) {
+    const nextVal = !s.honourCatchUp;
+    if (cloud) await cloud.setHonourCatchUp(nextVal, s.leagueId);
+    s.honourCatchUp = nextVal;
+    toast(
+      nextVal
+        ? "Catch-up honour system enabled."
+        : "Catch-up honour system disabled.",
+    );
+    render();
+    return;
+  }
+  if (cmd === "toggleApprove" && s.admin) {
+    const [epId, pid] = (v || "").split("|");
+    if (!epId || !pid) return;
+    const nextVal = !isCatchUpApproved(epId, pid);
+    if (cloud) await cloud.setCatchUpApproval(epId, pid, nextVal, s.leagueId);
+    s.approvals ??= {};
+    if (nextVal) (s.approvals[epId] ??= {})[pid] = true;
+    else delete s.approvals[epId]?.[pid];
+    toast(
+      nextVal
+        ? `Approved ${cap(pid)}’s Episode ${epId} catch-up pick.`
+        : `Revoked approval for ${cap(pid)}’s Episode ${epId} catch-up pick.`,
+    );
+    render();
     return;
   }
   if (cmd === "editPicks" || cmd === "discardDraft") {
@@ -4399,7 +4575,8 @@ async function form(f: HTMLFormElement) {
   }
   if (f.getAttribute("id") === "picks") {
     let e = next();
-    if (!e || e.id !== f.dataset.episode || sealed())
+    const isCatchUp = sealed() && catchUpMode && canSubmitCatchUp(e);
+    if (!e || e.id !== f.dataset.episode || (sealed() && !isCatchUp))
       throw Error("The deadline has passed.");
     if (pending && cloud) {
       const fingerprint = () =>
@@ -4412,13 +4589,14 @@ async function form(f: HTMLFormElement) {
           next()?.closed,
           next()?.final,
           next() && lock(next()),
+          s.honourCatchUp,
           remaining(),
           s.rs,
           basePicks(e),
           s.players.includes(d.rival),
         ]);
       const prior = fingerprint();
-      remember(f);
+      if (!isCatchUp) remember(f);
       pending = false;
       try {
         await refresh();
@@ -4426,7 +4604,12 @@ async function form(f: HTMLFormElement) {
         pending = true;
         throw err;
       }
-      if (!s.id || sealed() || prior !== fingerprint() || pending) {
+      if (
+        !s.id ||
+        (sealed() && !(isCatchUp && canSubmitCatchUp(next()))) ||
+        prior !== fingerprint() ||
+        pending
+      ) {
         scrollTo(0, 0);
         return toast("League updated. Review your draft and save again.");
       }
@@ -4446,9 +4629,13 @@ async function form(f: HTMLFormElement) {
       offer: d.offer || "",
       shield: e.id !== "1" && !e.final ? d.shield || "" : "",
       extra: d.extra || "",
-      rival: e.final ? "" : d.rival || "",
-      chip: e.final || (e.noBan && e.closed) ? "" : d.chip || "",
-      personalShield: e.final || (e.noBan && e.closed) ? false : Boolean(d.personalShield),
+      rival: e.final || isCatchUp ? "" : d.rival || "",
+      chip: e.final || isCatchUp || (e.noBan && e.closed) ? "" : d.chip || "",
+      personalShield:
+        e.final || isCatchUp || (e.noBan && e.closed)
+          ? false
+          : Boolean(d.personalShield),
+      ...(isCatchUp ? { catchUp: true } : {}),
       side: d.side || "Faithful",
       target: e.closed ? "ban" : e.noBan ? "kill" : d.target || "ban",
       stake: +d.stake || 0,
@@ -4512,6 +4699,7 @@ async function form(f: HTMLFormElement) {
           s.ps[e.id]?.[s.id],
           s.leagueId,
           s.chipRefreshEps,
+          isCatchUp,
         );
       } finally {
         f.inert = false;
@@ -4523,12 +4711,17 @@ async function form(f: HTMLFormElement) {
     s.submitted[s.id] = e.id;
     lsSet(guideKey(), "1");
     editing = false;
+    catchUpMode = false;
     clearDraft(e);
     sfx("save");
     render();
     app.querySelector(".receipt")?.classList.add("justSaved");
     scrollTo(0, 0);
-    toast(`Predictions sealed ✓ You can edit until ${fmtLockTime(lock(e))}.`);
+    toast(
+      isCatchUp
+        ? "Catch-up picks sealed ✓ Break the seal after watching."
+        : `Predictions sealed ✓ You can edit until ${fmtLockTime(lock(e))}.`,
+    );
     return;
   }
   if (f.getAttribute("id") === "chipSettings") {

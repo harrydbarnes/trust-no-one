@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tally, week, refund, refundShield, SHIELD_KEY } from "./engine.ts";
+import {
+  tally,
+  week,
+  refund,
+  refundShield,
+  SHIELD_KEY,
+  canCatchUp,
+  catchUpCutoff,
+  isFinalWeek,
+} from "./engine.ts";
 const p = {
   ban: "A",
   kill: "B",
@@ -462,20 +471,93 @@ test("per-episode twists score live, never spoil earlier views, survive Chalice,
   assert.equal(after5.yesAll.pre, 22); // 12 twists + 10 removed
   assert.equal(after5.noAll.pre, 16); // 6 (secretPair + anyRecruit) + 10 removed
 });
-test("late arrivals keep their first removal estimate at half value", () => {
+test("late arrivals keep their first removal estimate at half value only before Episode 3", () => {
   const scores = tally(
-    ["a", "b"],
-    [{ id: "2" }, { id: "3", final: true }],
+    ["a", "b", "c", "d"],
+    [
+      { id: "2", date: "2027-01-02" },
+      { id: "3", date: "2027-01-06" },
+      { id: "4", date: "2027-01-08", final: true },
+    ],
     {
       2: { a: { ...miss, removed: 5 }, b: miss },
-      3: { a: { ...miss, removed: 0 } },
+      3: { a: { ...miss, removed: 0 }, c: { ...miss, removed: 5 } },
+      4: { d: { ...miss, removed: 5 } },
     },
-    { 2: r, 3: r },
+    { 2: r, 3: r, 4: r },
     [],
     "2027-01-12",
   );
   assert.equal(scores.a.pre, 5);
   assert.equal(scores.b.pre, 2);
+  assert.equal(scores.c.pre, 0);
+  assert.equal(scores.d.pre, 0);
+});
+test("catch-up window, strict standings, toggle, approvals, and Lone Wolf isolation", () => {
+  const eps = [
+    { id: "1", date: "2027-01-01", final: false, closed: true, noBan: true },
+    { id: "2", date: "2027-01-02", final: false, closed: false, noBan: false },
+    { id: "3", date: "2027-01-06", final: false, closed: false, noBan: false },
+    { id: "4", date: "2027-01-07", final: false, closed: false, noBan: false },
+    { id: "5", date: "2027-01-08", final: true, closed: true, noBan: false },
+  ];
+  assert.equal(isFinalWeek(eps[1], eps), false);
+  assert.equal(isFinalWeek(eps[2], eps), true);
+  assert.equal(isFinalWeek(eps[4], eps), true);
+  assert.equal(catchUpCutoff(eps[1], eps), Date.parse("2027-01-06T19:00:00Z"));
+  assert.equal(catchUpCutoff(eps[2], eps), null);
+  assert.equal(canCatchUp(eps[1], eps, Date.parse("2027-01-02T20:30:00Z"), true), true);
+  assert.equal(canCatchUp(eps[1], eps, Date.parse("2027-01-06T18:59:59Z"), true), true);
+  assert.equal(canCatchUp(eps[1], eps, Date.parse("2027-01-06T19:00:00Z"), true), false);
+  assert.equal(canCatchUp(eps[1], eps, Date.parse("2027-01-02T20:30:00Z"), false), false);
+
+  const ep2 = [eps[1]];
+  const ps2 = {
+    2: {
+      live: { ...p, offer: "" },
+      other1: miss,
+      other2: miss,
+      late: { ...p, offer: "", catchUp: true },
+    },
+  };
+  const rs2 = { 2: { ...r, offer: [] } };
+  // Strict mode ignores unapproved catch-up pick and protects live Lone Wolf bonus (only 1 of 3 active!)
+  const strict = tally(["live", "other1", "other2", "late"], ep2, ps2, rs2, [], "2027-01-03");
+  assert.equal(strict.live.total, 30);
+  assert.equal(strict.late.total, 0);
+  assert.equal(strict.late.n, 0);
+  assert.equal(strict.late.catchUpPts, 0);
+  // Toggle on includes catch-up pick (and tags points/lines)
+  const withCatchUp = tally(
+    ["live", "other1", "other2", "late"],
+    ep2,
+    ps2,
+    rs2,
+    [],
+    "2027-01-03",
+    [],
+    { includeCatchUp: true },
+  );
+  assert.equal(withCatchUp.live.total, 20);
+  assert.equal(withCatchUp.late.total, 20);
+  assert.equal(withCatchUp.late.catchUpPts, 20);
+  assert.deepEqual(withCatchUp.late.catchUpEps, ["2"]);
+  assert.equal(withCatchUp.late.lines.every((l) => l.catchUp && !l.approved), true);
+  // Admin approval promotes late pick into strict standings with approved metadata
+  const approved = tally(
+    ["live", "other1", "other2", "late"],
+    ep2,
+    ps2,
+    rs2,
+    [],
+    "2027-01-03",
+    [],
+    { approvals: { 2: { late: true } } },
+  );
+  assert.equal(approved.late.total, 20);
+  assert.equal(approved.late.catchUpApprovedPts, 20);
+  assert.deepEqual(approved.late.catchUpApprovedEps, ["2"]);
+  assert.equal(approved.late.lines.every((l) => l.catchUp && l.approved), true);
 });
 test("targeted poisoned chalice halves positive episode totals (capped at 15 lost, rounded in victim's favour) and leaves untargeted players and negatives untouched", () => {
   const a = score({
@@ -554,9 +636,11 @@ test("Chalice and Safe Passage saved on an episode later marked Final have no ef
     [],
     "2027-01-23",
   );
-  // No halving, no shield lines, both score normal 20 for Ep 12 (+5 late-arrival removed estimate = 25 total)
+  // No halving, no shield lines, both score normal 20 for Ep 12 (no late-arrival removed estimate on Final)
   assert.equal(res.a.log["12"], 20);
   assert.equal(res.b.log["12"], 20);
+  assert.equal(res.a.pre, 0);
+  assert.equal(res.b.pre, 0);
   assert.equal(res.b.lines.some((l) => l.label.includes("Chalice") || l.label.includes("Safe Passage")), false);
   // Does not count as used (refund/refundShield return true for Final)
   assert.equal(refund(ch, r, finalEp, ["a", "b"]), true);

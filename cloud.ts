@@ -20,6 +20,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  deleteDoc,
   setDoc,
   updateDoc,
   writeBatch,
@@ -582,7 +583,7 @@ export async function load(target: any, onHistoryReady?: () => void) {
       return false;
     }
   }
-  const [members, eps, cast, settings, cfg, seriesAdmin, leagueDoc, hostDoc] =
+  const [members, eps, cast, settings, cfg, seriesAdmin, leagueDoc, hostDoc, catchUpDocs] =
     await Promise.all([
       list(scope(leagueId, "players")),
       list("episodes"),
@@ -594,7 +595,14 @@ export async function load(target: any, onHistoryReady?: () => void) {
       leagueId
         ? read("leagues/" + leagueId + "/hosts/" + uid)
         : Promise.resolve(undefined),
+      list(scope(leagueId, "catchup")).catch(() => ({} as Record<string, any>)),
     ]);
+  const approvals: Record<string, Record<string, boolean>> = {};
+  for (const row of Object.values<any>(catchUpDocs || {})) {
+    if (row?.approved && row.ep && row.player) {
+      (approvals[row.ep] ??= {})[row.player] = true;
+    }
+  }
   if (members[id]?.uid !== uid) {
     await logout();
     return false;
@@ -625,6 +633,10 @@ export async function load(target: any, onHistoryReady?: () => void) {
     cast: cast?.names || [],
     castSeats: cast?.seats || [],
     chipRefreshEps: normalizeChipRefreshEps(settings?.chipRefreshEps),
+    honourCatchUp: !!(leagueId
+      ? leagueDoc?.honourCatchUp
+      : cfg?.honourCatchUp),
+    approvals,
     players: Object.keys(members).filter((i) => members[i].uid !== null),
     late: Object.keys(members).filter(
       (i) =>
@@ -770,21 +782,23 @@ export async function save(
   old?: PickRow,
   leagueId = "",
   refreshEps: number[] = DEFAULT_CHIP_REFRESH_EPS,
+  catchUp = false,
 ) {
   let w = writeBatch(db),
     prefix = scope(leagueId, "episodes/" + e.id),
-    chip = e.final ? "" : p.chip,
-    rival = e.final ? "" : p.rival,
-    shield = e.final ? false : !!p.personalShield,
+    chip = e.final || catchUp ? "" : p.chip,
+    rival = e.final || catchUp ? "" : p.rival,
+    shield = e.final || catchUp ? false : !!p.personalShield,
     hidden = chip === chips[4],
     ledger = scope(leagueId, "players/" + i + "/chips/");
   let token = chip && !hidden ? key(e, chip, refreshEps) : "";
-  const { personalShield: _omitShield, ...pickDoc } = p;
+  const { personalShield: _omitShield, catchUp: _omitCatchUp, ...pickDoc } = p;
   w.set(ref(prefix + "/picks/" + i), {
     ...pickDoc,
     chip: hidden ? "" : chip,
     rival: hidden ? "" : rival,
     token,
+    ...(catchUp ? { catchUp: true } : {}),
   });
   w.set(ref(prefix + "/hidden/" + i), {
     active: hidden,
@@ -792,13 +806,32 @@ export async function save(
     shield,
   });
   w.update(ref(scope(leagueId, "players/" + i)), { submittedEp: e.id });
-  if (old?.chip && old.chip !== chip)
-    w.delete(ref(ledger + key(e, old.chip, refreshEps)));
-  if (chip) w.set(ref(ledger + key(e, chip, refreshEps)), { e: e.id });
-  if (old?.personalShield && !shield) w.delete(ref(ledger + SHIELD_KEY));
-  if (shield) w.set(ref(ledger + SHIELD_KEY), { e: e.id });
+  if (!catchUp) {
+    if (old?.chip && old.chip !== chip)
+      w.delete(ref(ledger + key(e, old.chip, refreshEps)));
+    if (chip) w.set(ref(ledger + key(e, chip, refreshEps)), { e: e.id });
+    if (old?.personalShield && !shield) w.delete(ref(ledger + SHIELD_KEY));
+    if (shield) w.set(ref(ledger + SHIELD_KEY), { e: e.id });
+  }
   await w.commit();
 }
+
+export const setHonourCatchUp = (enabled: boolean, leagueId = "") =>
+  updateDoc(ref(leagueId ? "leagues/" + leagueId : "config/private"), {
+    honourCatchUp: enabled,
+  });
+
+export const setCatchUpApproval = (
+  epId: string,
+  playerId: string,
+  approved: boolean,
+  leagueId = "",
+) => {
+  const path = scope(leagueId, "catchup/" + epId + "_" + playerId);
+  return approved
+    ? setDoc(ref(path), { ep: epId, player: playerId, approved: true })
+    : deleteDoc(ref(path));
+};
 
 export const seen = (id: string, n: number, leagueId = "") =>
   updateDoc(ref(scope(leagueId, "players/" + id)), { seen: n });
@@ -981,7 +1014,7 @@ export function observe(
         : name === "config/settings"
           ? normalizeChipRefreshEps(s.chipRefreshEps)
           : name === "config/private" || name === "leagues/" + leagueId
-            ? s.code
+            ? [s.code, !!s.honourCatchUp]
             : s.rs[name.split("/")[1]],
     );
     stops.push(
@@ -997,7 +1030,7 @@ export function observe(
                 : name === "config/settings"
                   ? normalizeChipRefreshEps(x.data()?.chipRefreshEps)
                   : name === "config/private" || name === "leagues/" + leagueId
-                    ? x.data()?.code
+                    ? [x.data()?.code || "", !!x.data()?.honourCatchUp]
                     : x.data(),
             );
           }
@@ -1006,6 +1039,33 @@ export function observe(
       ),
     );
   }
+  const initialApprovals = Object.entries<Record<string, boolean>>(
+    s.approvals || {},
+  )
+    .flatMap(([epId, map]) =>
+      Object.entries(map)
+        .filter(([, v]) => v)
+        .map(([pid]) => epId + "_" + pid),
+    )
+    .sort();
+  const checkApprovals = compare(initialApprovals);
+  stops.push(
+    onSnapshot(
+      collection(db, scope(leagueId, "catchup")),
+      options,
+      (x) => {
+        if (!x.metadata.fromCache && !x.metadata.hasPendingWrites) {
+          onSync?.();
+          const ids = x.docs
+            .filter((d) => d.data().approved)
+            .map((d) => `${d.data().ep}_${d.data().player}`)
+            .sort();
+          checkApprovals(ids);
+        }
+      },
+      () => {},
+    ),
+  );
   stops.push(
     onSnapshot(
       collection(db, scope(leagueId, "games/" + today + "/scores")),

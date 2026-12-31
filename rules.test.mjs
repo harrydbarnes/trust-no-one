@@ -1445,3 +1445,110 @@ test("optional shield pick field is validated by episode type and cast membershi
     await env.cleanup();
   }
 });
+
+test("catch-up honour system enforces 1h cutoff, blocks chips/shields/overwrites, and gates approvals", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.clearFirestore();
+    const adminDb = env.authenticatedContext("adm").firestore();
+    const hostDb = env.authenticatedContext("host").firestore();
+    const playerDb = env.authenticatedContext("plr").firestore();
+    const otherDb = env.authenticatedContext("oth").firestore();
+    const past = new Date(Date.now() - 3600000);
+    const soon = new Date(Date.now() + 30 * 60 * 1000); // within 1h of next ep -> closed!
+    const later = new Date(Date.now() + 2 * 3600 * 1000); // > 1h before next ep -> open!
+    const wayLater = new Date(Date.now() + 24 * 3600 * 1000);
+
+    await env.withSecurityRulesDisabled(async (c) => {
+      const d = c.firestore();
+      await setDoc(doc(d, "admins/adm"), { ok: true });
+      await setDoc(doc(d, "config/cast"), { names: ["Ada", "Bea", "Cal", "Dion"] });
+      await setDoc(doc(d, "config/private"), { code: "legacy-code-1234", honourCatchUp: false });
+      await setDoc(doc(d, "episodes/1"), { lock: past, final: false, closed: false });
+      await setDoc(doc(d, "episodes/2"), { lock: later, final: false, closed: false });
+      await setDoc(doc(d, "episodes/3"), { lock: wayLater, final: true, closed: true });
+      await setDoc(doc(d, "results/1"), { ban: ["Ada"], kill: ["Bea"] });
+      await setDoc(doc(d, "players/plr"), { uid: "plr", seen: 0 });
+      await setDoc(doc(d, "players/oth"), { uid: "oth", seen: 0 });
+      await setDoc(doc(d, "accounts/plr"), { id: "plr", code: "legacy-code-1234" });
+      await setDoc(doc(d, "accounts/oth"), { id: "oth", code: "legacy-code-1234" });
+      await setDoc(doc(d, "leagues/l1"), {
+        name: "Honour League",
+        code: "league-code-1234",
+        hostUid: "host",
+        hostName: "host",
+        created: new Date(),
+        honourCatchUp: true,
+      });
+      await setDoc(doc(d, "leagues/l1/hosts/host"), { role: "host" });
+      await setDoc(doc(d, "leagues/l1/players/host"), { uid: "host", seen: 0 });
+      await setDoc(doc(d, "leagues/l1/players/plr"), { uid: "plr", seen: 0 });
+    });
+
+    const basePick = (overrides = {}) => ({
+      ban: "Ada",
+      kill: "Bea",
+      offer: "",
+      original: ["Ada", "Bea", "Cal"],
+      removed: 2,
+      count: 3,
+      chip: "",
+      target: "ban",
+      token: "",
+      last: [],
+      stake: 0,
+      side: "Faithful",
+      ...overrides,
+    });
+    const batchPick = (db, prefix, p, hidden = { active: false, shield: false, target: "" }) => {
+      const w = writeBatch(db);
+      w.set(doc(db, `${prefix}/picks/plr`), p);
+      w.set(doc(db, `${prefix}/hidden/plr`), hidden);
+      return w.commit();
+    };
+
+    // Legacy disabled -> rejected
+    await assertFails(batchPick(playerDb, "episodes/1", basePick({ catchUp: true })));
+    // Enable legacy honourCatchUp
+    await assertSucceeds(updateDoc(doc(adminDb, "config/private"), { honourCatchUp: true }));
+    // Must mark catchUp: true after lock, no chips, no Safe Passage
+    await assertFails(batchPick(playerDb, "episodes/1", basePick({ catchUp: false })));
+    await assertFails(batchPick(playerDb, "episodes/1", basePick({ catchUp: true, chip: "Dagger", token: "A0" })));
+    await assertFails(batchPick(playerDb, "episodes/1", basePick({ catchUp: true }), { active: false, shield: true, target: "" }));
+    // Results remain spoiler-protected while seen == 0
+    await assertFails(getDoc(doc(playerDb, "results/1")));
+    // Valid catch-up pick succeeds, and can be updated while still catchUp
+    await assertSucceeds(batchPick(playerDb, "episodes/1", basePick({ catchUp: true })));
+    await assertSucceeds(batchPick(playerDb, "episodes/1", basePick({ catchUp: true, ban: "Cal" })));
+    // Cannot overwrite an on-time pick during catch-up
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), "episodes/1/picks/plr"), basePick());
+    });
+    await assertFails(batchPick(playerDb, "episodes/1", basePick({ catchUp: true, ban: "Dion" })));
+
+    // Within 1 hour of Episode 2 -> catch-up closed
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), "episodes/2"), { lock: soon, final: false, closed: false });
+    });
+    await assertFails(batchPick(playerDb, "leagues/l1/episodes/1", basePick({ catchUp: true })));
+
+    // Reopen Episode 2 (> 1h away) -> multi-league catch-up works, Final blocked
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), "episodes/2"), { lock: later, final: false, closed: false });
+    });
+    await assertSucceeds(batchPick(playerDb, "leagues/l1/episodes/1", basePick({ catchUp: true })));
+    // Non-host cannot approve catch-up; host and admin can
+    await assertFails(setDoc(doc(playerDb, "leagues/l1/catchup/1_plr"), { ep: "1", player: "plr", approved: true }));
+    await assertSucceeds(setDoc(doc(hostDb, "leagues/l1/catchup/1_plr"), { ep: "1", player: "plr", approved: true }));
+    await assertSucceeds(setDoc(doc(adminDb, "catchup/1_plr"), { ep: "1", player: "plr", approved: true }));
+    await assertFails(setDoc(doc(otherDb, "catchup/1_plr"), { ep: "1", player: "plr", approved: true }));
+    // Non-host cannot toggle honourCatchUp on league; host can
+    await assertFails(updateDoc(doc(playerDb, "leagues/l1"), { honourCatchUp: false }));
+    await assertSucceeds(updateDoc(doc(hostDb, "leagues/l1"), { honourCatchUp: false }));
+  } finally {
+    await env.cleanup();
+  }
+});

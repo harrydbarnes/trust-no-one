@@ -68,6 +68,18 @@ export type PickRow = {
   shieldBlock?: string;
   secretTraitor?: string;
   dice?: number[];
+  catchUp?: boolean;
+};
+export type TallyOptions = {
+  includeCatchUp?: boolean;
+  approvals?: Record<string, Record<string, boolean>>;
+};
+export type ScoreLine = {
+  round: string;
+  label: string;
+  value: number;
+  catchUp?: boolean;
+  approved?: boolean;
 };
 export function resolveOriginalTraitors(
   p: PickRow | undefined,
@@ -146,9 +158,32 @@ export type Episode = {
   final: boolean;
   closed: boolean;
   noBan?: boolean;
+  finalWeek?: boolean;
   lock?: any;
   note?: string;
 };
+export function isFinalWeek(ep: Episode, episodes: Episode[]): boolean {
+  if (ep.final || ep.finalWeek) return true;
+  const finalEp = episodes.find((e) => e.final);
+  if (!finalEp || !ep.date || !finalEp.date) return false;
+  return week(ep.date) === week(finalEp.date);
+}
+export function catchUpCutoff(ep: Episode, episodes: Episode[]): number | null {
+  if (isFinalWeek(ep, episodes)) return null;
+  const nextEp = episodes.find((e) => +e.id === +ep.id + 1);
+  if (!nextEp || nextEp.final) return null;
+  return lock(nextEp) - 3600000;
+}
+export function canCatchUp(
+  ep: Episode,
+  episodes: Episode[],
+  nowMs: number,
+  enabled = true,
+): boolean {
+  if (!enabled || lock(ep) > nowMs) return false;
+  const cutoff = catchUpCutoff(ep, episodes);
+  return cutoff !== null && nowMs < cutoff;
+}
 export const DEFAULT_CHIP_REFRESH_EPS = [6];
 export function normalizeChipRefreshEps(input?: unknown): number[] {
   if (!Array.isArray(input)) return [...DEFAULT_CHIP_REFRESH_EPS];
@@ -282,7 +317,17 @@ export function tally(
   games: any[],
   today: string,
   seatOrder: string[] = [],
+  opts: TallyOptions = {},
 ) {
+  const includeCatchUp = !!opts.includeCatchUp;
+  const approvals = opts.approvals || {};
+  const isApproved = (epId: string, pid: string) =>
+    !!picks[epId]?.[pid]?.catchUp && !!approvals[epId]?.[pid];
+  const isCounted = (epId: string, pid: string) => {
+    const pick = picks[epId]?.[pid];
+    if (!pick) return false;
+    return !pick.catchUp || isApproved(epId, pid) || includeCatchUp;
+  };
   const allIds = [
     ...new Set([
       ...ids,
@@ -309,7 +354,11 @@ export function tally(
         daily: 0,
         weekly: 0,
         bonus: 0,
-        lines: [] as { round: string; label: string; value: number }[],
+        catchUpPts: 0,
+        catchUpApprovedPts: 0,
+        catchUpEps: [] as string[],
+        catchUpApprovedEps: [] as string[],
+        lines: [] as ScoreLine[],
         log: {} as Record<string, number>,
       },
     ]),
@@ -345,7 +394,11 @@ export function tally(
       ps = picks[e.id] || {};
     if (!r) continue;
     const epTwists = new Set<string>(r.twists || []);
-    let active = allIds.filter((i) => ps[i]);
+    let active = allIds.filter((i) => isCounted(e.id, i));
+    const lineMeta = (i: string): { catchUp?: boolean; approved?: boolean } =>
+      ps[i]?.catchUp
+        ? { catchUp: true, ...(isApproved(e.id, i) ? { approved: true } : {}) }
+        : {};
     const calls = (i: string, k: "ban" | "kill") => e.final ? [ps[i][k]] : names(ps[i], k);
     const hit = (i: string, k: "ban" | "kill") =>
       calls(i, k).some((x) => r[k].includes(x));
@@ -356,7 +409,8 @@ export function tally(
       let p = ps[i],
         s = scores[i],
         b = hit(i, "ban"),
-        m = hit(i, "kill");
+        m = hit(i, "kill"),
+        meta = lineMeta(i);
       s.n++;
       s.ban += +b;
       s.kill += +m;
@@ -367,11 +421,11 @@ export function tally(
       let finalExtra = 0;
       const addOrd = (label: string, value: number) => {
         ordPoints += value;
-        s.lines.push({ round: e.id, label, value });
+        s.lines.push({ round: e.id, label, value, ...meta });
       };
       const addFinal = (label: string, value: number) => {
         finalExtra += value;
-        s.lines.push({ round: e.id, label, value });
+        s.lines.push({ round: e.id, label, value, ...meta });
       };
       if (p.offer) {
         if (!r.offer.length) addOrd("Recruitment · void", 0);
@@ -537,16 +591,30 @@ export function tally(
       }
       scores[i].log[e.id] = (scores[i].log[e.id] || 0) + totalEp;
       scores[i].formPts += epOrd[i] || 0;
+      if (ps[i]?.catchUp) {
+        scores[i].catchUpPts += totalEp;
+        if (!scores[i].catchUpEps.includes(e.id))
+          scores[i].catchUpEps.push(e.id);
+        if (isApproved(e.id, i)) {
+          scores[i].catchUpApprovedPts += totalEp;
+          if (!scores[i].catchUpApprovedEps.includes(e.id))
+            scores[i].catchUpApprovedEps.push(e.id);
+        }
+      }
     }
     for (let i of allIds) {
       let s = scores[i],
-        p = picks["1"]?.[i];
+        p = isCounted("1", i) ? picks["1"]?.[i] : undefined,
+        p1Meta: { catchUp?: boolean; approved?: boolean } =
+          p?.catchUp
+            ? { catchUp: true, ...(isApproved("1", i) ? { approved: true } : {}) }
+            : {};
       s.total += s.log[e.id] || 0;
       if (p) {
         let delta = 0;
         const award = (label: string, value: number) => {
           delta += value;
-          s.lines.push({ round: "Series", label, value });
+          s.lines.push({ round: "Series", label, value, ...p1Meta });
         };
         if (e.id === "1" && r.original.length) {
           const resolved = resolveOriginalTraitors(p, seatOrder);
@@ -579,6 +647,7 @@ export function tally(
               round: e.id,
               label: "Early removal twist",
               value,
+              ...p1Meta,
             });
           } else if (e.final) {
             const outcome = hadReturn
@@ -592,6 +661,7 @@ export function tally(
               round: e.id,
               label: "Early removal twist",
               value,
+              ...p1Meta,
             });
           }
         }
@@ -604,28 +674,64 @@ export function tally(
           if (epTwists.has(t.key)) {
             const value = pick === "Yes" ? 3 : 0;
             delta += value;
-            s.lines.push({ round: e.id, label: t.short, value });
+            s.lines.push({ round: e.id, label: t.short, value, ...p1Meta });
           } else if (e.final) {
             const value = pick === "No" ? 3 : 0;
             delta += value;
-            s.lines.push({ round: e.id, label: t.short, value });
+            s.lines.push({ round: e.id, label: t.short, value, ...p1Meta });
           }
         }
         if (e.final) {
           const value = [10, 5][Math.abs(p.removed - r.removed)] || 0;
           delta += value;
-          s.lines.push({ round: "Series", label: "Traitors removed", value });
+          s.lines.push({
+            round: "Series",
+            label: "Traitors removed",
+            value,
+            ...p1Meta,
+          });
         }
         s.pre += delta;
         s.total += delta;
+        if (p.catchUp) {
+          s.catchUpPts += delta;
+          if (!s.catchUpEps.includes("1")) s.catchUpEps.push("1");
+          if (isApproved("1", i)) {
+            s.catchUpApprovedPts += delta;
+            if (!s.catchUpApprovedEps.includes("1"))
+              s.catchUpApprovedEps.push("1");
+          }
+        }
       } else if (e.final) {
-        // Late joiners: only the removed count is still unknown, at half value
-        const first = episodes.map((a) => picks[a.id]?.[i]).find(Boolean);
-        if (first?.removed != null) {
+        // Late joiners: cap half-value removed estimate before Episode 3 (Ep 2 only, never Final)
+        const firstEp = episodes.find((a) => isCounted(a.id, i));
+        const first = firstEp ? picks[firstEp.id]?.[i] : undefined;
+        if (
+          firstEp &&
+          !firstEp.final &&
+          +firstEp.id < 3 &&
+          first?.removed != null
+        ) {
           const value = [5, 2][Math.abs(first.removed - r.removed)] || 0;
+          const firstMeta: { catchUp?: boolean; approved?: boolean } =
+            first.catchUp
+              ? {
+                  catchUp: true,
+                  ...(isApproved(firstEp.id, i) ? { approved: true } : {}),
+                }
+              : {};
           s.pre += value;
           s.total += value;
-          s.lines.push({ round: "Series", label: "Traitors removed", value });
+          s.lines.push({
+            round: "Series",
+            label: "Traitors removed",
+            value,
+            ...firstMeta,
+          });
+          if (first.catchUp) {
+            s.catchUpPts += value;
+            if (isApproved(firstEp.id, i)) s.catchUpApprovedPts += value;
+          }
         }
       }
       s.avg = s.n ? +(s.total / s.n).toFixed(1) : 0;

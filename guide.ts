@@ -234,7 +234,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Joining late",
-      `<p>Catch up first. You can’t enter locked episodes. Your first estimate of Traitors removed earns half points at the Final, 5 for an exact match or 2 if one away.</p><p>Future picks score normally.</p>`,
+      `<p>Catch up first. Joining on Episode 2 lets your first estimate of Traitors removed earn half points at the Final (5 for an exact match, 2 if one away). From Episode 3 onwards there is no removed-Traitors bonus. Future episode picks score normally.</p><p>If a league enables the catch-up honour system, players who miss a live lock can submit blind picks up to 1 hour before the next episode (closed in Final week), with no chips or Safe Passage. Main standings stay strict unless the league host approves an episode, with a toggle to include unapproved catch-up picks.</p>`,
     ),
     section(
       "Deadlines and spoilers",
