@@ -97,7 +97,7 @@ const gamePreviews = [
     "Traitor Tile",
     "The library",
     "8 tries · up to 10 game pts",
-    "Guess a five-letter castle word. Exactly one tile lies on each wrong guess. The winning row tells the truth. Solve in up to three tries for 10 points. Tries four to eight earn 9, 8, 6, 4 or 3 points. Unsolved scores 0.",
+    "Guess a five-letter castle word. Exactly one tile lies on each wrong guess. The winning row tells the truth. Solve in one or two tries for 10 points. Each extra try costs one point, down to 4 on try eight. Unsolved scores 0.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [
@@ -231,7 +231,7 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     section(
       "Daily games",
-      `<p>Four spoiler-free Castle Trials (Traitor Tile, Breakfast Tables, Spot the Traitor and The Armoury) reset at midnight UK time. Each pays up to 10 game points, with one submission per trial each day.</p><p>Your league’s This series board shows your Games Champion score from 1 January. It adds your best five daily totals each Monday to Sunday, or all available days in a shorter week. Practice days and streaks don’t add points. Games never change the prediction league.</p><p>Share results includes the public game link and no invite code. Each green square is worth 2 points, yellow 1 and black 0. Five white squares mean unplayed.</p>`,
+      `<p>Four spoiler-free Castle Trials (Traitor Tile, Breakfast Tables, Spot the Traitor and The Armoury) reset at midnight UK time. Each pays up to 10 game points, with one submission per trial each day.</p><p>Your league’s This series board shows your Games Champion score from 1 January. It adds your best five daily totals each Monday to Sunday, or all available days in a shorter week. Practice days and streaks don’t add points. Games never change the prediction league. Tied winners share awards. Daily awards close at midnight UK time and weekly awards after Sunday, or when the trials close. Each weekly game award counts your best five scores in that game. Times are personal and never break ties.</p><p>We record visits, game actions such as opening help, attempt counts and active playing time for league statistics. Your guesses stay on this device. The timer pauses when you leave the game, hide the page or open help.</p><p>Share results includes the public game link and no invite code. Each green square is worth 2 points, yellow 1 and black 0. Five white squares mean unplayed.</p>`,
     ),
     section(
       "Joining late",

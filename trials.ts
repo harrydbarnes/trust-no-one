@@ -78,7 +78,7 @@ export function mystery(seed: number) {
   throw Error("No unique council puzzle");
 }
 export const tileScore = (turn: number) =>
-  [0, 10, 10, 10, 9, 8, 6, 4, 3][turn] || 0;
+  [0, 10, 10, 9, 8, 7, 6, 5, 4][turn] || 0;
 export const tableScore = (groups: number, errors: number) =>
   groups * 2 + (groups === 4 ? Math.max(0, 2 - errors) : 0);
 

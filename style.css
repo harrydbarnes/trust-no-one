@@ -2889,3 +2889,17 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 }
 
 #castle iframe { display:block; width:100%; height:88vh; height:88dvh; border:0; }
+
+.trialRank,.honours details {border-top:1px solid var(--line);padding:4px 0}
+.trialRank summary,.honours summary {min-height:44px;cursor:pointer;align-content:center;color:var(--gold);overflow-wrap:anywhere}
+.trialRank summary {display:flex;align-items:center;gap:8px}
+.trialRank summary span:first-child {flex:1;min-width:0}
+.trialRank summary strong {white-space:nowrap;font-variant-numeric:tabular-nums}
+.trialRank summary::after {content:"＋";color:var(--gold)}
+.trialRank[open] summary::after {content:"−"}
+.honours p {line-height:1.6;overflow-wrap:anywhere}
+.honours .badge,.trialRank .badge {display:inline-grid;vertical-align:middle;margin:3px 6px}
+.honours h3 {margin-top:20px}
+.scoreBins {display:grid;grid-template-columns:repeat(11,minmax(0,1fr));font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+.scoreBins b {color:var(--gold)}
+#trialInsights :is(input,select,button){width:100%;margin-bottom:8px}

@@ -17,6 +17,10 @@ import data from "./puzzles.json" with { type: "json" };
 import dictionary from "./words5.json" with { type: "json" };
 const real = new Set(dictionary.split(" "));
 const [words, tables] = JSON.parse(atob(data));
+export function groupNames(date:string):string[]{
+ const board=(Date.parse(date)-Date.UTC(2026,11,23))/86400000;
+ return tables[board%tables.length].map((g:[string,string[]])=>g[0]);
+}
 const rosters = [
   ["Agnes", "Bram", "Cora", "Dev", "Elin"],
   ["June", "Arthur", "Kit", "Mabel", "Hugh"],
@@ -77,7 +81,7 @@ const art = (k: string) =>
 const levels = ["Open", "Guarded", "Secret", "Cryptic"];
 const explain: Record<string, string> = {
   TraitorTile:
-    '<p>Guess the five-letter castle word in eight tries. On every wrong guess exactly one tile lies. The winning row is truthful. Press Enter to guess. Keys show letters tried.</p><div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter exact">O</span><span class="letter">W</span><span class="letter">N</span></div><p>Green means right place, a gold ring means elsewhere and a line means absent or no copies left. If the word is CHIRP, the green O in CROWN is lying. It should be underlined.</p><details><summary>Scoring</summary><p>Solve in up to three tries for 10 points. Tries four to eight earn 9, 8, 6, 4 or 3 points. Unsolved scores 0.</p>',
+    '<p>Guess the five-letter castle word in eight tries. On every wrong guess exactly one tile lies. The winning row is truthful. Press Enter to guess. Keys show letters tried.</p><div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter exact">O</span><span class="letter">W</span><span class="letter">N</span></div><p>Green means right place, a gold ring means elsewhere and a line means absent or no copies left. If the word is CHIRP, the green O in CROWN is lying. It should be underlined.</p><details><summary>Scoring</summary><p>Solve in one or two tries for 10 points. Each extra try costs one point, down to 4 on try eight. Unsolved scores 0.</p>',
   Breakfast:
     '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four place cards and seat them together. Selected words turn gold. Each word belongs to one table.<details><summary>Scoring</summary><p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
   Spot: '<div class="example">“Both are on the same side.”</div>If the speaker is Faithful, the pair share a role. If the speaker is a Traitor, their roles differ. Faithful always tell the truth. Traitors always lie. Tap to mark each suspect, then accuse them together. Marking Faithful is optional. “If A, then B” is false only when A is true and B is false.<details><summary>Scoring</summary><p>Score 10 first time, 5 second time or zero after two misses.</p>',
@@ -85,6 +89,39 @@ const explain: Record<string, string> = {
     "<p>Open a chest to find the Shield. Each empty chest tells you how many steps away it is. Count up, down, left and right. Two across and one up makes 3.</p><p>Exactly one empty chest is cursed. Its number is always wrong. Compare several clues before you trust them. Use the arrow keys to move and Enter to open.</p><details><summary>Scoring</summary><p>Find the Shield in 1 or 2 opens for 10 points. Opens 3 to 8 earn 9, 8, 7, 6, 5 or 4. From 9 onwards you earn 3. The winning chest counts.</p>",
 };
 let guide = false;
+import {clockText} from "./trialStats.ts";
+let ticking:number|undefined;
+let activeRoom=false;
+let logEvent:((game:string,event:string,fields?:Record<string,number|boolean>)=>void)|undefined;
+function tick(){
+ if(activeRoom && !document.hidden && ticking===undefined)ticking=performance.now();
+}
+export function pauseRoom(){
+ if(ticking!==undefined){
+  x.elapsed=(x.elapsed||0)+performance.now()-ticking;
+  ticking=undefined;
+  if(x.guesses?.length||x.opened?.length||x.marks?.length||x.selected?.length||x.attempts?.length)persist();
+ }
+ activeRoom=false;
+}
+if(typeof document!=="undefined" && document.addEventListener){
+ document.addEventListener("visibilitychange",()=>{
+  if(document.hidden && activeRoom){pauseRoom();activeRoom=true}
+  else tick()
+ });
+ window.addEventListener("pagehide",()=>{if(activeRoom){pauseRoom();activeRoom=true}});
+ window.addEventListener("pageshow",tick);
+}
+function recordKey(k:string){return "trialTimes:"+prefix.slice(0,prefix.lastIndexOf(date))+k}
+function times(k:string):Record<string,number>{
+ try{return JSON.parse(localStorage.getItem(recordKey(k))||"{}")||{}}catch{return {}}
+}
+function timeLine(k:string){
+ const records=times(k), t=records[date], g=notes(k);
+ const best=Math.min(...Object.values(records).filter(v=>v>0));
+ return (k==="TraitorTile"&&g?.guesses?.length===1&&g.points===10?"<p>✦ First guess · Bullseye</p>":"")+
+ (g?.seconds?"<p>Active time · "+clockText(g.seconds)+(t&&best===t?" · Personal best":"")+"</p>":"")
+}
 function notes(k: string) {
   try {
     const record = JSON.parse(localStorage.getItem(prefix + k) || "null");
@@ -221,7 +258,7 @@ function hub(
         labels[finished] +
         "</h2>" +
         '<div class="resultScore">' +
-        comparison(finished) +
+        comparison(finished) + timeLine(finished) +
         "</div>" +
         answer(finished) +
         '<div class="resultActions">' +
@@ -305,6 +342,8 @@ function hub(
     "</strong>Best streak</div><div><strong>" +
     history.full +
     "</strong>Full days</div></div>" +
+    '<details class="panel honours"><summary>My fastest solves</summary><small>Personal records on this device. Time never affects points.</small>'+
+    keys.map(k=>{const t=Math.min(...Object.values(times(k)).filter(n=>n>0));return '<p>'+labels[k]+' · '+(isFinite(t)?clockText(t):'–')+'</p>'}).join('')+'</details>'+
     trials(rows, id, now, closed)
   );
 }
@@ -505,7 +544,10 @@ export function games(
   leagueId = "",
   now = Date.now(),
   closed = false,
+  report?:typeof logEvent,
 ) {
+  pauseRoom();
+  logEvent=report;
   const storage =
     "trials2:" +
     (demo ? "practice" + i + d : "live:" + (leagueId || i) + ":" + d + ":");
@@ -561,6 +603,8 @@ export function games(
       "</p>" +
       button("retry", "Save result")
     );
+  activeRoom=true;
+  if(typeof document!=="undefined")tick();
   if (mode === "TraitorTile")
     html +=
       "<p>" +
@@ -677,15 +721,22 @@ export async function play(
     guide = false;
     finished = "";
     mode = v;
+    if(!done.some(g=>g.game===v)){
+      logEvent?.(v,"room");
+      if(notes(v)&&notes(v).points==null)logEvent?.(v,"resume");
+      if(!localStorage.getItem(lesson()))logEvent?.(v,"help");
+    }
     return;
   }
   if (v === "back") {
+    pauseRoom();
     finished = "";
     mode = "";
     return;
   }
   if (!mode) return;
   if (v === "help") {
+    logEvent?.(mode,"help");
     guide = true;
     return;
   }
@@ -793,9 +844,22 @@ export async function play(
     recordedStarts.add(startKey);
     void started(mode, date).catch(() => recordedStarts.delete(startKey));
   }
+  if(x.points!=null){
+    pauseRoom();
+    x.seconds ??= Math.min(86400,Math.max(1,Math.round((x.elapsed||0)/1000)));
+  }
   persist();
   if (x.points != null) {
-    await save(mode, date, x.points);
+    const k=mode, progress=x, d=date, storageKey=recordKey(k), records=times(k);
+    const report=logEvent;
+    const fields={seconds:progress.seconds,attempts:k==="TraitorTile"?progress.guesses.length:k==="ChestHunt"?progress.opened.length:k==="Spot"?Math.min(2,progress.errors+1):progress.errors,
+      mask:(progress.solved||[]).reduce((n:number,i:number)=>n|(1<<i),0),
+      cursed:k==="ChestHunt"&&progress.opened.includes(chestBoard(idx).curse)};
+    await save(k, d, progress.points);
+    report?.(k,"finish",fields);
+    if(progress.points>0 && (k!=="Breakfast"||progress.solved.length===4) && d>="2027-01-01"){
+      try{localStorage.setItem(storageKey,JSON.stringify({...records,[d]:fields.seconds}))}catch{}
+    }
     finished = mode;
     mode = "";
   }

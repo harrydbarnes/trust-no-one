@@ -11,6 +11,7 @@ import {
   type EpisodePoint,
 } from "./cards";
 import { week } from "./engine";
+import {standings,trophies,insights,shift} from "./trialStats";
 import { additions, proposals, readDraft, type Feed } from "./monitor";
 import {
   assignCastSeats,
@@ -1870,18 +1871,60 @@ function seal() {
     "</div>"
   );
 }
+const reported = new Set<string>();
+function trialEvent(game:string,event:string,fields:Record<string,number|boolean>={}) {
+ const date=day(now());
+ if(!cloud||demo||!s.id||date<"2027-01-01"||closedGames()&&event!=="finish")return;
+ const key=JSON.stringify([s.leagueId,s.id,date,game,event]);
+ if(reported.has(key))return;
+ reported.add(key);
+ void cloud.logTrial({date,id:s.id,game,event,...fields},s.leagueId).catch(()=>reported.delete(key));
+}
+let reportOwner="",reportHtml="",reportRange="today";
+const reportFor=()=>JSON.stringify([s.leagueId,s.id,day(now())]);
+function dashboard(){
+ if(!s.isSeriesAdmin&&!demo)return "";
+ return panel('<details class="honours" id="trialInsights"><summary>Castle Trials insights</summary><p>Private statistics for this league. Choose a period to load results.</p><select id="reportRange" aria-label="Reporting period">'+
+ Object.entries({today:"Today",yesterday:"Yesterday",seven:"Last seven days",series:"This series",date:"Specific date"}).map(([k,v])=>'<option value="'+k+'" '+(reportRange===k?'selected':'')+'>'+v+'</option>').join('')+
+ '</select><input aria-label="Specific date" id="trialDate" type="date" min="2027-01-01" max="'+day(now())+'" value="'+day(now())+'">'+btn('trialReport','Load insights')+'<div id="reportBody" aria-live="polite">'+(reportOwner===reportFor()?reportHtml:'')+'</div></details>')
+}
+async function loadReport(){
+ if(!s.isSeriesAdmin&&!demo)return;
+ const owner=reportFor(),today=day(now()),leagueId=s.leagueId;
+ reportRange=document.querySelector<HTMLSelectElement>("#reportRange")!.value;
+ const specific=document.querySelector<HTMLInputElement>("#trialDate")!.value;
+ const last=reportRange==="date"?specific:reportRange==="yesterday"?shift(today,-1):today;
+ const start=reportRange==="series"?"2027-01-01":reportRange==="seven"&&shift(today,-6)>"2027-01-01"?shift(today,-6):reportRange==="seven"?"2027-01-01":last;
+ const show=(html:string)=>{
+  if(reportFor()!==owner)return;
+  reportOwner=owner; reportHtml=html;
+  const el=document.getElementById("reportBody"); if(el)el.innerHTML=html;
+ };
+ if(!last||last>today||last<"2027-01-01")return show("<p>Choose a scoring day from 1 January 2027 onwards.</p>");
+ if(demo||!cloud)return show("<p>Rehearsal activity is excluded from live statistics.</p>");
+ show("<p>Loading league statistics…</p>");
+ const dates:string[]=[];
+ for(let d=start<"2027-01-01"?"2027-01-01":start;d<=last;d=shift(d,1))dates.push(d);
+ try{
+ const {groupNames}=await loadRooms();
+ const all=await Promise.all(dates.map(d=>cloud!.readTrials(d,leagueId)));
+ show("<h3>"+start+(start===last?"":" to "+last)+"</h3>"+insights(all.flatMap(x=>x.events),all.flatMap(x=>x.scores),today,groupNames));
+ }catch{show("<p>Couldn’t load the full period. Please retry.</p>")}
+}
 const gamePeriods = {daily:"Today", weekly:"This week", games:"This series"};
 let gamePeriod: keyof typeof gamePeriods = "daily";
 function gameRankings() {
   const d = day(now());
   const scoring = d >= "2027-01-01";
   const field = scoring ? gamePeriod : "daily";
+  const end=closedGames()?(s.eps.find(e=>e.final)?.date||d):"9999-12-31";
+  const rows=s.games.filter(g=>s.players.includes(g.id)&&g.date<=d&&g.date<=end&&g.date>=(scoring?"2027-01-01":d));
   const start = field === "daily" ? d : field === "weekly" ? week(d) : "2027-01-01";
   const hasResults = s.games.some(g => g.date >= start && g.date <= d &&
     (field === "daily" || g.date >= "2027-01-01") && s.players.includes(g.id));
   const tabs = scoring ? `<div class="gamePeriods" role="group" aria-label="League standings">${Object.entries(gamePeriods).map(([key,label]) =>
     `<button data-act="period:${key}" aria-pressed="${key===field}">${label}</button>`).join("")}</div>` : "";
-  return `<section id="gameRanks">${tabs}${hasResults ? ranking(field, gamePeriods[field]) : "<p>No scores yet for this period.</p>"}</section>`;
+  return `<section id="gameRanks">${tabs}<section class="panel"><h2>${gamePeriods[field]}</h2>${hasResults?standings(rows,field,d,badge):"<p>No scores yet for this period.</p>"}</section>${scoring?trophies(rows,d,end,badge):""}</section>`;
 }
 function ranking(field: string, title: string, extraHead = "") {
   let all = scores();
@@ -3159,6 +3202,11 @@ function render() {
   lastPage = here;
 }
 function draw() {
+  if(page!=="Games"||!s.id||closedGames())rooms?.pauseRoom();
+  if(s.id){
+   trialEvent("Hub","visit");
+   if(page==="Games"&&!rooms?.inRoom())trialEvent("Hub","hub");
+  }
   app.classList.remove("cloak");
   if (isShareOpen()) cardFile = undefined;
   if (demo) lsSet("rehearsal", JSON.stringify(s));
@@ -3280,7 +3328,7 @@ function draw() {
         ? panel(
             "<h2>The trials have ended</h2><p>The final deadline has passed. No more game points can change the standings.</p>" +
               btn("Picks", "Back to the castle"),
-          )
+          ) + gameRankings()
         : rooms!.games(
             day(now()),
             s.id,
@@ -3289,6 +3337,7 @@ function draw() {
             cloud?.playerKey() || s.leagueId,
             now(),
             closedGames(),
+            trialEvent,
           ) +
           (rooms!.inRoom()
             ? ""
@@ -3303,7 +3352,7 @@ function draw() {
             ? league()
             : page === "Invite"
               ? invite()
-              : admin() +
+              : admin() + dashboard() +
                 panel(
                   "<details><summary>Activity on this device</summary>" +
                     ((() => {
@@ -3773,6 +3822,7 @@ function simulate() {
 }
 async function action(a: string) {
   let [cmd, v] = a.split(":");
+  if(cmd==="trialReport")return loadReport();
   if (cmd === "period" && Object.hasOwn(gamePeriods,v)) {
     gamePeriod = v as keyof typeof gamePeriods;
     document.getElementById("gameRanks")!.outerHTML = gameRankings();
@@ -4338,6 +4388,7 @@ async function action(a: string) {
     return;
   }
   if (cmd === "dailyShare" || cmd === "dailyCard") {
+    trialEvent("Hub","share");
     const date = day(now());
     if (cmd === "dailyCard")
       return saveCard("The Castle Trials", rooms!.shareLines(s.games, s.id, date), "daily-trials");

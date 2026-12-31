@@ -148,7 +148,7 @@ test("sixty valid puzzle sets with unique logic solutions", () => {
   assert.deepEqual(perSeat, [16, 16, 16, 16, 16]);
 });
 test("trial scoring boundaries", () => {
-  assert.deepEqual([0,1,2,3,4,5,6,7,8].map(tileScore), [0,10,10,10,9,8,6,4,3]);
+  assert.deepEqual([0,1,2,3,4,5,6,7,8].map(tileScore), [0,10,10,9,8,7,6,5,4]);
   assert.equal(tableScore(3, 4), 6);
   assert.deepEqual(
     [0, 1, 2, 3].map((n) => tableScore(4, n)),
@@ -1114,4 +1114,28 @@ test("every wrong tile row lies once, including duplicates, and winning rows nev
     assert.equal(r.shown.every(m=>m===2),guess===answer);
   }
  }
+});
+
+import { trophies,standings,insights } from "./trialStats.ts";
+test("closed days honour tied finishers and a short opening week, with no practice or current day winners",()=>{
+ const rows=["a","b"].flatMap(id=>[1,2,3].flatMap(d=>["Breakfast","TraitorTile","Spot","ChestHunt"].map(game=>({id,date:"2027-01-0"+d,game,points:10}))));
+ const html=trophies([...rows,{id:"practice",date:"2026-12-31",game:"Spot",points:10},{id:"today",date:"2027-01-04",game:"Spot",points:10}],"2027-01-04","2027-01-25",id=>id);
+ assert.match(html,/Yesterday’s Lord of the Castle.*40 pts<br>a · b/);
+ assert.match(html,/Keeper of the Castle.*120 pts<br>a · b/);
+ assert.match(html,/Ever Faithful · every trial<\/strong><br>a · b/);
+ assert.doesNotMatch(html,/practice|today/);
+});
+test("weekly breakdown discards an entire weak day and retains a played zero",()=>{
+ const rows=[4,5,6,7,8,9].map(d=>({id:"a",game:"Spot",points:d,date:"2027-01-0"+d}));
+ rows.push({id:"a",date:"2027-01-09",points:0,game:"Breakfast"});
+ const html=standings(rows,"weekly","2027-01-09",id=>id);
+ assert.match(html,/35 pts/);
+ assert.match(html,/Breakfast Tables<\/dt><dd>0/);
+});
+test("insights distinguish losses, unfinished starts and cross-league score copies",()=>{
+ const r={game:"TraitorTile",date:"2027-01-01",event:"start"};
+ const html=insights(["a","b"].map(id=>({...r,id})),[{...r,id:"a",points:0},{...r,id:"other",points:10}],"2027-01-02");
+ assert.match(html,/50% complete · 0.0\/10/);
+ assert.match(html,/1 unfinished/);
+ assert.match(html,/0% solved/);
 });

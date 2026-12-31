@@ -851,6 +851,13 @@ export const saveSettings = (chipRefreshEps: number[]) =>
     chipRefreshEps: normalizeChipRefreshEps(chipRefreshEps),
   });
 
+export const logTrial = (row: import("./trialStats").Metric, leagueId:string) =>
+  put(scope(leagueId, "games/"+row.date+"/trialEvents/"+row.id+"_"+row.game+"_"+row.event), row);
+export async function readTrials(date:string,leagueId:string){
+ const path=scope(leagueId,"games/"+date+"/");
+ const [starts,events,scores]=await Promise.all(["trialStarts","trialEvents","scores"].map(k=>getDocs(collection(db,path+k))));
+ return {events:[...starts.docs.map(d=>({...d.data(),event:"start"})),...events.docs.map(d=>d.data())] as import("./trialStats").Metric[],scores:scores.docs.map(d=>d.data() as {date:string,id:string,game:string,points:number})}
+}
 export const recordStart = (date: string, id: string, game: string, leagueId: string) =>
   put(scope(leagueId, "games/" + date + "/trialStarts/" + id + "_" + game), { date, id, game });
 
