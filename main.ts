@@ -599,7 +599,7 @@ function join() {
         }
         ${
           justJoined.recoveryCode
-            ? `<div class="recoveryBox"><div class="eyebrow">Recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div><p><small>Save this now - you won’t see it again. You’ll need it to sign back in if you forget your PIN.</small></p></div>`
+            ? `<div class="recoveryBox"><div class="eyebrow">Recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div><p><small>Take a screenshot, copy it, or save the card now. You’ll need it if you forget your PIN or switch devices.</small></p></div>`
             : ""
         }`,
       )}</div>`
@@ -1153,11 +1153,11 @@ function catchUpPanel() {
           : "")
       : "") +
     (review
-      ? "<p>Awaiting results for episode " +
+      ? "<p>Waiting for the game admin to publish official results for episode " +
         waiting.map((a) => a.id).join(", ") +
         ". " +
-        (e ? "You can still save picks. Avoid anyone you saw leave. " : "") +
-        "Scores and available names update after confirmation.</p>" +
+        (e ? "You can still save your next picks now (avoid anyone you saw leave). " : "") +
+        "Scores and available names update automatically once published.</p>" +
         (s.isSeriesAdmin
           ? btn(
               "reviewEpisode:" + review.id,
@@ -1551,7 +1551,7 @@ function picks(isCatchUp = false) {
            ? "No banishment or murder picks for the Final. Make your wagers below."
            : !cast.length
              ? "No banishment or murder picks for Episode 1. Once the cast is announced, you can also add an optional recruitment guess."
-             : "No banishment or murder picks for this episode, just your optional recruitment or ultimatum offer."
+             : "No banishment or murder picks for this episode. Leave the optional recruitment guess as None unless you expect a Night 1 recruitment."
          : "10 points each. A rare correct pick earns 5 extra.") +
        "</p>" +
        (e.noBan && e.closed
@@ -1829,7 +1829,7 @@ function seal() {
     ? "Break the seal after watching to see your score and unlock the next episode. Daily games are spoiler-free."
     : sinceLock < 5400000
       ? "Enjoy the episode! Break the seal once you’ve finished watching. Daily games are spoiler-free."
-      : "Catch up after watching while official results are confirmed. Daily games are spoiler-free.";
+      : `Waiting for the game admin to publish Episode ${curEp.id}’s official results. Break the seal once you’ve watched to unlock the next round. Daily games are spoiler-free.`;
   const hint =
     demo && exits.length
       ? '<p class="rehearsalHint">Rehearsal hint: ' +
@@ -3642,7 +3642,9 @@ function results(e: Episode) {
               .join(""),
         )
       : panel(
-          "<h2>Results pending</h2><p>Scores appear automatically after confirmation. " +
+          "<h2>Results pending</h2><p>Scores will appear automatically once the game admin publishes Episode " +
+            e.id +
+            "’s official results. " +
             (next() && !sealed()
               ? "You can make the next picks now. Avoid anyone who left."
               : "") +
