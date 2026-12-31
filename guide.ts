@@ -97,7 +97,7 @@ const gamePreviews = [
     "Traitor Tile",
     "The library",
     "8 tries · up to 10 game pts",
-    "Guess a five-letter castle word. Exactly one tile lies on each wrong guess. The winning row tells the truth. Score 10, 10, 9, 8, 7, 5, 3 or 2 points.",
+    "Guess a five-letter castle word. Exactly one tile lies on each wrong guess. The winning row tells the truth. Fewer guesses earn more points (up to 10).",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [
@@ -176,7 +176,7 @@ export function guideDeck(
  </article>
  <article class="storySlide">
  <h2>Play a chip</h2>
- <p>Play one in any regular episode (not the Final or episodes without departures), or save it. Tap a chip to preview.</p>
+ <p>Play one in any regular episode with departures (not the Final), or save it. Tap a chip to preview.</p>
  <div class="chipPreview" role="group" aria-label="Preview chips">${chipCards.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${icon(c.symbol)}<span>${c.name}</span></button>`).join("")}</div>
  <div class="chipDesc" aria-live="polite" aria-atomic="true">${chipCards.map((_, i) => chipExample(i, true)).join("")}</div>
  <p class="refreshNote">${refresh(eps)} Poisoned Chalice and Your Shield are once per series. No chips or Shields in the Final.</p>
@@ -217,7 +217,7 @@ export function fullRules(eps: number[], deadline: string) {
     section(
       "Rare picks",
       points("rare") +
-        `<p>Earn the Lone Wolf bonus if fewer than a quarter of submitted players picked that name for the same outcome, or you were the only one in a round of at least three.</p><p>In a league of eight submissions, one correct player earns 15. Two correct players earn 10 each. Both Split Vote names count towards popularity.</p>`,
+        `<p>Earn the Lone Wolf bonus if fewer than a quarter of submitted players picked that name for the same departure (murder or banishment), or you were the only one in a round of at least three.</p><p>In a league of eight submissions, one correct player earns 15. Two correct players earn 10 each. Both Split Vote names count towards popularity.</p>`,
     ),
     section(
       "Chips and refunds",

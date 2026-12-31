@@ -615,7 +615,7 @@ function join() {
       hero("Create a private league · Step 2 of 2", esc(newLeagueName), true) +
       `<div class="join">${panel(
         `<h2>Create your player</h2>
-        <p>You’ll automatically become the host of <strong>${esc(newLeagueName)}</strong> so you can invite friends and manage members. Cast, schedule and official results are managed centrally by the Series Administrator, so you only need to run your own league.</p>
+        <p>You’ll automatically become the host of <strong>${esc(newLeagueName)}</strong> so you can invite friends and manage members. Official cast, deadlines and results are updated centrally (automatically or by an admin), so you just invite friends and play.</p>
         ${cloud?.signedIn() ? `<p class="draftNote"><small>You’re already signed in on this device. Your existing PIN works for this league too.</small></p>` : ""}
         <form id="createStep2" method="post">
         ${input("id", "Your display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" placeholder="e.g. Alex"')}
@@ -712,13 +712,13 @@ function join() {
                  .join("")}</div>`
             : !recovering && !selfRecoverMode
               ? `<p>What should we call you?</p>`
-              : `<p>${selfRecoverMode ? "Enter your name and your saved recovery code" + (attachRecovery ? "." : ", and a new PIN.") : "Choose a new PIN to regain access to your seat."} ${attachRecovery ? "This attaches the league to your current sign-in and PIN." : "Resetting your PIN updates this league’s seat. If you’re already signed in after recovering another league, stay signed in to attach both."}</p>`
+              : `<p>${selfRecoverMode ? "Enter your name and saved recovery code" + (attachRecovery ? "." : ", plus a new PIN.") : "Choose a new PIN to regain access to your seat."}${attachRecovery ? " This attaches the league to your current sign-in." : ""}</p>`
         }
         <form id="join" method="post">
           ${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username" ' + (recovering || (returning && entry) ? "readonly" : ""))}
           ${selfRecoverMode ? input("recoveryCode", "Recovery code", "", 'required placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off"') : ""}
           ${reusePin ? `<p>${attachRecovery ? "Your current sign-in and PIN will be used for this league." : "Your existing PIN works for this league too."}</p>` : input("pin", returning && !selfRecoverMode && !recovering ? "Your game PIN" : "Choose a PIN · 4 to 6 digits", "", 'required type="password" inputmode="numeric" enterkeyhint="done" pattern="[0-9]*" minlength="4" maxlength="6" autocomplete="' + (returning && !selfRecoverMode && !recovering ? "current-password" : "new-password") + '"')}
-          ${reusePin ? "" : `<details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Use a PIN you don’t use anywhere else. It’s converted into a secure password on your device before signing in via Firebase Authentication, so your host and other players can’t see it. This browser keeps you signed in.</p></details>`}
+          ${reusePin ? "" : `<details class="pinInfo"><summary>Why do I need a PIN?</summary><p>Use a PIN you don’t use anywhere else. It’s converted into a secure password on your device before signing in, so your host and other players can’t see it. This browser keeps you signed in.</p></details>`}
           ${submit(
             attachRecovery
               ? "Attach league"
@@ -764,7 +764,7 @@ function join() {
       <div class="homeLinks">
         ${btn("help", "How to play", "quiet")} · ${btn("rules", "Full rules", "quiet")}
       </div>
-      <div class="rehearseLink">${btn("demo", "Try a rehearsal", "quiet")}
+      <div class="rehearseLink">${btn("demo", "Try a rehearsal league", "quiet")}
       </div>
       ${cloud && code ? `<div class="homeReturn">${btn("returnLeague", "Already playing? Return to your league", "quiet")}</div>` : ""}`,
     )}</div>`
