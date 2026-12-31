@@ -104,7 +104,7 @@ import {
   seats,
   conflict,
   candidates,
-  cipherScore,
+  letterScore,
   tableScore,
   armourScore,
 } from "./trials.ts";
@@ -139,20 +139,22 @@ test("sixty valid puzzle sets with unique logic solutions", () => {
   assert.deepEqual(perSeat, [16, 16, 16, 16, 16]);
 });
 test("partial credit, one seven-letter bonus and score caps", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map(cipherScore), [10, 9, 8, 6, 4, 2]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(letterScore), [10, 9, 8, 6, 4, 2]);
   assert.equal(tableScore(3, 4), 6);
   assert.deepEqual(
     [0, 1, 2, 3].map((n) => tableScore(4, n)),
     [10, 9, 8, 8],
   );
   assert.equal(armourScore(["kitchen", "chicken", "kitchens".slice(0, 7)]), 4);
+  assert.equal(armourScore(["gold"]), 0);
+  assert.equal(armourScore(["gold", "cold", "cloak", "verdict"]), 4);
   assert.equal(armourScore(Array(10).fill("kitchen")), 10);
 });
 test("best five daily totals decide a full week, including a shared win", () => {
   const rows = [];
   for (const id of ["a", "b"])
     for (let i = 4; i <= (id === "a" ? 10 : 8); i++)
-      for (const game of ["Cipher", "Tables"])
+      for (const game of ["Letter", "Breakfast"])
         rows.push({
           date: "2027-01-" + String(i).padStart(2, "0"),
           game,
@@ -187,7 +189,7 @@ import { schedule, departures, newsMatches } from "./scripts/monitor.mjs";
 import { proposals, readDraft } from "./monitor.ts";
 import { weeklyRows } from "./cards.ts";
 test("a daily streak counts distinct days and leaves today open until midnight", () => {
-  const data = ["Cipher", "Tables", "Spot", "Cauldron", "Cipher"].map(
+  const data = ["Letter", "Breakfast", "Spot", "Armoury", "Letter"].map(
     (game) => ({ date: "2027-01-01", game }),
   );
   data.push({ date: "2027-01-02", game: "Spot" });
@@ -262,7 +264,7 @@ test("weekly standings exclude other weeks and separate raw games points", () =>
     ep,
     { 1: { a: p }, 2: { a: p } },
     { 1: r, 2: r },
-    [{ date: "2027-01-01", game: "Cipher", points: 8, id: "a" }],
+    [{ date: "2027-01-01", game: "Letter", points: 8, id: "a" }],
     "2027-01-08",
   );
   const first = weeklyRows(totals, ep, "2026-12-28")[0],
@@ -536,7 +538,7 @@ test("removing a player does not rewrite past Lone Wolf or Betrayal scores", () 
 
 test("trial cards count distinct opponents today and the player's own best through today", () => {
   const today = "2027-01-02";
-  const game = "Cipher";
+  const game = "Letter";
   const row = { game, date: today, id: "me", points: 0 };
   const rows = [
     row,
@@ -545,7 +547,7 @@ test("trial cards count distinct opponents today and the player's own best throu
     { ...row, id: "max", date: "2027-01-01" },
     { ...row, date: "2027-01-01", points: 6 },
     { ...row, date: "2027-01-03", points: 9 },
-    { ...row, game: "Tables", points: 8 },
+    { ...row, game: "Breakfast", points: 8 },
   ];
   assert.deepEqual(trialStats(rows, game, "me", today), { others: 1, best: 6 });
   assert.deepEqual(trialStats([row], game, "me", today), {
@@ -643,14 +645,14 @@ test("the castle rotates through 40 solo and 20 paired councils", () => {
 import { shareLines } from "./games.ts";
 test("daily share card only uses today's scores and aggregates the streak", () => {
   const rows = [
-    { date: "2027-01-02", game: "Cipher", id: "me", points: 10 },
-    { date: "2027-01-03", game: "Cauldron", id: "me", points: 7 },
+    { date: "2027-01-02", game: "Letter", id: "me", points: 10 },
+    { date: "2027-01-03", game: "Armoury", id: "me", points: 7 },
     { date: "2027-01-03", game: "Spot", id: "secretName", points: 10 },
   ];
   const text = shareLines(rows, "me", "2027-01-03").join(" ");
   assert.match(text, /The Armoury · 7\/10/);
   assert.match(text, /7\/40 · #2 today · 2 day streak/);
-  assert.doesNotMatch(text, /secretName|10\/10|Cauldron/);
+  assert.doesNotMatch(text, /secretName|10\/10/);
 });
 
 import {

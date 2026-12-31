@@ -136,10 +136,10 @@ test("invite, private picks, lock, chip ledger and one daily score", async () =>
           points: 10,
         });
     await assertFails(
-      setDoc(doc(db, "games/" + date + "/scores/a_Cipher"), {
+      setDoc(doc(db, "games/" + date + "/scores/a_Letter"), {
         date,
         id: "a",
-        game: "Cipher",
+        game: "Letter",
         points: 10,
         extra: "bloat",
       }),

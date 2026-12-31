@@ -4186,7 +4186,7 @@ async function gameAction(v: string) {
       .querySelector<HTMLInputElement>("[name=word]")
       ?.focus({ preventScroll: true });
   if (
-    ["Cipher", "Tables", "Spot", "Cauldron", "back", "start", "help"].includes(
+    ["Letter", "Breakfast", "Spot", "Armoury", "back", "start", "help"].includes(
       v,
     )
   )

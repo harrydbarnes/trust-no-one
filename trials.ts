@@ -38,8 +38,7 @@ export function mystery(seed: number) {
     Math.floor(
       ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296) * m,
     );
-  const order = [2, 4, 0, 3, 1];
-  const first = order[(Math.floor(seed / 3) * 3 + (seed % 3)) % 5];
+  const first = +"4031223140320141204312430342013241014032"[seed - Math.floor((seed + 1) / 3)];
   const answer =
     count === 1 ? 1 << first : options[(Math.floor(seed / 3) * 7 + 3) % 10];
   for (let t = 0; t < 5000; t++) {
@@ -76,11 +75,11 @@ export function mystery(seed: number) {
   }
   throw Error("No unique council puzzle");
 }
-export const cipherScore = (turn: number) => [0, 10, 9, 8, 6, 4, 2][turn] || 0;
+export const letterScore = (turn: number) => [0, 10, 9, 8, 6, 4, 2][turn] || 0;
 export const tableScore = (groups: number, errors: number) =>
   groups * 2 + (groups === 4 ? Math.max(0, 2 - errors) : 0);
 export const armourScore = (guesses: string[]) =>
   Math.min(
     10,
-    guesses.length + Number(guesses.some((w) => new Set(w).size === 7)),
+    Math.floor(guesses.reduce((sum, word) => sum + (word.length === 4 ? 0.5 : 1), 0)) + Number(guesses.some((w) => new Set(w).size === 7)),
   );

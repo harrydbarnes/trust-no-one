@@ -152,7 +152,7 @@ service cloud.firestore {
     function validScoreData(d, date, key) {
       return d.keys().hasOnly(['id', 'game', 'date', 'points'])
         && key == d.id + '_' + d.game
-        && d.game in ['Cipher', 'Tables', 'Spot', 'Cauldron']
+        && d.game in ['Letter', 'Breakfast', 'Spot', 'Armoury']
         && d.date == date
         && d.points is int && d.points >= 0 && d.points <= 10
         && date == string(request.time.year()) + '-'

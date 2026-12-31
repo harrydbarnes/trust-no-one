@@ -5,7 +5,7 @@ import {
   conflict,
   seats,
   armourScore,
-  cipherScore,
+  letterScore,
   tableScore,
 } from "./trials.ts";
 import { ask, trials } from "./experience.ts";
@@ -17,7 +17,7 @@ const rosters = [
   ["Agnes", "Bram", "Cora", "Dev", "Elin"],
   ["June", "Arthur", "Kit", "Mabel", "Hugh"],
   ["Nico", "Wren", "Nina", "Basil", "Iris"],
-  ["Jasper", "Lena", "Grace", "Rory", "Casper"],
+  ["Jasper", "Lena", "Grace", "Rory", "Otis"],
 ];
 export function streak(d: string, rows: { date: string; game: string }[]) {
   const byDay = new Map<string, Set<string>>();
@@ -45,12 +45,12 @@ export function streak(d: string, rows: { date: string; game: string }[]) {
 }
 
 const meta: Record<string, string[]> = {
-  Cipher: [
+  Letter: [
     "The library",
     "Intercept a five-letter message from the Traitors.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
-  Tables: [
+  Breakfast: [
     "The great hall",
     "Find four secret links between sixteen words.",
     "M11 24a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M18 5h12 M18 43h12 M5 18v12 M43 18v12 M24 16v16 M16 24h16",
@@ -60,7 +60,7 @@ const meta: Record<string, string[]> = {
     "Read five statements. Find who’s lying.",
     "M4 42Q8 6 24 4Q40 6 44 42L30 38L24 44L18 38Z M13 25Q24 9 35 25Q31 39 24 39Q17 39 13 25Z M18 26l3 1 M30 26l-3 1",
   ],
-  Cauldron: [
+  Armoury: [
     "The armoury",
     "Forge words using the gold letter.",
     "M24 4L42 10Q42 35 24 44Q6 35 6 10Z M24 11L28 17L24 32L20 17Z M16 29h16 M24 29v8",
@@ -72,13 +72,13 @@ const art = (k: string) =>
   '"/></svg>';
 const levels = ["Open", "Guarded", "Secret", "Cryptic"];
 const explain: Record<string, string> = {
-  Cipher:
+  Letter:
     '<div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter">O</span></div>For example, if the message is CHIRP and you try CROWN, C is correct and R belongs elsewhere. Filled means right place. Dashed means right letter, wrong place. Underlined means absent or no copies left. Guess any valid five-letter word. The answer belongs in the castle.<p>Six tries. Score 10, 9, 8, 6, 4 or 2 points. Miss all six for zero.</p>',
-  Tables:
+  Breakfast:
     '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four words and seat them together. Watch for words that fit two tables. The links range from simple sets to hidden phrases.<p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
   Spot: '<div class="example">“Both are on the same side.”</div>If the speaker is Faithful, the pair share a role. If the speaker is a Traitor, their roles differ. Faithful always tell the truth. Traitors always lie. An “if” statement is false only when its condition holds and its conclusion fails.<p>Mark your suspicions, then accuse the required number together. Score 10 first time, 5 second time or zero after two misses.</p>',
-  Cauldron:
-    '<div class="example">SHI<b>E</b>LD · ST<b>E</b><b>E</b>L</div>Use only the seven letters shown. Include the gold letter in every word. Repeat letters freely. Four or more letters, no proper names.<p>1 point per word. Use all seven different letters in one word for a one-off bonus point. At 10 points your score is sealed automatically. You can pause until midnight UK time or bank a smaller score early.</p>',
+  Armoury:
+    '<div class="example">SHI<b>E</b>LD · ST<b>E</b><b>E</b>L</div>Use only the seven letters shown. Include the gold letter in every word. Repeat letters freely. Four or more letters, no proper names.<p>Four letters earn half a point, five or more earn 1. Use all seven different letters for a one-off bonus point. Round the total down, up to 10. At 10 points your score is sealed automatically. You can pause until midnight UK time or bank a smaller score early.</p>',
 };
 let guide = false;
 function notes(k: string) {
@@ -93,8 +93,8 @@ const lesson = () =>
 function progress(k: string, z: any) {
   if (!z) return "";
   if (z.points != null) return "Save result";
-  if (k === "Cipher") return 6 - z.guesses.length + " tries left";
-  if (k === "Tables") return z.solved.length + "/4 tables seated";
+  if (k === "Letter") return 6 - z.guesses.length + " tries left";
+  if (k === "Breakfast") return z.solved.length + "/4 tables seated";
   if (k === "Spot") return 2 - z.errors + " attempts left";
   return armourScore(z.guesses) + "/10 points forged";
 }
@@ -261,10 +261,10 @@ function hub(
   );
 }
 const labels: Record<string, string> = {
-  Cipher: "Cipher",
-  Tables: "Four Tables",
+  Letter: "The Traitors’ Letter",
+  Breakfast: "Breakfast Tables",
   Spot: "Spot the Traitor",
-  Cauldron: "The Armoury",
+  Armoury: "The Armoury",
 };
 let date = "",
   id = "",
@@ -376,7 +376,7 @@ function answer(k: string) {
       "</details>"
     );
   }
-  if (k === "Cauldron") {
+  if (k === "Armoury") {
     const found = notes(k)?.guesses || [];
     return (
       "<p>All seven letters · " +
@@ -390,9 +390,9 @@ function answer(k: string) {
     );
   }
   const text =
-    k === "Cipher"
+    k === "Letter"
       ? "The word was " + words[idx].toUpperCase()
-      : k === "Tables"
+      : k === "Breakfast"
         ? tables[idx]
             .map((g: any) => g[0] + ": " + g[1].join(", "))
             .join("<br>")
@@ -430,8 +430,8 @@ export function games(
     (demo ? "practice" + i + d : "live:" + (leagueId || i) + ":" + d + ":");
   if (prefix !== storage) {
     mode = finished = "";
-    // The cipher is unchanged. Other trials now have different boards.
-    const key = storage + "Cipher",
+    // The letter is unchanged. Other trials now have different boards.
+    const key = storage + "Letter",
       legacy = localStorage.getItem(key.slice("trials2:".length));
     if (legacy && !localStorage.getItem(key)) localStorage.setItem(key, legacy);
   }
@@ -486,7 +486,7 @@ export function games(
       "</p>" +
       button("retry", "Save result")
     );
-  if (mode === "Cipher")
+  if (mode === "Letter")
     html +=
       "<p>Intercept the Traitors’ five-letter message · " +
       (6 - x.guesses.length) +
@@ -503,7 +503,7 @@ export function games(
           "</p>"
         : "") +
       field(5) +
-      '<div class="cipherKeys">' +
+      '<div class="letterKeys">' +
       ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
         .map(
           (row) =>
@@ -564,7 +564,7 @@ export function games(
         "primary",
       );
   }
-  if (mode === "Tables")
+  if (mode === "Breakfast")
     html +=
       "<p>Choose four related words. " +
       (4 - x.errors) +
@@ -604,7 +604,7 @@ export function games(
         "Seat these four · " + x.selected.length + "/4",
         "primary",
       );
-  if (mode === "Cauldron")
+  if (mode === "Armoury")
     html +=
       '<p>Tap or type at least four letters. Always include the gold letter. Repeats allowed.</p><div class="brew">' +
       Array.from(pots[idx][0] as string, (c, j) =>
@@ -624,12 +624,12 @@ export function games(
         ? " · All seven! +1"
         : "") +
       '</p><p role="status">' +
-      (x.guesses.length >= 8
+      (armourScore(x.guesses) >= 8
         ? "Nearly there. The armoury is yours."
-        : x.guesses.length >= 5
+        : armourScore(x.guesses) >= 5
           ? "Halfway to a full set."
           : x.guesses.length >= 3
-            ? "Three forged. The shield is taking shape."
+            ? "Keep forging. The shield is taking shape."
             : "Use every letter in one word for +1.") +
       "</p>" +
       button("back", "Pause until later", "primary") +
@@ -670,7 +670,7 @@ export async function play(
     return;
   }
   if (guide || !localStorage.getItem(lesson())) return;
-  if (mode === "Cipher" && (v.startsWith("key") || v === "erase")) {
+  if (mode === "Letter" && (v.startsWith("key") || v === "erase")) {
     const input = document.querySelector<HTMLInputElement>("[name=word]")!;
     input.value =
       v === "erase"
@@ -678,7 +678,7 @@ export async function play(
         : (input.value + v.slice(3)).slice(0, 5);
     return;
   }
-  if (mode === "Cauldron" && (v.startsWith("letter") || v === "erase")) {
+  if (mode === "Armoury" && (v.startsWith("letter") || v === "erase")) {
     const input = document.querySelector<HTMLInputElement>("[name=word]")!;
     input.value =
       v === "erase"
@@ -692,12 +692,12 @@ export async function play(
       .value.trim()
       .toLowerCase();
     if (x.guesses.includes(w)) throw Error("Already guessed.");
-    if (mode === "Cipher") {
+    if (mode === "Letter") {
       if (w.length !== 5) throw Error("Use five letters.");
       if (!real.has(w) && w !== words[idx])
         throw Error("Not in the word list.");
       x.guesses.push(w);
-      if (w === words[idx]) x.points = cipherScore(x.guesses.length);
+      if (w === words[idx]) x.points = letterScore(x.guesses.length);
       else if (x.guesses.length === 6) x.points = 0;
     } else {
       if (w.length < 4) throw Error("Use at least four letters.");

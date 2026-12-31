@@ -1608,35 +1608,35 @@ dialog::backdrop {
 .decision button {
   flex: 1;
 }
-.cipherKeys > div {
+.letterKeys > div {
   display: flex;
   justify-content: center;
   gap: 3px;
   margin: 5px 0;
 }
-.cipherKeys button {
+.letterKeys button {
   min-width: 0;
   padding: 2px;
   min-height: 44px;
   font-size: 0.88rem;
 }
-.cipherKeys > div button {
+.letterKeys > div button {
   flex: 0 1 10%;
   max-width: 42px;
 }
-.cipherKeys > button {
+.letterKeys > button {
   padding-inline: 1rem;
 }
-.cipherKeys .absent {
+.letterKeys .absent {
   background: #101817;
   color: #9ca7a6;
 }
-.cipherKeys .right,
+.letterKeys .right,
 .solved.group0 {
   background: #285d4a;
   color: white;
 }
-.cipherKeys .near,
+.letterKeys .near,
 .solved.group1 {
   background: #735728;
   color: white;
@@ -1721,10 +1721,10 @@ dialog::backdrop {
 .room.Spot {
   background: linear-gradient(120deg, #382428, #201b21);
 }
-.room.Tables {
+.room.Breakfast {
   background: linear-gradient(120deg, #383123, #231f1c);
 }
-.room.Cipher {
+.room.Letter {
   background: linear-gradient(120deg, #243440, #141f2c);
 }
 .engraving {
@@ -1814,7 +1814,7 @@ dialog::backdrop {
       opacity: 0.2;
     }
   }
-  .cipherKeys button:active,
+  .letterKeys button:active,
   .orb:active {
     scale: 0.91;
   }
