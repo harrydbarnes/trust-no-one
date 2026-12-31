@@ -241,5 +241,6 @@ export function fullRules(eps: number[], deadline: string) {
       "Deadlines and spoilers",
       `${deadline ? `<p>Next deadline · <strong>${deadline}</strong></p>` : ""}<p>Tap Save picks before the UK deadline. When editing, tap Update picks. Your last submitted version counts until an update is saved.</p><p>Standings and other players’ picks stay hidden until you break the seal after watching. Unseal episodes in order. If results are pending, you can still play the next open round.</p>`,
     ),
+    "<p>To keep the competition fair, we may update these rules during the series to correct scoring errors or address situations we couldn’t foresee before launch.</p>",
   ].join("");
 }
