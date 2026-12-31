@@ -1370,6 +1370,15 @@ dialog::backdrop {
 }
 
 /* Contextual homepage, onboarding cards, recovery box, and 4-section Admin */
+.homeWelcome {
+  margin: 0 0 12px;
+  color: var(--gold);
+  font-size: 20px;
+  line-height: 1.3;
+}
+.homeWelcome + .tagline {
+  margin-top: 0;
+}
 .tagline {
   font-size: 18px;
   color: #ece7dc;
