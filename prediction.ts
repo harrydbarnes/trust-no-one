@@ -1,4 +1,5 @@
 import "./prediction.css";
+import { writeSlate } from "./slate";
 // Browse privately. Only confirmation changes the regular Picks draft.
 export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
   photo: (name: string) => string | undefined) {
@@ -17,16 +18,18 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
         <h2 id="roomTitle">Who will be ${ban ? "banished" : "murdered"}?</h2>
       </div>
       <div class="seatRow" aria-hidden="true"></div>
-      <div class="writtenPick" aria-live="polite" aria-atomic="true"></div>
+      <div class="writtenPick" aria-hidden="true"></div>
     </div>
     <div class="roomActions">
       <div class="turnPick">
         <button type="button" aria-label="Previous player" class="turnLeft">‹</button>
-        <span class="roomCounter"></span>
+        <div aria-live="polite" aria-atomic="true"><strong class="roomName"></strong><span class="roomCounter"></span></div>
         <button type="button" aria-label="Next player" class="turnRight">›</button>
       </div>
       <button type="button" class="primary confirmPrediction">${ban ? "Write on slate" : "Seal the letter"}</button>
       <small>Save your picks on the next screen.</small>
+      <div class="quickNames" hidden></div>
+      <button type="button" class="quickSwitch" aria-expanded="false">Quick list</button>
       <button type="button" class="cancelPrediction">Cancel</button>
     </div>`;
   const view = dialog.querySelector<HTMLElement>(".roomView")!;
@@ -82,7 +85,8 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
       row.append(seat);
     }
     previous.forEach(seat => seat.remove());
-    written.textContent = names[index];
+    dialog.querySelector(".roomName")!.textContent = names[index];
+    if (!ban) written.textContent = names[index];
     written.classList.toggle("longName", names[index].length > 12);
     counter.textContent = names.length > 1 ? "Swipe · " + (index + 1) + " of " + names.length : "Last player";
   }
@@ -92,7 +96,7 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
   left.onclick = () => turn(-1);
   right.onclick = () => turn(1);
   dialog.onkeydown = event => {
-    if (!event.altKey && !event.metaKey && !event.ctrlKey &&
+    if (list.hidden && !event.altKey && !event.metaKey && !event.ctrlKey &&
         (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       event.preventDefault();
       turn(event.key === "ArrowLeft" ? -1 : 1);
@@ -132,17 +136,42 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
   };
   dialog.querySelector<HTMLButtonElement>(".cancelPrediction")!.onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
-  confirm.onclick = () => {
+  const list = dialog.querySelector<HTMLElement>(".quickNames")!;
+  const toggle = dialog.querySelector<HTMLButtonElement>(".quickSwitch")!;
+  toggle.onclick = () => {
+    if (confirmed) return;
+    list.hidden = !list.hidden;
+    toggle.setAttribute("aria-expanded",String(!list.hidden));
+    toggle.textContent = list.hidden ? "Quick list" : ban ? "Round Table" : "Turret";
+    dialog.classList.toggle("listing", !list.hidden);
+    if (!list.hidden) {
+      list.replaceChildren();
+      for (const name of [...names, ""]) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.textContent = name || "Clear";
+        if (field.value === name && name) option.setAttribute("aria-current","true");
+        option.onclick = () => commit(name, true);
+        list.append(option);
+      }
+      list.querySelector<HTMLButtonElement>("button")?.focus();
+    } else confirm.focus();
+    dialog.scrollTop = 0;
+  };
+  confirm.onclick = () => commit(names[index], false);
+  function commit(name: string, quick: boolean) {
     if (confirmed || !field.isConnected || field.disabled) return;
     confirmed = true;
     dialog.querySelector<HTMLButtonElement>(".cancelPrediction")!.disabled = true;
     dialog.classList.add("inscribed");
     confirm.textContent = ban ? "Written on slate" : "Letter sealed";
-    field.value = names[index];
+    field.value = name;
     field.dispatchEvent(new Event("input", {bubbles:true}));
     field.dispatchEvent(new Event("change", {bubbles:true}));
-    window.setTimeout(() => dialog.close(), motion.matches ? 0 : 620);
-  };
+    if (quick) return dialog.close();
+    if (ban) writeSlate(written, name, motion.matches);
+    window.setTimeout(() => dialog.close(), ban ? (motion.matches ? 850 : 1700) : motion.matches ? 0 : 620);
+  }
   field.form.append(dialog);
   turn(0);
   dialog.showModal();

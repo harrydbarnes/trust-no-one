@@ -1396,7 +1396,7 @@ function scenePick(key: "ban" | "kill", cast: string[], value: string) {
   const field = sel(key, key === "ban" ? "Banished" : "Murdered", cast, value, true);
   if (!cast.length || typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal) return field;
   return `<div class="scenePick">${field}<button type="button" class="enterRoom" data-room="${key}" aria-haspopup="dialog">
-    ${key === "ban" ? "Enter the Round Table" : "Enter the turret"} <span aria-hidden="true">›</span></button></div>`;
+    <strong>Tap to choose</strong><span aria-hidden="true">›</span></button></div>`;
 }
 function picks(isCatchUp = false) {
   let e = next(),
@@ -6356,13 +6356,29 @@ function grids() {
       el.dataset.grid = "1";
       el.classList.add("hiddenSelect");
       el.setAttribute("aria-hidden", "true");
+      const trigger = el.closest(".scenePick")?.querySelector<HTMLButtonElement>(".enterRoom");
+      if (trigger) {
+        el.tabIndex = -1;
+        const sync = () => {
+          const name = el.value || "Tap to choose";
+          trigger.querySelector("strong")!.textContent = name;
+          trigger.setAttribute("aria-label", (el.name === "ban" ? "Banished" : "Murdered") + ", " + name);
+        };
+        sync();
+        el.addEventListener("input", sync);
+        el.addEventListener("invalid", event => {
+          event.preventDefault();
+          if (el === el.form?.querySelector(":invalid")) {
+            trigger.focus();
+            trigger.scrollIntoView({block:"center"});
+            toast("Please choose a name.");
+          }
+        });
+        return;
+      }
       const box = document.createElement("details");
       const title = document.createElement("summary");
       title.textContent = el.value || "Tap to choose";
-      if (el.closest(".scenePick")) el.addEventListener("input", () => {
-        title.textContent = el.value || "Tap to choose";
-        box.open = false;
-      });
       const list = document.createElement("div");
       box.append(title, list);
       el.tabIndex = -1;
