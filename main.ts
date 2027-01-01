@@ -2655,7 +2655,8 @@ function league() {
           "</details>"
         );
       })
-      .join("")
+      .join("") +
+    moreLeaguesPanel()
   );
 }
 let invitationPreloaded = false;
@@ -2679,6 +2680,23 @@ function getRecoveryCode(leagueId: string, id: string) {
   } catch {
     return "";
   }
+}
+function moreLeaguesPanel() {
+  if (!cloud || demo) return "";
+  return panel(
+    '<div class="eyebrow">More leagues</div>' +
+      "<h2>Start or join another league</h2>" +
+      "<p>Playing with work, family, or another group? Create or join another league yourself, or send a friend a link to host their own.</p>" +
+      '<div class="inviteActions">' +
+      btn("flow:create1", "Create a new league", "primary") +
+      '<div class="actionPair">' +
+      btn("flow:joinCode", "Join another league") +
+      btn("shareCreate", "Share host link") +
+      "</div></div>" +
+      '<details class="linkReveal"><summary>Show “host your own” link</summary>' +
+      input("createUrl", "Create a league link", createUrl(), "readonly") +
+      "</details>",
+  );
 }
 function invite() {
   preloadInviteImage();
@@ -2705,22 +2723,7 @@ function invite() {
         input("url", "Private invitation link", url(), "readonly") +
         "</details>",
     ) +
-    (cloud && !demo
-      ? panel(
-          '<div class="eyebrow">More leagues</div>' +
-            "<h2>Start or join another league</h2>" +
-            "<p>Playing with work, family, or another group? Create or join another league yourself, or send a friend a link to host their own.</p>" +
-            '<div class="inviteActions">' +
-            btn("flow:create1", "Create a new league", "primary") +
-            '<div class="actionPair">' +
-            btn("flow:joinCode", "Join another league") +
-            btn("shareCreate", "Share host link") +
-            "</div></div>" +
-            '<details class="linkReveal"><summary>Show “host your own” link</summary>' +
-            input("createUrl", "Create a league link", createUrl(), "readonly") +
-            "</details>",
-        )
-      : "")
+    moreLeaguesPanel()
   );
 }
 const url = () => location.origin + location.pathname + "?series=5&v=4#" + s.code;
