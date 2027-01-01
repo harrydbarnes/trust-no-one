@@ -650,8 +650,7 @@ function join() {
     return (
       hero(esc(justJoined.leagueName), "You’re in!", true) +
       `<div class="join">${panel(
-        recoveryBox + guidance + btn("enterGame", nextAction, "primary") +
-        avatarPrompt +
+        recoveryBox + guidance + avatarPrompt + btn("enterGame", nextAction, "primary") +
         (isHostFlow ? `<div class="stack">${btn("share", "Share invitation")}${btn("copy", "Copy invite link", "quiet")}</div>` : "")
       )}</div>`
     );
@@ -2705,7 +2704,7 @@ function invite() {
       "</details>",
   );
 }
-const url = () => location.origin + location.pathname + "?series=5#" + s.code;
+const url = () => location.origin + location.pathname + "?series=5&v=4#" + s.code;
 const fmtShareLock = (ms: number) =>
   `${fmtUkShortTime(ms)}, ${new Date(ms).toLocaleDateString("en-GB", {
     timeZone: "Europe/London",

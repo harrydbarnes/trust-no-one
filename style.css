@@ -4004,3 +4004,19 @@ body.inviteFullscreen #castle iframe {
   height: 100dvh;
   z-index: 50;
 }
+
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  dialog .dialogHead button:focus-visible,
+  dialog header button:focus-visible {
+    outline: none;
+  }
+}
+@media (max-width: 799px) {
+  body > footer {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+}
