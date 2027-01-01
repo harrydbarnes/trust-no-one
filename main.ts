@@ -2683,28 +2683,52 @@ function getRecoveryCode(leagueId: string, id: string) {
 function invite() {
   preloadInviteImage();
   const formattedMsg = esc(message()).replace(/\*([^*]+)\*/g, "<strong>$1</strong>");
-  return panel(
-    '<h2>Invite friends to predict</h2>' +
-      '<div class="inviteActions">' +
-      btn("share", "Share invitation", "primary") +
-      '<div class="actionPair">' +
-      btn("copy", "Copy invite link") +
-      btn("saveInvite", "Save card") +
-      "</div></div>" +
-      '<div class="invitePreview">' +
-      '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg?v=4" alt="Gerald the owl watches over a sealed letter above a misty loch.">' +
-      '<div class="invitePreviewMsg">' +
-      formattedMsg +
-      "</div>" +
-      btn("previewInvite", "▷ Preview invite experience", "previewBtn") +
-      "</div>" +
-      '<p class="inviteFoot"><small>Share sends the message and link together. Save card exports an image to send alongside it.</small></p>' +
-      '<details class="linkReveal"><summary>Show raw invite link</summary>' +
-      input("url", "Private invitation link", url(), "readonly") +
-      "</details>",
+  return (
+    panel(
+      `<div class="eyebrow">${esc(s.leagueName || "Your league")}</div>` +
+        '<h2>Invite friends to predict</h2>' +
+        '<div class="inviteActions">' +
+        btn("share", "Share invitation", "primary") +
+        '<div class="actionPair">' +
+        btn("copy", "Copy invite link") +
+        btn("saveInvite", "Save card") +
+        "</div></div>" +
+        '<div class="invitePreview">' +
+        '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg?v=4" alt="Gerald the owl watches over a sealed letter above a misty loch.">' +
+        '<div class="invitePreviewMsg">' +
+        formattedMsg +
+        "</div>" +
+        btn("previewInvite", "▷ Preview invite experience", "previewBtn") +
+        "</div>" +
+        '<p class="inviteFoot"><small>Share sends the message and link together. Save card exports an image to send alongside it.</small></p>' +
+        '<details class="linkReveal"><summary>Show raw invite link</summary>' +
+        input("url", "Private invitation link", url(), "readonly") +
+        "</details>",
+    ) +
+    (cloud && !demo
+      ? panel(
+          '<div class="eyebrow">More leagues</div>' +
+            "<h2>Start or join another league</h2>" +
+            "<p>Playing with work, family, or another group? Create or join another league yourself, or send a friend a link to host their own.</p>" +
+            '<div class="inviteActions">' +
+            btn("flow:create1", "Create a new league", "primary") +
+            '<div class="actionPair">' +
+            btn("flow:joinCode", "Join another league") +
+            btn("shareCreate", "Share host link") +
+            "</div></div>" +
+            '<details class="linkReveal"><summary>Show “host your own” link</summary>' +
+            input("createUrl", "Create a league link", createUrl(), "readonly") +
+            "</details>",
+        )
+      : "")
   );
 }
 const url = () => location.origin + location.pathname + "?series=5&v=4#" + s.code;
+const createUrl = () => location.origin + location.pathname + "?create=1";
+const createMessage = () =>
+  `🦉 *Fancy running your own Traitors predictions league?*
+
+Set one up for your group in 30 seconds on Trust No One:`;
 const fmtShareLock = (ms: number) =>
   `${fmtUkShortTime(ms)}, ${new Date(ms).toLocaleDateString("en-GB", {
     timeZone: "Europe/London",
@@ -3382,7 +3406,7 @@ function draw() {
   app.classList.remove("cloak");
   if (isShareOpen()) cardFile = undefined;
   if (demo) lsSet("rehearsal", JSON.stringify(s));
-  if (!s.id || justJoined || flow === "create1" || flow === "create2" || previewingInvite) {
+  if (!s.id || justJoined || flow === "create1" || flow === "create2" || flow === "joinCode" || previewingInvite) {
     recap = undefined;
     signedOut = true;
     document.title =
@@ -4642,6 +4666,18 @@ async function action(a: string) {
     }
     await navigator.clipboard.writeText(message() + "\n" + url());
     return toast("Invitation copied");
+  }
+  if (cmd === "shareCreate") {
+    if (navigator.share) {
+      try {
+        await navigator.share({ text: createMessage() + "\n" + createUrl() });
+        return;
+      } catch (err: any) {
+        if (err.name === "AbortError") return;
+      }
+    }
+    await navigator.clipboard.writeText(createMessage() + "\n" + createUrl());
+    return toast("Host link copied");
   }
   if (cmd === "copyReset") {
     await navigator.clipboard.writeText(recoveryLink);
@@ -6034,7 +6070,7 @@ async function start() {
         return;
       }
     } else {
-      flow = "home";
+      flow = new URLSearchParams(location.search).get("create") === "1" ? "create1" : "home";
     }
   }
   render();
