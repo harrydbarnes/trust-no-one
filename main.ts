@@ -1357,9 +1357,12 @@ function epWelcomeBanner(e: Episode) {
   } else if (e.closed) {
     msg = `Welcome to Episode ${e.id}. Murder is closed tonight. Predict who gets banished.`;
   } else {
-    msg = `Welcome to Episode ${e.id}. Predict who gets banished and murdered before the lock. Much quicker than Episode 1, you’ll be pleased to hear! P.S. tap <button type="button" class="goldLink" data-act="help">How to play</button> for a reminder on anything.`;
+    msg = "";
   }
-  return `<div class="epWelcome" role="status"><p>${esc(msg)}</p>${btn("dismissEpWelcome:" + e.id, "Got it", "quiet", "Dismiss episode welcome")}</div>`;
+  const bodyHtml = msg
+    ? `<p>${esc(msg)}</p>`
+    : `<div class="epWelcomeBody"><strong>Welcome to Episode ${esc(e.id)}</strong><p>Predict who gets banished and murdered before the lock. Much quicker than Episode 1, you’ll be pleased to hear!</p><p class="epWelcomePs">P.S. tap <button type="button" class="goldLink" data-act="help">How to play</button> for a reminder on anything.</p></div>`;
+  return `<div class="epWelcome" role="status">${bodyHtml}${btn("dismissEpWelcome:" + e.id, "Got it", "quiet", "Dismiss episode welcome")}</div>`;
 }
 function homeStandingsPeek(allScores: ReturnType<typeof scores>) {
   if (!visible().some((ep) => !!s.rs[ep.id])) return "";
@@ -1733,27 +1736,50 @@ function picks(isCatchUp = false) {
            "Chip",
            "chip",
            panel(
-             `<h2>Play a chip</h2><p>Tap a selected chip again to deselect and save it for later. ${
+             `<h2>Play a chip</h2><p>Tap a chip to play it, or tap again to save it for later. ${
                refreshText
-                 ? `Standard chips refresh in ${esc(refreshText)}.`
-                 : "Standard chips do not refresh during this series."
+                 ? `Standard chips reset at ${esc(refreshText)}.`
+                 : "Standard chips do not reset this series."
              }</p>` +
-               sel(
-                 "chip",
-                 "Choose a chip",
-                 chips.filter(
-                   (c) =>
-                     !used.includes(key(e, c, s.chipRefreshEps)) &&
-                     !(e.closed && c === chips[2]) &&
-                     !(e.noBan && (c === chips[2] || c === chips[3])) &&
-                     !((c === chips[3] || c === chips[4]) && s.players.length < 2),
-                 ),
-                 p.chip,
-               ) +
-               '<div id="extras"></div>' +
-               (shieldUsed
-                 ? '<p class="hint">Safe Passage has already been used this series.</p>'
-                 : `<label class="shieldToggle"><input type="checkbox" name="personalShield" value="1"${p.personalShield ? " checked" : ""}> <span><strong>Safe Passage</strong> · Block all Chalices and Betrayals against you this episode. Once per series, alongside any chip. Spent even if nobody attacks.</span></label>`),
+               (() => {
+                 const chipMeta: Record<string, { sub: string; svg: string; rare?: boolean }> = {
+                   Dagger: { sub: "2× points", svg: '<path d="M14.5 3.5l6 6-11 11-5.5 1.5 1.5-5.5 9-13zM12 6l6 6"/>' },
+                   "Split Vote": { sub: "2nd guess", svg: '<path d="M12 20V10M12 10L6 4M12 10l6-6M6 8V4h4M18 8V4h-4"/>' },
+                   "Clean Sweep": { sub: "+20 if both right", svg: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/>' },
+                   Betrayal: { sub: "Beat a rival", svg: '<path d="M3 10c2.5-3 6-4 9-1 3-3 6.5-2 9 1-1.5 5-5 7-9 5-4 2-7.5 0-9-5z"/>' },
+                   "Poisoned Chalice": { sub: "1 use all series", svg: '<path d="M7 4h10v4a5 5 0 0 1-10 0V4zM12 13v6M8 20h8"/>', rare: true },
+                 };
+                 const usedEp = (c: string) => {
+                   const k = key(e, c, s.chipRefreshEps);
+                   const ep = s.eps.find((ep) => {
+                     const pr = s.ps[ep.id]?.[s.id];
+                     return pr?.chip === c && key(ep, c, s.chipRefreshEps) === k && ep.id !== e.id;
+                   });
+                   return ep ? `Used in Ep ${ep.id}` : used.includes(k) ? "Used" : "";
+                 };
+                 const shieldUsedEp = s.eps.find((ep) => s.ps[ep.id]?.[s.id]?.personalShield && ep.id !== e.id);
+                 const cards = chips.map((c) => {
+                   const u = usedEp(c);
+                   const unavailable =
+                     !!u ||
+                     (e.closed && c === chips[2]) ||
+                     (e.noBan && (c === chips[2] || c === chips[3])) ||
+                     ((c === chips[3] || c === chips[4]) && s.players.length < 2);
+                   const m = chipMeta[c] || { sub: "", svg: "" };
+                   const active = p.chip === c;
+                   return `<button type="button" class="chipGridCard${active ? " active" : ""}${m.rare ? " rare" : ""}${unavailable ? " used" : ""}" data-chip-pick="${esc(c)}" ${unavailable ? "disabled" : ""} aria-pressed="${active}"><svg class="chipSvg" viewBox="0 0 24 24" aria-hidden="true">${m.svg}</svg><span class="chipGridName">${esc(c)}</span><span class="chipGridSub">${esc(u || m.sub)}</span></button>`;
+                 });
+                 const spUsed = shieldUsed ? (shieldUsedEp ? `Used in Ep ${shieldUsedEp.id}` : "Used") : "";
+                 cards.push(
+                   `<button type="button" class="chipGridCard${p.personalShield ? " active" : ""}${shieldUsed ? " used" : ""}" data-shield-toggle="1" ${shieldUsed ? "disabled" : ""} aria-pressed="${!!p.personalShield}"><svg class="chipSvg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/></svg><span class="chipGridName">Safe Passage</span><span class="chipGridSub">${esc(spUsed || "1 use all series")}</span></button>`,
+                 );
+                 return (
+                   `<input type="hidden" name="chip" value="${esc(p.chip || "")}">` +
+                   `<input type="hidden" name="personalShield" value="${p.personalShield ? "1" : ""}">` +
+                   `<div class="chipGrid2x3" role="group" aria-label="Play a chip">${cards.join("")}</div>`
+                 );
+               })() +
+               '<div id="extras"></div>',
            ),
          )
  }
@@ -1895,8 +1921,8 @@ function extras() {
           "target",
           "Apply to",
           e.closed ? ["ban"] : e.noBan ? ["kill"] : ["ban", "kill"],
-          e.closed ? "ban" : e.noBan ? "kill" : p.target,
-          true,
+          e.closed ? "ban" : e.noBan ? "kill" : p.target || "",
+          false,
         )
       : "") +
     (k === 1
@@ -4685,8 +4711,15 @@ async function action(a: string) {
   if (cmd === "checkRound") {
     const f = app.querySelector<HTMLFormElement>("#picks");
     if (f && editing) remember(f);
+    const checkBtn = app.querySelector<HTMLButtonElement>('[data-act="checkRound"]');
+    if (checkBtn) {
+      checkBtn.disabled = true;
+      checkBtn.classList.add("isChecking");
+      checkBtn.innerHTML = '<span class="btnSpin" aria-hidden="true"></span>Checking…';
+    }
     const prevResults = Object.keys(s.rs).length;
     const prevEps = JSON.stringify(s.eps);
+    const startedAt = Date.now();
     pending = false;
     try {
       await refresh();
@@ -4694,6 +4727,8 @@ async function action(a: string) {
       pending = true;
       throw err;
     }
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < 480) await new Promise((r) => setTimeout(r, 480 - elapsed));
     const changed =
       Object.keys(s.rs).length !== prevResults ||
       JSON.stringify(s.eps) !== prevEps;
@@ -5633,6 +5668,36 @@ app.addEventListener("submit", (ev) => {
   run(() => form(f));
 });
 app.addEventListener("click", (ev) => {
+  const cp = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-chip-pick]");
+  if (cp && !cp.disabled) {
+    const val = cp.dataset.chipPick!;
+    const formEl = cp.closest("form");
+    const inp = formEl?.querySelector<HTMLInputElement>('input[name="chip"]');
+    if (!inp) return;
+    const nextVal = inp.value === val ? "" : val;
+    inp.value = nextVal;
+    formEl?.querySelectorAll<HTMLButtonElement>("[data-chip-pick]").forEach((b) => {
+      const on = b.dataset.chipPick === nextVal;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
+  const st = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-shield-toggle]");
+  if (st && !st.disabled) {
+    const formEl = st.closest("form");
+    const inp = formEl?.querySelector<HTMLInputElement>('input[name="personalShield"]');
+    if (!inp) return;
+    const nextOn = inp.value !== "1";
+    inp.value = nextOn ? "1" : "";
+    st.classList.toggle("active", nextOn);
+    st.setAttribute("aria-pressed", String(nextOn));
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
   const sp = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-single-pick]");
   if (sp) {
     const fieldName = sp.dataset.singlePick!;
