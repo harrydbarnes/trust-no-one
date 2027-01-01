@@ -183,19 +183,25 @@ export function showTutorial(
   if ("closedBy" in HTMLDialogElement.prototype)
     (modal as HTMLDialogElement & { closedBy?: string }).closedBy = "any";
   modal.innerHTML = `
-    <header><h2 id="trialLessonTitle">${trialNames[game]}</h2>
+    <header><div><h2 id="trialLessonTitle">How to play</h2><div class="lessonSub">${trialNames[game]} · Walkthrough</div></div>
       <button class="quiet" aria-label="Close tutorial" data-close>×</button></header>
     <div class="demoScroll">
       <div role="status" aria-atomic="true"><strong></strong><p></p></div>
       <div class="demoProgress" aria-hidden="true">${steps.map(() => "<span><i></i></span>").join("")}</div>
-      <div class="demoStage" aria-hidden="true"></div>
+      <div class="demoFrame">
+        <div class="demoStage" aria-hidden="true"></div>
+        <div class="demoWatchNote">Walkthrough (watch only)</div>
+      </div>
       <div class="demoTools">
-        <button class="quiet" data-replay>Replay example</button>
+        <button class="quiet" data-replay>Replay walkthrough</button>
         <button class="quiet" data-pause>Pause</button>
         <button data-next>Next step</button>
       </div>
-      <details><summary>How to play</summary><p>${tips}</p></details>
-      <details><summary>Scoring</summary><p>${score}</p></details>
+      <div class="lessonTabs" role="group" aria-label="Rules and scoring">
+        <button type="button" class="quiet lessonTab" data-info="rules" aria-expanded="false"><span>▸</span> Rules</button>
+        <button type="button" class="quiet lessonTab" data-info="scoring" aria-expanded="false"><span>▸</span> Scoring</button>
+      </div>
+      <div class="lessonPanel" hidden><p></p></div>
     </div>
     <button class="primary" data-close>${action}</button>`;
   const get = (selector: string) => modal.querySelector<HTMLElement>(selector)!;
@@ -240,11 +246,11 @@ export function showTutorial(
       const filled = i < step || (i === step && (last() || reduce.matches));
       bar.style.transform = filled ? "scaleX(1)" : "scaleX(0)";
     });
-    get("strong").textContent = `Example · ${step + 1} of ${steps.length}`;
+    get("strong").textContent = `Walkthrough · ${step + 1} of ${steps.length}`;
     get("p").textContent = steps[step];
     get(".demoStage").innerHTML = draw(step);
     get(".primary").textContent =
-      action === "Start trial" && !last() ? "Skip example and play" : action;
+      action === "Start trial" && !last() ? "Skip walkthrough and play" : action;
     schedule();
     if (focused && (focused as HTMLElement).hidden)
       get(last() ? "[data-replay]" : "[data-next]").focus({
@@ -271,21 +277,38 @@ export function showTutorial(
     playing = !reduce.matches;
     paint();
   };
-  modal.querySelectorAll("details").forEach((d) => {
-    d.ontoggle = () => {
-      if (!d.open) return;
+  let openInfo: "rules" | "scoring" | null = null;
+  const infoPanel = get(".lessonPanel");
+  const infoText = infoPanel.querySelector("p")!;
+  modal.querySelectorAll<HTMLButtonElement>(".lessonTab").forEach((tab) => {
+    tab.onclick = () => {
+      const which = tab.dataset.info as "rules" | "scoring";
+      const closing = openInfo === which;
+      openInfo = closing ? null : which;
+      modal.querySelectorAll<HTMLButtonElement>(".lessonTab").forEach((b) => {
+        const active = b.dataset.info === openInfo;
+        b.setAttribute("aria-expanded", String(active));
+        b.classList.toggle("active", active);
+        const arrow = b.querySelector("span");
+        if (arrow) arrow.textContent = active ? "▾" : "▸";
+      });
+      if (!openInfo) {
+        infoPanel.hidden = true;
+        return;
+      }
       pause();
-      const text = d.querySelector("p")!;
-      if (!reduce.matches && text.animate) {
-        text.animate(
+      infoText.textContent = openInfo === "rules" ? tips : score;
+      infoPanel.hidden = false;
+      if (!reduce.matches && infoPanel.animate) {
+        infoPanel.animate(
           [
-            { opacity: 0, clipPath: "inset(0 0 100% 0)", transform: "translateY(-5px)" },
-            { opacity: 1, clipPath: "inset(0)", transform: "none" },
+            { opacity: 0, transform: "translateY(-6px)" },
+            { opacity: 1, transform: "none" },
           ],
           { duration: 220, easing: "ease-out" },
         );
       }
-      d.scrollIntoView({
+      infoPanel.scrollIntoView({
         block: "nearest",
         behavior: reduce.matches ? "auto" : "smooth",
       });

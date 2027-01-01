@@ -3919,3 +3919,60 @@ main nav.primaryNav .navIndicator {
   color: var(--gold);
   font-size: 0.85rem;
 }
+
+.trialLesson .lessonSub {
+  font-size: 0.84rem;
+  color: var(--gold);
+  margin-top: 2px;
+}
+.trialLesson .demoFrame {
+  border: 1px dashed rgba(217, 197, 156, 0.34);
+  border-radius: 12px;
+  padding: 10px 8px 8px;
+  background: rgba(9, 20, 19, 0.55);
+}
+.trialLesson .demoFrame .demoStage {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.trialLesson .demoWatchNote {
+  text-align: center;
+  font-size: 0.78rem;
+  color: #96aca6;
+  margin-top: 6px;
+}
+.trialLesson .lessonTabs {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 6px 0 2px;
+}
+.trialLesson .lessonTab {
+  border: 0;
+  background: transparent;
+  padding: 6px 4px;
+  min-height: 38px;
+  color: var(--gold);
+  font-weight: 500;
+  font-size: 0.94rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.trialLesson .lessonTab.active {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.trialLesson .lessonPanel {
+  margin: 4px 0 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1a312e;
+}
+.trialLesson .lessonPanel p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #e4e0d5;
+}
