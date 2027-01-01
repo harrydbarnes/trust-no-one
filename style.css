@@ -4078,3 +4078,24 @@ body.inviteFullscreen #castle iframe {
   text-align: left;
   flex-shrink: 0;
 }
+
+main details:not(.scheduleDrop):not(.accountDrawer):not(.cabinet):not(.checklistDone):not(.trialRank) > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+main details:not(.scheduleDrop):not(.accountDrawer):not(.cabinet):not(.checklistDone):not(.trialRank) > summary::-webkit-details-marker {
+  display: none;
+}
+main details:not(.scheduleDrop):not(.accountDrawer):not(.cabinet):not(.checklistDone):not(.trialRank):not(.bdAccordion > details):not(.honours details) > summary::before {
+  content: "▸";
+  display: inline-block;
+  font-size: 0.85em;
+  color: var(--gold);
+  transition: transform 0.22s ease;
+  flex-shrink: 0;
+}
+main details:not(.scheduleDrop):not(.accountDrawer):not(.cabinet):not(.checklistDone):not(.trialRank):not(.bdAccordion > details):not(.honours details)[open] > summary::before {
+  transform: rotate(90deg);
+}
