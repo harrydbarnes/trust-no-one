@@ -3083,7 +3083,7 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
  .castleSteps li:nth-child(3){animation-delay:.24s}
  @keyframes stepIn {from{opacity:.35;transform:translateY(4px)}}
 }
-@media(max-height:650px){
+@media(max-height:700px){
  dialog#guide {max-height:98vh;max-height:98dvh;gap:4px;padding-block:6px}
  #guide .dialogHead {padding-bottom:3px}
  .storyDeck .storySlide h2 {margin-bottom:6px}
@@ -3092,6 +3092,10 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
  .storyDeck .awardGrid {gap:6px}
  .storyDeck .storyGames .gamePreview button {padding:4px}
  .storyDeck .storyGames .gamePreview {margin:5px 0}
+ .storyDeck .storyGames .gameDesc {padding:6px 8px}
+ .storyDeck .storyGames .exampleBody {gap:2px}
+ .storyDeck .storyGames .guideHint {padding:6px 8px}
+ .storyDeck .storyGames .gamePreview button svg.gameArt {width:20px;height:20px}
  .storyDeck .storyFinal h3 {margin-top:6px}
  .storyDeck .finalCard h3 {margin-top:0}
  .storyDeck .chipPreview button {padding-block:5px}
@@ -3153,11 +3157,27 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
  .demoPop {animation:demoReveal .38s ease-out backwards}
  @keyframes demoReveal {from{opacity:0;transform:translateY(5px) rotateX(50deg)}to{opacity:1;transform:none}}
 }
-@media(max-height:680px) {
+@media(max-height:720px) {
  .trialLesson[open] {gap:4px;padding:6px 12px;max-height:98vh;max-height:98dvh}
  .demoScroll [role=status] {min-height:0}
  .demoScroll p {font-size:.925rem}
  .demoStage {min-height:168px;padding:6px}
  .demoStage .chestGrid {max-width:166px}
  .demoCouncil div {padding:5px}
+}
+@media(max-height:610px) {
+ .trialLesson {width:min(96vw,460px);max-width:96vw}
+ .demoScroll details {display:inline-block;vertical-align:top;width:48%}
+ .demoScroll details[open] {display:block;width:100%}
+ .demoScroll summary {min-height:44px;font-size:.9rem}
+ .demoTools button {padding-inline:5px}
+ .demoStage {gap:6px}
+ .demoCards span {padding:7px 0}
+ dialog#guide {width:min(96vw,520px);max-width:96vw;padding:4px 10px;gap:0}
+ #guide .storyNav {margin-top:0}
+ #guide .storyGames {padding-block:0}
+ #guide .storyGames .gamePreview {gap:4px}
+ #guide .storyGames .gamePreview button {padding-block:2px}
+ #guide .storyGames .exampleBody p {font-size:.875rem;line-height:1.25}
+ #guide .storyGames .guideHint {font-size:.8125rem;line-height:1.25}
 }
