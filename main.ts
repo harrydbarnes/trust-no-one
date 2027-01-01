@@ -2448,19 +2448,16 @@ function league() {
     return (
       panel(
         `<div class="eyebrow standingsEyebrow">${standingsEyebrow}</div>` +
-          "<h1>League Standings</h1>" +
+          `<div class="leagueHeading"><h1>League Standings</h1>
+            ${s.players.length < 3 ? btn("Invite", "Invite friends") : ""}</div>` +
           `<p class="rosterCount">${s.players.length} member${s.players.length === 1 ? "" : "s"} in this league · Episode 1 status</p>` +
-          `<div class="memberList">${rosterRows}</div>` +
-          (s.players.length < 3
-            ? '<div class="preSeriesActions">' + btn("Invite", "Invite friends") + "</div>"
-            : ""),
+          `<div class="memberList">${rosterRows}</div>`,
       ) +
       freshnessBadge() +
       gamesStat +
       panel(
-        "<h2>Once Episode 1 airs</h2>" +
-          "<p>Standings, League Form, awards, and shareable score cards unlock as soon as Episode 1 results are confirmed.</p>" +
-          btn("rules", "Full rules", "quiet"),
+        `<div class="leagueHeading"><h2>Once Episode 1 airs</h2>${btn("rules", "Full rules", "quiet")}</div>` +
+          "<p>Standings, League Form, awards, and shareable score cards unlock as soon as Episode 1 results are confirmed.</p>",
       )
     );
   }
