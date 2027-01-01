@@ -3493,7 +3493,7 @@ function draw() {
         btn("exit", "Exit") +
         "</div>"
       : "") +
-    '<nav class="primaryNav" aria-label="Primary"><span class="navIndicator" aria-hidden="true"></span>' +
+    `<nav class="primaryNav sliding" aria-label="Primary"><span class="navIndicator" aria-hidden="true"${prevNavIndicator ? ` style="transition:none;width:${prevNavIndicator.width}px;height:${prevNavIndicator.height}px;transform:translate3d(${prevNavIndicator.left}px,${prevNavIndicator.top}px,0)"` : ""}></span>` +
     tabs
       .map(
         (t) =>
@@ -3578,10 +3578,12 @@ function syncNavIndicator() {
     ind.style.height = prev.height + "px";
     ind.style.transform = `translate3d(${prev.left}px, ${prev.top}px, 0)`;
     ind.getBoundingClientRect();
-    ind.style.transition = "";
-    ind.style.width = target.width + "px";
-    ind.style.height = target.height + "px";
-    ind.style.transform = `translate3d(${target.left}px, ${target.top}px, 0)`;
+    requestAnimationFrame(() => {
+      ind.style.transition = "";
+      ind.style.width = target.width + "px";
+      ind.style.height = target.height + "px";
+      ind.style.transform = `translate3d(${target.left}px, ${target.top}px, 0)`;
+    });
   } else {
     ind.style.transition = "none";
     ind.style.width = target.width + "px";
