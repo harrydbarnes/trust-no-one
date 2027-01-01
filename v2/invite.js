@@ -57,9 +57,9 @@ function begin(){
  pending=true;openSeal.disabled=true;get("#skip").hidden=true
  const entry=get('#entry'),bird=get('#sentinel').getBoundingClientRect(),box=entry.getBoundingClientRect()
  window.invitation.perch={x:(bird.left+bird.width/2-box.left)/box.width,y:(bird.top+bird.height*.44-box.top)/box.height}
- // Prime audio in the gesture, but keep the score silent until the camera joins.
- const quiet=score.muted
- score.muted=true;show(0);run();pause();score.muted=quiet
+ // Prime audio in the gesture, but keep both score and narration silent until the camera joins.
+ const quietScore=score.muted,quietVoice=voice.muted
+ score.muted=true;voice.muted=true;show(0);run();pause();score.muted=quietScore;voice.muted=quietVoice
  if(context&&!muted&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
   const rate=context.sampleRate,buffer=context.createBuffer(1,Math.ceil(rate*1.8),rate)
   const data=buffer.getChannelData(0)

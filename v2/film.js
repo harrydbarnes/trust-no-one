@@ -815,9 +815,7 @@ function armoury(s){
   look(eye,.51-.31*u-.13*reveal,1.75+3.89*u+.43*reveal,yaw-.12*(1-u)-.085*u*(1-reveal),-.056-.08*reveal,1.56)
   face('bar',0,0,8,6,10.66,[.91,.96,1,1],false,6)
   for(let k of [-1,1])amber(k*2.61,1.58,7.94,1.9,.22*flicker(s+k))
-  // One dim likeness beyond the cup, then the pair farther down the rail.
-  face('cameo4',.18,.084,7.36,.404,.52,[.69,.68,.7,1],false,6)
-  face('glow',.18,.1,7.35,.65,.72,[.68,.04,.01,.44*u],true)
+  // Poisoned Chalice on the bar, then the Betrayal portrait pair farther down the rail.
   face('contact',.57,-.198,7.26,.46,.052,[0,0,0,.85])
   face('cup',.57,.116,7.24,.378,.635,[1.45,1.2,1,1],false,6)
   amber(.54,.34,7.21,.49,.18*flicker(s))
@@ -847,9 +845,18 @@ function trials(s){
  flat('typeE',-.2,.823,1.79,.19,.21)
  flat('typeS',-.43,.823,1.68,.18,.21)
  for(const [key,x,z] of [['W',-.258,1.47],['R',-.05,1.41],['N',-.329,1.04],['C',-.015,1.16]]){
-  flat('type'+key,x,.828,z,.154,.18)
+  flat('type'+key,x,.828,z,.154,.18,key==='R'?[.92,.26,.23,1]:[1,1,1,1])
  }
  flat('token',-.31,.83,1.265,.142,.142)
+ // Right-side Castle Trials props: larger Armoury chest + Shield, and wax-sealed clue closer bottom-right.
+ if(assets.trialsClue){
+  flat('contact',.23,.805,1.03,.38,.25,[0,0,0,.72])
+  flat('trialsClue',.23,.826,1.03,.34,.22,[1,1,1,1],false,6)
+ }
+ if(assets.trialsChest){
+  flat('contact',.35,.806,1.62,.58,.36,[0,0,0,.84])
+  face('trialsChest',.35,.93,1.62,.56,.48,[1.12,1.05,.98,1],false,6)
+ }
  flat('glow',0,.82,2.14,1.59,.77,[0,0,0,.94])
  flat('contact',0,.803,2.14,.97,.38,[0,0,0,.92])
  face('prize',0,1.251,2.14,.755,.944,[1.14,1.07,.96,1],false,6)

@@ -56,6 +56,7 @@ const paintings=[0,1,2].map(i=>folder+i+'.webp')
 const rooms=Object.fromEntries(['wager','brazier','library','bar','relics','roost']
   .map((key,i)=>[key,folder+(i+3)+'.webp']))
 document.querySelector('audio').src=folder+'score.mp3'
+window.narrationSrc=folder+'narration.mp3'
 </script>
 <script src="paint.js"></script>
 <script src="film.js"></script>

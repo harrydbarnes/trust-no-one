@@ -9,7 +9,7 @@ for (const file of "invite.html invite.css film.css title.css bodoni-moda-LICENS
 for (const quality of ["light", "fine"]) {
   mkdirSync("dist/v2/" + quality, { recursive: true });
   const files = Array.from({ length: 9 }, (_, i) => i + ".webp");
-  for (const file of [...files, "score.mp3"]) {
+  for (const file of [...files, "score.mp3", "narration.mp3"]) {
     copyFileSync(`v2/${quality}/${file}`, `dist/v2/${quality}/${file}`);
   }
 }
