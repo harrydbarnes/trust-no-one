@@ -1,7 +1,31 @@
-.scenePick { min-width:0; margin-bottom:10px }
-.scenePick label { margin-bottom:0 }
-.scenePick .enterRoom { width:100%; display:flex; align-items:center; justify-content:space-between; padding:6px 14px; min-height:44px; font-size:15px; background:linear-gradient(105deg,#283d38,#132724); border:1px solid #76684b; color:#f4d89d }
-.enterRoom span { font:26px Georgia }
+.scenePick { min-width:0; margin-bottom:12px }
+.scenePick label { display:none }
+.scenePick .enterRoom {
+  position:relative; width:100%; min-height:106px; display:flex; align-items:flex-end; justify-content:space-between;
+  padding:14px 16px; border-radius:16px; overflow:hidden; text-align:left;
+  border:1px solid rgba(217,197,156,.36); background:#0c1919; color:#ece7dc;
+  transition:transform 160ms ease,border-color 160ms ease
+}
+.scenePick .enterRoom:hover { transform:translateY(-1px); border-color:#f4dfb6 }
+.scenePick .enterRoom::before {
+  content:""; position:absolute; inset:0; background-size:cover; background-position:center 42%;
+  filter:brightness(.6); z-index:0
+}
+.scenePick .enterRoom[data-room="ban"]::before { background-image:url("./table-pick.webp") }
+.scenePick .enterRoom[data-room="kill"]::before { background-image:url("./turret-pick.webp") }
+.scenePick .enterRoom::after {
+  content:""; position:absolute; inset:0; z-index:0;
+  background:linear-gradient(90deg,rgba(8,16,16,.92) 0%,rgba(8,16,16,.46) 60%,rgba(8,16,16,.76) 100%)
+}
+.portalLeft,.portalRight { position:relative; z-index:1 }
+.portalKicker { display:block; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#d9c59c }
+.portalTitle { display:block; font-family:var(--title); font-size:21px; color:#fff6e3; line-height:1.15; margin:2px 0 }
+.portalPick { display:block; font-size:13px; color:#d9e3df }
+.portalAvatar { width:48px; height:48px; border-radius:50%; border:2px solid #d9c59c; object-fit:cover; box-shadow:0 4px 14px rgba(0,0,0,.6) }
+.portalCta {
+  display:inline-block; font-size:12px; font-weight:600; letter-spacing:.04em; color:#f4dfb6;
+  background:rgba(12,24,24,.74); border:1px solid rgba(217,197,156,.45); padding:6px 12px; border-radius:999px
+}
 dialog.predictionRoom { width:min(94vw,440px,55vh); max-width:none; max-height:96vh; max-height:96dvh; padding:0; margin:auto; border:1px solid #a58b5f; border-radius:18px; overflow:auto; background:#081516; color:#f9edce; text-align:center; box-shadow:0 20px 80px #0009 }
 .predictionRoom::backdrop { background:#020909df }
 .roomView { position:relative; isolation:isolate; aspect-ratio:1/1.28; touch-action:pan-y; user-select:none; overflow:hidden; container-type:inline-size }

@@ -1395,8 +1395,14 @@ function homeStandingsPeek(allScores: ReturnType<typeof scores>) {
 function scenePick(key: "ban" | "kill", cast: string[], value: string) {
   const field = sel(key, key === "ban" ? "Banished" : "Murdered", cast, value, true);
   if (!cast.length || typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal) return field;
+  const ban = key === "ban";
+  const photo = value ? s.castPhotos?.[value] : "";
+  const rightHtml = value && photo
+    ? `<img class="portalAvatar" src="${esc(photo)}" alt="${esc(value)}" loading="lazy">`
+    : `<span class="portalCta">${ban ? "Write slate ›" : "Seal letter ›"}</span>`;
   return `<div class="scenePick">${field}<button type="button" class="enterRoom" data-room="${key}" aria-haspopup="dialog">
-    <strong>Tap to choose</strong><span aria-hidden="true">›</span></button></div>`;
+    <span class="portalLeft"><span class="portalKicker">${ban ? "The Round Table" : "The Turret"}</span><span class="portalTitle">${ban ? "Banished" : "Murdered"}</span><span class="portalPick">${value ? esc(value) + " · Tap to change" : ban ? "No name written yet" : "No letter sealed yet"}</span></span>
+    <span class="portalRight">${rightHtml}</span></button></div>`;
 }
 function picks(isCatchUp = false) {
   let e = next(),
@@ -1664,22 +1670,24 @@ function picks(isCatchUp = false) {
            })() +
            (e.final || !cast.length
              ? ""
-             : sel(
-                 "offer",
-                 "Recruitment or ultimatum offer · optional, +20 right, −5 wrong offer, void if none",
-                 cast,
-                 p.offer,
-               ))) +
+             : `<div class="photoField"><input type="hidden" name="offer" value="${esc(p.offer || "")}"><div class="origHead"><strong>Recruitment or ultimatum offer</strong><small data-single-count="offer">${p.offer ? esc(p.offer) : "Optional · +20 right, −5 wrong"}</small>${p.offer ? '<button type="button" class="quiet" data-single-clear="offer">Clear</button>' : ""}</div><div class="origGrid" role="group" aria-label="Recruitment or ultimatum offer">${cast
+                 .map((name) => {
+                   const photo = s.castPhotos?.[name];
+                   const active = p.offer === name;
+                   return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-single-pick="offer" data-single-name="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
+                 })
+                 .join("")}</div></div>`)) +
        (e.noBan && e.closed && !e.final && cast.length
          ? ""
          : (e.id === "1" || e.final || !cast.length
              ? ""
-             : sel(
-                 "shield",
-                 "Shield winner · optional, +5 right, 0 on miss",
-                 cast,
-                 p.shield || "",
-               )) + "</div>"),
+             : `<div class="photoField"><input type="hidden" name="shield" value="${esc(p.shield || "")}"><div class="origHead"><strong>Shield winner</strong><small data-single-count="shield">${p.shield ? esc(p.shield) : "Optional · +5 right, 0 on miss"}</small>${p.shield ? '<button type="button" class="quiet" data-single-clear="shield">Clear</button>' : ""}</div><div class="origGrid" role="group" aria-label="Shield winner">${cast
+                 .map((name) => {
+                   const photo = s.castPhotos?.[name];
+                   const active = p.shield === name;
+                   return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-single-pick="shield" data-single-name="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
+                 })
+                 .join("")}</div></div>`) + "</div>"),
    ),
  )}
  ${
@@ -3732,12 +3740,8 @@ function draw() {
         ? '<aside class="trail trailReveal"><div><small>Episode 1 picks saved</small><br>While you wait for 8pm UK, enter today’s 4 Castle Trials and compete for Games Champion.</div>' +
           btn("puzzles", "Play Castle Trials →", "primary") +
           "</aside>"
-        : '<aside class="trail"><div><small>Daily games · ' +
-          scores()[s.id].daily +
-          " / 40</small><br>" +
-          completed +
-          " of 4 trials complete · Compete for Games Champion</div>" +
-          btn("puzzles", completed === 4 ? "See scores" : "Play →") +
+        : `<aside class="trailGamesCard"><div class="eyebrow">Castle Games · ${scores()[s.id].daily} / 40 today</div><h3>${completed === 4 ? "All 4 Castle Trials complete" : "Play today’s Castle Trials"}</h3><p>${completed} of 4 trials complete · Compete for Games Champion while you wait for tonight’s episode.</p>` +
+          btn("puzzles", completed === 4 ? "See today’s scores →" : "Play Castle Games →", "primary") +
           "</aside>"
       : "") +
     '<details class="accountDrawer"><summary><span>' +
@@ -5628,6 +5632,43 @@ app.addEventListener("submit", (ev) => {
   run(() => form(f));
 });
 app.addEventListener("click", (ev) => {
+  const sp = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-single-pick]");
+  if (sp) {
+    const fieldName = sp.dataset.singlePick!;
+    const name = sp.dataset.singleName!;
+    const wrap = sp.closest(".photoField");
+    const inp = wrap?.querySelector<HTMLInputElement>(`[name="${fieldName}"]`);
+    if (!inp) return;
+    const nextVal = inp.value === name ? "" : name;
+    inp.value = nextVal;
+    wrap?.querySelectorAll<HTMLButtonElement>("[data-single-pick]").forEach((b) => {
+      const on = b.dataset.singleName === nextVal;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    const cnt = wrap?.querySelector<HTMLElement>(`[data-single-count="${fieldName}"]`);
+    if (cnt) cnt.textContent = nextVal || (fieldName === "offer" ? "Optional · +20 right, −5 wrong" : "Optional · +5 right, 0 on miss");
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
+  const sc = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-single-clear]");
+  if (sc) {
+    const fieldName = sc.dataset.singleClear!;
+    const wrap = sc.closest(".photoField");
+    const inp = wrap?.querySelector<HTMLInputElement>(`[name="${fieldName}"]`);
+    if (!inp) return;
+    inp.value = "";
+    wrap?.querySelectorAll<HTMLButtonElement>("[data-single-pick]").forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-pressed", "false");
+    });
+    const cnt = wrap?.querySelector<HTMLElement>(`[data-single-count="${fieldName}"]`);
+    if (cnt) cnt.textContent = fieldName === "offer" ? "Optional · +20 right, −5 wrong" : "Optional · +5 right, 0 on miss";
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
   const chip = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-pick-target]");
   if (!chip) return;
   const fieldName = chip.dataset.pickTarget!;
@@ -6040,14 +6081,25 @@ app.addEventListener("change", (ev) => {
   }
   const pf = el.closest<HTMLFormElement>("#picks");
   if (pf) updateReviewPanel(pf);
+  if (el.name === "ban" || el.name === "kill") {
+    const portal = el.closest(".scenePick")?.querySelector<HTMLButtonElement>(".enterRoom");
+    if (portal) {
+      const val = el.value;
+      const ban = el.name === "ban";
+      const photo = val ? s.castPhotos?.[val] : "";
+      const pickEl = portal.querySelector(".portalPick");
+      const rightEl = portal.querySelector(".portalRight");
+      if (pickEl) pickEl.textContent = val ? val + " · Tap to change" : ban ? "No name written yet" : "No letter sealed yet";
+      if (rightEl) {
+        rightEl.innerHTML = val && photo
+          ? `<img class="portalAvatar" src="${esc(photo)}" alt="${esc(val)}" loading="lazy">`
+          : `<span class="portalCta">${ban ? "Write slate ›" : "Seal letter ›"}</span>`;
+      }
+    }
+  }
   if (el.name === "chip") {
     extras();
     remember(app.querySelector<HTMLFormElement>("#picks")!);
-    if (app.querySelector("#extras p")) {
-      requestAnimationFrame(() =>
-        app.querySelector("#extras")?.scrollIntoView({ block: "nearest" }),
-      );
-    }
     if ((ev.target as HTMLSelectElement).value === "Dagger") {
       app.classList.add("strike");
       setTimeout(() => app.classList.remove("strike"), 650);

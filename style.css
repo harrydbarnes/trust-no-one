@@ -1905,6 +1905,52 @@ dialog::backdrop {
     }
   }
 }
+#reviewBody .row.line {
+  align-items: baseline;
+  padding: 8px 0;
+}
+#reviewBody .row.line > span:first-child {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #9fb0ab;
+}
+#reviewBody .row.line > strong {
+  font-family: var(--title);
+  font-size: 1.12rem;
+  font-weight: 600;
+  color: #f4dfb6;
+}
+#extras {
+  min-height: 92px;
+}
+.trailGamesCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(24, 46, 44, 0.92), rgba(11, 23, 22, 0.96));
+  border: 1px solid rgba(217, 197, 156, 0.28);
+  margin: 16px 0;
+}
+.trailGamesCard h3 {
+  margin: 2px 0 0;
+  font-family: var(--title);
+  font-size: 1.2rem;
+  color: #f4dfb6;
+}
+.trailGamesCard p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #cfd8d4;
+}
+.trailGamesCard button {
+  width: 100%;
+  margin: 2px 0 0;
+}
+
 .catchup {
   border-color: rgba(217, 197, 156, 0.22);
 }

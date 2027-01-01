@@ -66,6 +66,26 @@ interface StrokeSeg {
   total: number;
 }
 
+function smoothPoints(pts: [number, number][]): [number, number][] {
+  if (pts.length < 3) return pts;
+  const out: [number, number][] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p0 = i === 1 ? pts[0] : [(pts[i - 1][0] + pts[i][0]) * 0.5, (pts[i - 1][1] + pts[i][1]) * 0.5];
+    const p1 = pts[i];
+    const p2 = i === pts.length - 2 ? pts[pts.length - 1] : [(pts[i][0] + pts[i + 1][0]) * 0.5, (pts[i][1] + pts[i + 1][1]) * 0.5];
+    const steps = 6;
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const mt = 1 - t;
+      out.push([
+        mt * mt * p0[0] + 2 * mt * t * p1[0] + t * t * p2[0],
+        mt * mt * p0[1] + 2 * mt * t * p1[1] + t * t * p2[1],
+      ]);
+    }
+  }
+  return out;
+}
+
 function buildTextStrokes(
   text: string,
   startX: number,
@@ -82,11 +102,12 @@ function buildTextStrokes(
     const g = GLYPHS[ch] || GLYPHS[ch.toUpperCase()] || GLYPHS[" "];
     const jitterY = ((ci * 7) % 3 - 1) * 0.25;
     for (const raw of g.s) {
-      const pts: [number, number][] = raw.map(([px, py]) => {
+      const mapped: [number, number][] = raw.map(([px, py]) => {
         const sx = startX + (cursorX + px + (16 - py) * slant) * scale;
         const sy = startY + (py + jitterY) * scale;
         return [sx, sy];
       });
+      const pts = smoothPoints(mapped);
       const lens: number[] = [0];
       let segTotal = 0;
       for (let i = 1; i < pts.length; i++) {
@@ -150,27 +171,15 @@ function drawStrokesPartial(
     ctx.beginPath();
     ctx.moveTo(st.pts[0][0], st.pts[0][1]);
     if (rem >= st.total) {
-      for (let i = 1; i < st.pts.length - 1; i++) {
-        const mx = (st.pts[i][0] + st.pts[i + 1][0]) * 0.5;
-        const my = (st.pts[i][1] + st.pts[i + 1][1]) * 0.5;
-        ctx.quadraticCurveTo(st.pts[i][0], st.pts[i][1], mx, my);
-      }
-      if (st.pts.length > 1) {
-        const last = st.pts[st.pts.length - 1];
-        ctx.lineTo(last[0], last[1]);
+      for (let i = 1; i < st.pts.length; i++) {
+        ctx.lineTo(st.pts[i][0], st.pts[i][1]);
       }
       ctx.stroke();
       rem -= st.total;
     } else {
       for (let i = 1; i < st.pts.length; i++) {
         if (rem >= st.lens[i]) {
-          if (i < st.pts.length - 1 && rem >= st.lens[i + 1]) {
-            const mx = (st.pts[i][0] + st.pts[i + 1][0]) * 0.5;
-            const my = (st.pts[i][1] + st.pts[i + 1][1]) * 0.5;
-            ctx.quadraticCurveTo(st.pts[i][0], st.pts[i][1], mx, my);
-          } else {
-            ctx.lineTo(st.pts[i][0], st.pts[i][1]);
-          }
+          ctx.lineTo(st.pts[i][0], st.pts[i][1]);
         } else {
           const span = Math.max(0.0001, st.lens[i] - st.lens[i - 1]);
           const t = Math.max(0, (rem - st.lens[i - 1]) / span);

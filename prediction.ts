@@ -136,6 +136,9 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
     else turn(0);
   };
   dialog.querySelector<HTMLButtonElement>(".cancelPrediction")!.onclick = () => dialog.close();
+  dialog.onclick = (e) => {
+    if (e.target === dialog && !confirmed) dialog.close();
+  };
   dialog.onclose = () => {
     letter?.destroy();
     dialog.remove();
