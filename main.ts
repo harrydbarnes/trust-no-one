@@ -1,5 +1,6 @@
 import { chipBeats, type Beat } from "./reckoning";
 import { playReveal } from "./reveal";
+import { openPrediction } from "./prediction";
 import { newResults, sealPhase, type Visit } from "./episodeStatus";
 import { upgradeRehearsal, updateDraftFields } from "./rehearsal";
 import { showTutorial, type Trial } from "./tutorials";
@@ -1391,6 +1392,12 @@ function homeStandingsPeek(allScores: ReturnType<typeof scores>) {
       btn("League", "Full standings & chart →", "quiet"),
   );
 }
+function scenePick(key: "ban" | "kill", cast: string[], value: string) {
+  const field = sel(key, key === "ban" ? "Banished" : "Murdered", cast, value, true);
+  if (!cast.length || typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal) return field;
+  return `<div class="scenePick">${field}<button type="button" class="enterRoom" data-room="${key}" aria-haspopup="dialog">
+    ${key === "ban" ? "Enter the Round Table" : "Enter the turret"} <span aria-hidden="true">›</span></button></div>`;
+}
 function picks(isCatchUp = false) {
   let e = next(),
     allScores = scores(),
@@ -1631,12 +1638,12 @@ function picks(isCatchUp = false) {
              ? e.closed
                ? ""
                : "<p>Banishment pick closed</p>"
-             : sel("ban", "Banished", cast, p.ban, true)) +
+             : scenePick("ban", cast, p.ban)) +
            (e.closed
              ? e.noBan
                ? ""
                : "<p>Murder pick closed</p>"
-             : sel("kill", "Murdered", cast, p.kill, true)) +
+             : scenePick("kill", cast, p.kill)) +
            (e.final || !cast.length
              ? ""
              : sel(
@@ -5579,6 +5586,13 @@ app.addEventListener("dblclick", (ev) => {
 app.addEventListener("click", (ev) => {
   const targetBtn = (ev.target as HTMLElement).closest("button");
   if (!targetBtn) return;
+  const room = targetBtn.dataset.room;
+  if (room === "ban" || room === "kill") {
+    const field = targetBtn.form?.elements.namedItem(room);
+    if (field instanceof HTMLSelectElement && !field.disabled)
+      openPrediction(field, room, name => s.castPhotos?.[name] || OFFICIAL_CAST_PHOTOS[name]);
+    return;
+  }
   if (targetBtn.dataset.origCount) {
     const f = targetBtn.closest<HTMLFormElement>("#picks");
     if (!f) return;
@@ -6024,7 +6038,7 @@ setInterval(() => {
       page !== "Admin" &&
       !editing &&
       !isShareOpen() &&
-      !app.querySelector("#puzzle,[name=left]")
+      !app.querySelector("#puzzle,[name=left],.predictionRoom[open]")
     ) {
       pending = false;
       run(refresh);
@@ -6345,6 +6359,10 @@ function grids() {
       const box = document.createElement("details");
       const title = document.createElement("summary");
       title.textContent = el.value || "Tap to choose";
+      if (el.closest(".scenePick")) el.addEventListener("input", () => {
+        title.textContent = el.value || "Tap to choose";
+        box.open = false;
+      });
       const list = document.createElement("div");
       box.append(title, list);
       el.tabIndex = -1;

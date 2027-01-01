@@ -1,0 +1,35 @@
+.scenePick { min-width:0; margin-bottom:10px }
+.scenePick label { margin-bottom:0 }
+.scenePick .enterRoom { width:100%; display:flex; align-items:center; justify-content:space-between; padding:6px 14px; min-height:44px; font-size:15px; background:linear-gradient(105deg,#283d38,#132724); border:1px solid #76684b; color:#f4d89d }
+.enterRoom span { font:26px Georgia }
+dialog.predictionRoom { width:min(94vw,440px,55vh); max-width:none; max-height:96vh; max-height:96dvh; padding:0; margin:auto; border:1px solid #a58b5f; border-radius:18px; overflow:auto; background:#081516; color:#f9edce; text-align:center; box-shadow:0 20px 80px #0009 }
+.predictionRoom::backdrop { background:#020909df }
+.roomView { position:relative; isolation:isolate; aspect-ratio:1/1.28; touch-action:pan-y; user-select:none; overflow:hidden; container-type:inline-size }
+.roomPainting { position:absolute; inset:0; z-index:-1; background:linear-gradient(#020809e8,transparent 35%,transparent 74%,#081516),url("./table-pick.webp") center 36%/cover }
+.roomHeading { padding:5% 4% 0 }
+.roomHeading h2 { color:#fff1d3; font-size:23px; font-size:6.4cqw; margin:6px 0; text-shadow:0 2px 6px black }
+.seatRow { position:absolute; left:0; width:100%; bottom:41% }
+.pickPortrait { position:relative; display:grid; place-items:center; flex:none; width:30%; aspect-ratio:4/5; border:3px double #f9cf85; border-radius:50% 50% 7% 7% / 35% 35% 6% 6%; background:#131f20; overflow:hidden; font:32px Georgia; box-shadow:0 4px 8px #000b,0 0 18px #ffca7355 }
+.pickPortrait img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; filter:sepia(.2) }
+.seatRow .pickPortrait { position:absolute; left:50%; bottom:0; transform-origin:bottom center; cursor:pointer }
+.pickPortrait[data-offset="2"],.pickPortrait[data-offset="-2"] { pointer-events:none }
+.writtenPick { position:absolute; display:grid; place-items:center; left:20%; width:60%; bottom:8%; height:19%; font:italic 30px Georgia; font-size:9cqw; line-height:1; overflow-wrap:anywhere }
+.atTable .writtenPick { color:#f4efdf; transform:perspective(400px) rotateX(17deg); background:linear-gradient(145deg,#3b4343,#141b1d); border:6px ridge #925f38; box-shadow:inset 0 0 14px #000b,0 7px 8px #0009; border-radius:6px }
+.inTurret .roomPainting { background:linear-gradient(#081516 12%,transparent 27%,transparent 72%,#081516 81%),url("./turret-pick.webp") center 37%/135% auto no-repeat }
+.inTurret .seatRow { bottom:3% }
+.inTurret .pickPortrait { width:24%; border-radius:50% }
+.inTurret .writtenPick { color:#462415; bottom:55%; height:7%; font-size:6cqw }
+.writtenPick.longName { font-size:4.5cqw }
+.inTurret .longName { font-size:3.6cqw }
+.roomActions { padding:0 6% 6px }
+.turnPick { display:flex; align-items:center; justify-content:space-between; color:#dfcea9; font-size:14px }
+.turnPick button { width:48px; height:44px; padding:0; margin:0; font:30px Georgia; background:#182a28 }
+.roomActions .confirmPrediction { margin:12px 0 6px; width:100% }
+.roomActions small { display:block; color:#bbc8c4 }
+.roomActions .cancelPrediction { color:#eddbb7; margin:0; min-height:44px; border:0; background:none; font-size:15px }
+@media (prefers-reduced-motion:no-preference) {
+  .seatRow:not(.dragging) .pickPortrait { transition:transform 240ms cubic-bezier(.2,.7,.25,1),opacity 200ms ease-out }
+  .inscribed .writtenPick { animation:signPick .48s ease-out }
+  @keyframes signPick { from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)} }
+}
+@media (max-height:540px) { dialog.predictionRoom { width:min(94vw,340px) } }
