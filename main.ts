@@ -3481,6 +3481,7 @@ function draw() {
                     })()) +
                     "</details>",
                 );
+  const hasSavedEp1 = !!(s.ps["1"]?.[s.id] || s.submitted[s.id] || s.seen > 0);
   app.innerHTML =
     (demo && !(page === "Games" && rooms?.inRoom())
       ? '<div class="row"><small>Rehearsal · ' +
@@ -3496,22 +3497,26 @@ function draw() {
     tabs
       .map(
         (t) =>
-          `<button type="button" data-act="${esc(t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${esc(t)}${t === "Games" && !closedGames() ? `<small class="navCount"> ${completed}/4</small>` : ""}</button>`,
+          `<button type="button" data-act="${esc(t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${esc(t)}${t === "Games" && hasSavedEp1 && !closedGames() ? `<small class="navCount"> ${completed}/4</small>` : ""}</button>`,
       )
       .join("") +
     "</nav>" +
     body +
     (page === "Picks" &&
+    hasSavedEp1 &&
     !sealed() &&
-    !closedGames() &&
-    !s.ps[next()?.id]?.[s.id]
-      ? '<aside class="trail"><div><small>Daily games · ' +
-        scores()[s.id].daily +
-        " / 40</small><br>" +
-        completed +
-        " of 4 trials complete · Compete for Games Champion</div>" +
-        btn("puzzles", completed === 4 ? "See scores" : "Play →") +
-        "</aside>"
+    !closedGames()
+      ? next()?.id === "1" && completed === 0
+        ? '<aside class="trail trailReveal"><div><small>Episode 1 picks saved</small><br>While you wait for 8pm UK, enter today’s 4 Castle Trials and compete for Games Champion.</div>' +
+          btn("puzzles", "Play Castle Trials →", "primary") +
+          "</aside>"
+        : '<aside class="trail"><div><small>Daily games · ' +
+          scores()[s.id].daily +
+          " / 40</small><br>" +
+          completed +
+          " of 4 trials complete · Compete for Games Champion</div>" +
+          btn("puzzles", completed === 4 ? "See scores" : "Play →") +
+          "</aside>"
       : "") +
     '<details class="accountDrawer"><summary><span>' +
     badge(s.id) +

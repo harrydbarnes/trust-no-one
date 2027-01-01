@@ -3498,8 +3498,8 @@ main nav.primaryNav .navIndicator {
   top: 0;
   left: 0;
   border-radius: 10px;
-  background: var(--btn);
-  border: 1px solid var(--edge);
+  box-sizing: border-box; background: #24423e;
+  border: 1px solid #55716c;
   pointer-events: none;
   z-index: 0;
   will-change: transform, width, height;
@@ -3555,3 +3555,5 @@ main nav.primaryNav .navIndicator {
 @media(max-height:650px) {
   .trialSummary {margin:6px auto}
 }
+
+.trailReveal { border-color: rgba(217, 197, 156, 0.45); }
