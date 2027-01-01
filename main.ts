@@ -293,7 +293,7 @@ const hero = (label: string, title: string, compact = true) =>
   `<div class="hero ${compact ? "compact" : ""}"><div class="eyebrow">${label}</div><h1>${title}</h1></div>`;
 const AVATAR_CRESTS: { id: string; label: string; svg: string }[] = [
   { id: "cloak", label: "Cloak", svg: '<path d="M12 3c-3.5 2-6 6-7 16h14C18 9 15.5 5 12 3zm0 4a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/>' },
-  { id: "owl", label: "Owl", svg: '<path d="M6 6l2 2h8l2-2v9a6 6 0 0 1-12 0V6zm3.5 5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm5 0a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM12 13l-1.2 2h2.4L12 13z"/>' },
+  { id: "owl", label: "Gerald", svg: '<path d="M6 6l2 2h8l2-2v9a6 6 0 0 1-12 0V6zm3.5 5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm5 0a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM12 13l-1.2 2h2.4L12 13z"/>' },
   { id: "dagger", label: "Dagger", svg: '<path d="M19 5l-7 7m0 0l-2-2m2 2l2 2m-2-2l-5 5-2 2 2-2 5-5m-6 1l4 4"/>' },
   { id: "shield", label: "Shield", svg: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/>' },
   { id: "chalice", label: "Chalice", svg: '<path d="M7 4h10v4a5 5 0 0 1-10 0V4zm5 9v6m-4 0h8"/>' },
@@ -2691,7 +2691,7 @@ function invite() {
       btn("saveInvite", "Save card") +
       "</div></div>" +
       '<div class="invitePreview">' +
-      '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg" alt="An owl watches over a sealed letter above a misty loch.">' +
+      '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg" alt="Gerald the owl watches over a sealed letter above a misty loch.">' +
       '<div class="invitePreviewMsg">' +
       formattedMsg +
       "</div>" +
