@@ -213,7 +213,7 @@ export function showTutorial(
     const autoplay = !manual && playing && !last();
     get("[data-replay]").hidden = !last();
     get("[data-pause]").hidden = last() || manual;
-    get("[data-pause]").textContent = playing ? "Pause" : "Play";
+    get("[data-pause]").textContent = playing ? "Pause" : "Continue";
     get("[data-next]").hidden = last();
     get(".demoStage").classList.toggle("canPause", !manual && !last());
     get(".demoStage").classList.toggle(
@@ -279,8 +279,8 @@ export function showTutorial(
       if (!reduce.matches && text.animate) {
         text.animate(
           [
-            { opacity: 0, transform: "translateY(-5px)" },
-            { opacity: 1, transform: "none" },
+            { opacity: 0, clipPath: "inset(0 0 100% 0)", transform: "translateY(-5px)" },
+            { opacity: 1, clipPath: "inset(0)", transform: "none" },
           ],
           { duration: 220, easing: "ease-out" },
         );
