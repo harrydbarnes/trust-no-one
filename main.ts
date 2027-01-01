@@ -2978,7 +2978,9 @@ function admin() {
     ? pendingEp && (s.isSeriesAdmin || demo)
       ? panel(
           `<div class="row line"><span><strong>Ep ${esc(pendingEp.id)} locked (after ${esc(millisToUkTime(lock(pendingEp)))})</strong> · Ready to enter results &amp; open Vote Now</span>` +
-            btn("adminTab:Results", "Enter Ep " + pendingEp.id + " results →", "primary") +
+            (adminTab === "Results"
+              ? ""
+              : btn("adminTab:Results", "Enter Ep " + pendingEp.id + " results →", "primary")) +
             `</div>`,
         )
       : `<details class="checklistDone"><summary>Host setup complete ✓${nextOpenEp ? ` · Ep ${esc(nextOpenEp.id)} Vote Now open` : ""}</summary>${checklistBody}</details>`
@@ -4435,7 +4437,12 @@ async function action(a: string) {
   }
   if (cmd === "dismissEpWelcome" && v) {
     lsSet(epWelcomeKey(v), "1");
-    document.querySelector(".epWelcome")?.remove();
+    const el = document.querySelector<HTMLElement>(".epWelcome");
+    if (el) {
+      el.style.maxHeight = el.scrollHeight + "px";
+      requestAnimationFrame(() => el.classList.add("dismissing"));
+      window.setTimeout(() => el.remove(), 290);
+    }
     return;
   }
   if (cmd === "retryLoad") {
@@ -7178,16 +7185,15 @@ if (!CSS.supports?.("container-type", "scroll-state")) {
   );
 }
 
-// Check for a newer deployed bundle when returning to a long-open tab
+// Check for a newer deployed bundle every 60s and when returning to the tab
 const loadedScript =
   document
     .querySelector<HTMLScriptElement>('script[type="module"]')
     ?.getAttribute("src") || "";
 let lastCheck = Date.now();
-document.addEventListener("visibilitychange", async () => {
-  if (!document.hidden) clockTick();
-  if (Date.now() - lastCheck < 300000) return;
+async function checkSiteUpdate(minGapMs = 30000) {
   if (document.hidden || demo || !loadedScript.includes("/assets/")) return;
+  if (Date.now() - lastCheck < minGapMs) return;
   try {
     lastCheck = Date.now();
     const html = await (
@@ -7210,7 +7216,14 @@ document.addEventListener("visibilitychange", async () => {
       }
     }
   } catch {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    clockTick();
+    void checkSiteUpdate(30000);
+  }
 });
+setInterval(() => void checkSiteUpdate(55000), 60000);
 
 let chartResizeTimer: any;
 window.addEventListener("resize", () => {

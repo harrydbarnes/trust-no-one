@@ -2024,6 +2024,19 @@ dialog::backdrop {
   margin: 2px 0 0;
 }
 
+.epWelcome {
+  transition: opacity 240ms ease, max-height 280ms ease, margin 280ms ease, padding 280ms ease, border-width 280ms ease;
+  overflow: hidden;
+}
+.epWelcome.dismissing {
+  opacity: 0;
+  max-height: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-width: 0 !important;
+}
 .epWelcomeBody {
   display: flex;
   flex-direction: column;
@@ -2135,6 +2148,7 @@ dialog::backdrop {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  justify-content: center;
 }
 .waitingActions button {
   margin: 0;
