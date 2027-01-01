@@ -180,6 +180,8 @@ export function showTutorial(
   const modal = document.createElement("dialog");
   modal.className = "trialLesson";
   modal.setAttribute("aria-labelledby", "trialLessonTitle");
+  if ("closedBy" in HTMLDialogElement.prototype)
+    (modal as HTMLDialogElement & { closedBy?: string }).closedBy = "any";
   modal.innerHTML = `
     <header><h2 id="trialLessonTitle">${trialNames[game]}</h2>
       <button class="quiet" aria-label="Close tutorial" data-close>×</button></header>
@@ -249,6 +251,24 @@ export function showTutorial(
   modal
     .querySelectorAll("button[data-close]")
     .forEach((b) => b.addEventListener("click", () => modal.close()));
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    const outside = (e: PointerEvent) => {
+      const r = modal.getBoundingClientRect();
+      return (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      );
+    };
+    let pressedOutside = false;
+    modal.addEventListener("pointerdown", (e) => {
+      pressedOutside = outside(e);
+    });
+    modal.addEventListener("pointerup", (e) => {
+      if (pressedOutside && outside(e)) modal.close();
+    });
+  }
   document.addEventListener("visibilitychange", schedule);
   reduce.addEventListener("change", pause);
   modal.onclose = () => {
