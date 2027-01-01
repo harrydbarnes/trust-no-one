@@ -1455,12 +1455,12 @@ function picks(isCatchUp = false) {
         sincePanel +
         peekPanel +
         (!old && !s.submitted[s.id] && !lsGet(guideKey())
-          ? `<div class="introStrip" role="status"><div class="introBody"><div class="eyebrow">${esc(introEyebrow)}</div><p>${esc(introText)}</p></div><div class="introActions">${btn("help", "How to play", "quiet")}${btn("dismissIntro", "Got it", "quiet", "Dismiss introduction")}</div></div>`
+          ? `<div class="introStrip" role="status"><div class="introBody"><div class="eyebrow">${esc(introEyebrow)}</div><p>${esc(introText)}</p></div><div class="introActions">${btn("help", "How to play", "introHelp")}${btn("dismissIntro", "Got it", "quiet introDismiss", "Dismiss introduction")}</div></div>`
           : epWelcomeBanner(e)) +
         commissionerNote(e)) +
     (isCatchUp && cutoffMs !== null
       ? `<section class="deadline"><div class="row"><strong>Catch-up closes ${esc(fmtShareLock(cutoffMs))} UK</strong>${hasResults ? `<span>${points} pts</span>` : ""}</div></section>`
-      : `<section class="deadline"><div class="row"><strong>${e.final ? "Final" : "Episode " + esc(e.id)} picks lock ${time(e)}</strong>${hasResults ? `<span>${points} pts</span>` : ""}</div><div id="countdown" role="timer" aria-live="off"></div><details class="scheduleDrop"><summary>Episode schedule</summary><div class="scheduleList">${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</div></details></section>`) +
+      : `<section class="deadline"><div class="row"><strong>${e.final ? "Final" : "Episode " + esc(e.id)} picks lock ${time(e)}</strong>${hasResults ? `<span>${points} pts</span>` : ""}</div><div id="countdown" role="timer" aria-live="off"></div><details class="scheduleDrop"><summary><span class="schedTitle">Episode schedule</span><em class="schedHint">Confirmed so far</em></summary><div class="scheduleList">${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</div></details></section>`) +
     (isCatchUp ? "" : catchUpPanel()) +
     (!isCatchUp && old && !d && editKey !== draftKey(e)
       ? summary(e, old) + btn("puzzles", "Play today’s trials")
@@ -1674,7 +1674,7 @@ function picks(isCatchUp = false) {
          )
  }
  ${tagPanel("Review", "review", panel('<div class="eyebrow">Final review</div><h2>Check your predictions</h2><div id="reviewBody"><p>Review your choices before sealing them.</p></div>'))}
- <div class="savebar"><small id="picked"></small>${submit(old ? (isCatchUp ? "Update catch-up picks" : "Update picks") : isCatchUp ? "Save catch-up picks" : "Save picks")}</div><p>${isCatchUp ? "You can edit catch-up picks until 1 hour before the next episode, before breaking the seal." : `You can edit until the lock.${e.noBan && e.closed ? "" : " A void pick returns its chip."}`}</p></form>`)
+ <div class="savebar"><small id="picked"></small>${submit(old ? (isCatchUp ? "Update catch-up picks" : "Update picks") : isCatchUp ? "Save catch-up picks" : "Save picks")}</div><p class="saveNote">${isCatchUp ? "You can edit catch-up picks until 1 hour before the next episode, before breaking the seal." : `You can edit until the lock.${e.noBan && e.closed ? "" : " A void pick returns its chip."}`}</p></form>`)
   );
 }
 // Keep all panels mounted so going back preserves every field.
@@ -3972,7 +3972,13 @@ async function action(a: string) {
   }
   if (cmd === "dismissIntro") {
     lsSet(guideKey(), "1");
-    document.querySelector(".introStrip")?.remove();
+    const strip = document.querySelector<HTMLElement>(".introStrip");
+    if (strip) {
+      strip.style.maxHeight = strip.offsetHeight + "px";
+      void strip.offsetHeight;
+      strip.classList.add("is-dismissing");
+      window.setTimeout(() => strip.remove(), 260);
+    }
     return;
   }
   if (cmd === "remind") {
@@ -5128,6 +5134,11 @@ app.addEventListener("pointerdown", (ev) => {
 app.addEventListener("pointerup", () => clearTimeout(portraitHoldTimer));
 app.addEventListener("pointercancel", () => clearTimeout(portraitHoldTimer));
 app.addEventListener("pointermove", () => clearTimeout(portraitHoldTimer));
+app.addEventListener("contextmenu", (ev) => {
+  if ((ev.target as HTMLElement).closest(".castTile.hasPhoto")) {
+    ev.preventDefault();
+  }
+});
 app.addEventListener("dblclick", (ev) => {
   const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
   if (!tile) return;
@@ -5224,8 +5235,20 @@ app.addEventListener("click", (ev) => {
     if (!active) {
       const cur = f.querySelectorAll("[data-orig-pick].active").length;
       if (cur >= maxN) {
-        toast(`You’ve already selected ${maxN} Traitors. Tap one to deselect or increase the count.`);
-        return;
+        if (maxN < 5) {
+          const nextCount = maxN + 1;
+          const countInput = f.querySelector<HTMLInputElement>('input[name="count"]');
+          if (countInput) countInput.value = String(nextCount);
+          f.querySelectorAll<HTMLButtonElement>("[data-orig-count]").forEach((b) => {
+            const isNow = +b.dataset.origCount! === nextCount;
+            b.classList.toggle("active", isNow);
+            b.setAttribute("aria-pressed", String(isNow));
+          });
+          toast(`Updated to ${nextCount} starting Traitors.`);
+        } else {
+          toast("You’ve already selected 5 Traitors. Tap one to deselect.");
+          return;
+        }
       }
     }
     if (suppressNextCastClick) {
