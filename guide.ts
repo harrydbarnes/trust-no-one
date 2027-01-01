@@ -277,5 +277,6 @@ export function fullRules(eps: number[], deadline: string) {
     ),
     "<p>To keep the competition fair, we may update these rules during the series to correct scoring errors or address situations we couldn’t foresee before launch.</p>",
     "<p>Also, some more fun stuff might be added. Apologies for that!</p>",
+    "<p>Oh, and the owl is named Gerald.</p>",
   ].join("");
 }
