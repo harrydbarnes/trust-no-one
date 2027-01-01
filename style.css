@@ -1931,19 +1931,19 @@ dialog::backdrop {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .guesses > div:last-child .letter {
+  .guesses > div:has(+ #puzzle) .letter {
     animation: turnLetter 0.36s both;
   }
-  .guesses > div:last-child .letter:nth-child(2) {
+  .guesses > div:has(+ #puzzle) .letter:nth-child(2) {
     animation-delay: 0.05s;
   }
-  .guesses > div:last-child .letter:nth-child(3) {
+  .guesses > div:has(+ #puzzle) .letter:nth-child(3) {
     animation-delay: 0.1s;
   }
-  .guesses > div:last-child .letter:nth-child(4) {
+  .guesses > div:has(+ #puzzle) .letter:nth-child(4) {
     animation-delay: 0.15s;
   }
-  .guesses > div:last-child .letter:nth-child(5) {
+  .guesses > div:has(+ #puzzle) .letter:nth-child(5) {
     animation-delay: 0.2s;
   }
   @keyframes turnLetter {
@@ -3226,9 +3226,6 @@ body > header.updateReady {
 .gamePeriods [aria-pressed=true] { background:var(--gold); color:#102421; }
 #puzzle { position:relative; }
 .trial #puzzle input { opacity:0; position:absolute; inset:0; height:100%; width:100%; }
-.wordSlots { display:flex; justify-content:center; gap:6px; pointer-events:none; }
-.wordSlots i { display:grid; place-items:center; width:34px; height:36px; border:1px solid #91ab9f; border-radius:5px; background:#0b1918; font:bold 20px var(--title); text-transform:uppercase; }
-#puzzle:focus-within .wordSlots i { border-color:var(--gold); }
 @media(max-width:600px) {
   .trialHead h1 {font-size:26px;}
   .trialHead p {font-size:14px;}
@@ -3566,39 +3563,41 @@ main nav.primaryNav .navIndicator {
   max-height:850px;
 }
 .trialTraitorTile > * {flex:none}
-.trialTraitorTile > button {align-self:flex-start}
+.trialBar {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.trial .trialBar h2 {font-size:clamp(1.35rem,6vw,1.7rem);margin:0}
+.trialBar button {display:grid;place-items:center;min-width:44px;min-height:44px;margin:0;padding:0}
+.trialBar svg {width:22px;height:22px;stroke:var(--gold);stroke-width:1.8;stroke-linecap:round}
+.trialTraitorTile > p {text-align:center;margin:4px 0 9px;font-size:.93rem;color:#ccdcd6}
 .trialTraitorTile .guesses {
   flex:1 1 auto;
   min-height:0;
   overflow-y:auto;
   display:grid;
-  grid-auto-rows:minmax(28px, calc(100% / 7));
-  align-content:start;
-  padding:4px 0;
+  grid-template-rows:repeat(8,minmax(34px,1fr));
+  padding:2px 0;
   scrollbar-width:thin;
+  margin-bottom:10px;
 }
-.trialTraitorTile .guesses > div {display:flex;justify-content:center;align-items:center}
-.trialTraitorTile .guesses .letter {
-  display:grid;
-  place-content:center;
-  height:calc(100% - 3px);
-  max-height:46px;
-  width:clamp(34px,5.6vh,48px);
-  font-size:clamp(17px,2.25vh,20px);
-  line-height:1;
-  padding-block:0;
-  margin-block:1px;
+.trialTraitorTile .guesses > div,.trialTraitorTile .wordSlots {
+  display:flex;justify-content:center;align-items:center;gap:5px;
 }
+.trialTraitorTile .guesses .letter,.trialTraitorTile .guesses i {
+  display:grid;place-content:center;height:calc(100% - 4px);max-height:52px;
+  width:clamp(37px,11vw,54px);margin:0;padding:0;
+  font:600 clamp(17px,2.7vh,24px)/1 Figtree,sans-serif;
+}
+.trialTraitorTile .guesses i {border:1px solid #395851;background:#10201e;border-radius:5px}
+.trialTraitorTile #puzzle {margin:0;min-height:0}
+.trialTraitorTile #puzzle input {min-height:0;height:100%;left:0}
+.trialTraitorTile .wordSlots {height:100%;pointer-events:none}
+.trialTraitorTile .wordSlots i {border-color:var(--gold);background:#203732}
+.wordSlots i:empty:first-child,.wordSlots i:not(:empty) + i:empty {box-shadow:inset 0 -3px var(--gold)}
 .trialTraitorTile .letterKeys {width:100%;max-width:580px;margin:0 auto}
-.trialTraitorTile #puzzle {margin:8px 0}
-@media(max-height:650px) {
-  .trialTraitorTile #puzzle {margin:4px 0}
-}
 @media(max-height:700px) {
   .trialTraitorTile {min-height:400px;padding-block:6px}
-  .trialTraitorTile > h2 {position:absolute;right:10px;top:14px;font-size:18px}
   .trialTraitorTile > p {font-size:13px;margin:3px 0}
 }
+
 
 .row.line .badge, .memberList .badge, .activityHead .badge { margin-right: 10px; vertical-align: middle; }
 
@@ -3720,4 +3719,14 @@ main nav.primaryNav .navIndicator {
 }
 .avatarFooter button {
   flex: 1;
+}
+
+.twistLockGold {
+  color: var(--gold);
+  font-weight: 600;
+}
+.twistItem button,
+.twistItem .choicePill,
+.twistItem label {
+  font-weight: 400;
 }

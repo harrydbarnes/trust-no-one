@@ -109,6 +109,7 @@ type State = {
   games: any[];
   clock: number;
 };
+import { upgradeRehearsal, updateDraftFields } from "./rehearsal";
 const seed = ["01", "02", "06", "07", "08"].map((d, i) => ({
   date: "2027-01-" + d,
   id: String(i + 1),
@@ -116,10 +117,6 @@ const seed = ["01", "02", "06", "07", "08"].map((d, i) => ({
   closed: i === 0,
   noBan: i === 0,
 }));
-const fake =
-  "Ada Bea Cal Dion Esme Finn Gus Hope Ivan Joy Kit Lou Max Nell Oscar Pip Quinn Ruby Sam Tess".split(
-    " ",
-  );
 const blank = (): State => ({
   id: "",
   admin: false,
@@ -158,17 +155,15 @@ let s: State = demo
       isHost: true,
       isSeriesAdmin: true,
       leagueName: "Rehearsal Round Table",
-      eps: [
-        { date: "2027-01-01", id: "1", final: false, closed: true, noBan: true },
-        { date: "2027-01-02", id: "2", final: false, closed: false, noBan: false },
-        { date: "2027-01-06", id: "3", final: false, closed: true, noBan: false },
-        { date: "2027-01-07", id: "4", final: false, closed: false, noBan: false },
-        { date: "2027-01-08", id: "5", final: true, closed: true, noBan: false },
-      ],
-      cast: fake,
+      eps: seed.map(e => ({ ...e })),
+      cast: [...OFFICIAL_CAST_NAMES],
       players: ["ivy", "luke", "rose", "ted"],
     }
   : blank();
+if (demo) {
+  upgradeRehearsal(s, seed);
+  s.castPhotos = mergeCastPhotos(s.cast, s.castPhotos);
+}
 let cloud: typeof import("./cloud") | undefined;
 let page = "Picks",
   adminTab: "League" | "Episodes" | "Results" | "Advanced" = "League",
@@ -616,9 +611,9 @@ function join() {
   // Rehearsal quick-entry
   if (demo) {
     return (
-      hero("Rehearsal · fictional cast", "Trust No One", false) +
+      hero("Rehearsal · simulated results", "Trust No One", false) +
       `<div class="join">${panel(
-        `<h2>Enter the rehearsal castle</h2><p>Practise making predictions, playing chips, and revealing results with a fictional cast.</p>
+        `<h2>Enter the rehearsal castle</h2><p>Practise making predictions, playing chips, and revealing results with the official cast and simulated outcomes.</p>
         <form id="join" method="post">${input("id", "Display name", entry, 'required pattern="[A-Za-z0-9_\\-]{1,20}" maxlength="20" autocomplete="username"')}${submit("Enter rehearsal")}</form>`,
       )}${btn("exit", "Leave rehearsal", "quiet")}</div>`
     );
@@ -979,6 +974,7 @@ function getDraft(e: Episode): Draft | undefined {
     clearDraft(e);
     return;
   }
+  if (demo) updateDraftFields(d.fields, e, s.cast);
   return d;
 }
 // Firebase returns fields in a different order and includes the chip ledger token.
@@ -1549,7 +1545,7 @@ function picks(isCatchUp = false) {
          "Twists",
          "twists",
          panel(
-           '<div class="eyebrow">Series predictions · +3 pts each</div><h2>What twists will happen this series?</h2><p>Predict what happens over the course of the series for bonus points.</p><p class="twistSub">Locked before Episode 1 airs. Answers stay hidden until you’ve watched the episode they happen in.</p><div class="twistGrid">' +
+           '<div class="eyebrow">Series predictions · +3 pts each</div><h2>What twists will happen this series?</h2><p>Predict what happens over the course of the series for bonus points.</p><p class="reassure twistHint"><strong class="twistLockGold">Locks before Episode 1.</strong> Answers stay hidden until you’ve watched the episode they happen in.</p><div class="twistGrid">' +
              twistList
                .map(
                  (t, idx) =>
@@ -3316,8 +3312,15 @@ function fitTileBoard() {
   const bottom = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0;
   const top = board.getBoundingClientRect().top + scrollY;
   board.style.setProperty("--tile-inset", (top + bottom + 8) + "px");
-  const rows = board.querySelector<HTMLElement>(".guesses")!;
-  rows.scrollTop = rows.scrollHeight;
+  revealActiveGuess(board);
+}
+function revealActiveGuess(root: HTMLElement) {
+  const active = root.querySelector<HTMLElement>("#puzzle");
+  if (!active) return;
+  const rows = active.parentElement!;
+  const row = active.getBoundingClientRect(), box = rows.getBoundingClientRect();
+  if (row.bottom > box.bottom) rows.scrollTop += row.bottom - box.bottom + 3;
+  else if (row.top < box.top) rows.scrollTop -= box.top - row.top + 3;
 }
 window.addEventListener("resize", fitTileBoard);
 
@@ -3959,6 +3962,8 @@ function simulate() {
   if (!e || sealed()) throw Error("Catch up first, or reset after the final.");
   let cast = remaining(),
     ps = (s.ps[e.id] ??= {});
+  const seat = (i: number) => s.cast[i % s.cast.length];
+  const original = [seat(4), seat(6), seat(10)];
   const pickAt = (n: number) => cast[n % cast.length] || "";
   for (let [j, i] of s.players.entries())
     if (i !== s.id)
@@ -3966,12 +3971,12 @@ function simulate() {
         ...empty(),
         ban: e.noBan ? "" : pickAt(j),
         kill: e.closed ? "" : pickAt(j + 2),
-        original: ["Esme", "Gus", "Kit"].slice(0, 3),
+        original: original,
         count: 3,
         removed: j % 2 ? 2 : 3,
         side: j % 2 ? "Faithful" : "Traitors",
         stake: e.final ? 10 : 0,
-        last: e.final ? ["Ada", "Hope"] : [],
+        last: e.final ? [seat(0), seat(7)] : [],
         earlyRemoval: e.id === "1" ? (j % 2 ? "Returns" : "None") : "",
         secretPair: e.id === "1" ? (j % 2 ? "No" : "Yes") : "",
         plainSight: e.id === "1" ? "Yes" : "",
@@ -3996,33 +4001,33 @@ function simulate() {
   if (e.id === "1") {
     s.rs["1"] = {
       ...baseRes,
-      departed: ["Ada"],
+      departed: [seat(0)],
       twists: ["earlyExit", "secretTraitor"],
     };
   } else if (e.id === "2") {
-    s.rs["2"] = { ...baseRes, ban: ["Bea"], kill: ["Cal"] };
+    s.rs["2"] = { ...baseRes, ban: [seat(1)], kill: [seat(2)] };
   } else if (e.id === "3") {
     s.rs["3"] = {
       ...baseRes,
-      ban: ["Dion"],
-      offer: ["Esme"],
+      ban: [seat(3)],
+      offer: [seat(4)],
       twists: ["plainSight", "anyRecruit"],
     };
   } else if (e.id === "4") {
     s.rs["4"] = {
       ...baseRes,
-      returned: ["Ada"],
-      ban: ["Finn"],
+      returned: [seat(0)],
+      ban: [seat(5)],
       twists: ["earlyReturn", "shieldBlock"],
     };
-    if (s.rs["1"]) s.rs["1"].original = ["Esme", "Gus", "Kit"];
+    if (s.rs["1"]) s.rs["1"].original = original;
   } else if (e.final) {
     s.rs[e.id] = {
       ...baseRes,
-      ban: ["Esme", "Gus"],
+      ban: original.slice(0, 2),
       removed: 2,
       side: "Faithful",
-      last: ["Ada", "Hope"],
+      last: [seat(0), seat(7)],
     };
   } else {
     s.rs[e.id] = {
@@ -4031,6 +4036,8 @@ function simulate() {
       kill: e.closed ? [] : cast.slice(1, 2),
     };
   }
+  if (e.closed) s.rs[e.id].kill = [];
+  if (e.noBan) s.rs[e.id].ban = [];
   toast("");
   page = "Picks";
   render();
@@ -5731,6 +5738,7 @@ app.addEventListener("input", event => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement) || input.name !== "word") return;
   app.querySelectorAll(".wordSlots i").forEach((slot,i) => slot.textContent = input.value[i] || "");
+  revealActiveGuess(app);
 });
 app.onkeydown = (e) => {
   const chest = e.target instanceof HTMLButtonElement && e.target.dataset.act?.match(/^game:chest(\d+)$/);
@@ -6284,7 +6292,7 @@ const ruleBook = document.getElementById("ruleBook")!;
 const switchGuide = document.getElementById("switchGuide")!;
 let guestDates: Episode[] = [];
 function guideEpisode() {
-  const list = s.id ? s.eps : demo ? seed : guestDates;
+  const list = s.id || demo ? s.eps : guestDates;
   return list.find(e => lock(e) > now());
 }
 function lesson(invite: boolean) {

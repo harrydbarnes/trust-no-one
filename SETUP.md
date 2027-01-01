@@ -2,7 +2,7 @@
 
 ## Try it privately
 
-Open the separate standalone rehearsal HTML in a browser, or use Node 24, run `npm ci` then `npm run dev` and open the local address with `?rehearse`. Use a made-up name. Save picks, simulate a lock, then enter a departing name or try twice and hold. Repeat through episode seven. You can edit results in Admin. Set time advances the rehearsal without inventing results. Reset clears the rehearsal league. Daily puzzle progress stays in that browser for the day. Rehearsal data never goes to Firebase.
+Open the separate standalone rehearsal HTML in a browser, or use Node 24, run `npm ci` then `npm run dev` and open the local address with `?rehearse`. Use a made-up name. Save picks, simulate a lock, then enter a departing name or try twice and hold. Repeat through the installed episode dates. You can edit results in Admin. Set time advances the rehearsal without inventing results. Reset clears the rehearsal league. Daily puzzle progress stays in that browser for the day. Rehearsal data never goes to Firebase.
 
 ## Firebase on Spark
 

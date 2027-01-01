@@ -400,6 +400,18 @@ function hints(guess: string, row: number, review = false) {
   return `<div>${tiles}${note}</div>`;
 }
 
+function tileBoard(guesses: string[]) {
+  const slots = "<i></i>".repeat(5);
+  const rows = Array.from({length: 8}, (_, i) => {
+    if (i < guesses.length) return hints(guesses[i], i);
+    if (i === guesses.length) return `<form id="puzzle">
+      <input aria-label="Your word, guess ${i + 1} of 8" readonly inputmode="none" name="word" maxlength="5" autocomplete="off">
+      <div aria-hidden="true" class="wordSlots">${slots}</div></form>`;
+    return `<div class="emptyGuess" aria-hidden="true">${slots}</div>`;
+  });
+  return `<div class="guesses" tabindex="0" role="region" aria-label="Guesses">${rows.join("")}</div>`;
+}
+
 const position = (i: number) => "ABCDE"[i % 5] + (Math.floor(i / 5) + 1);
 function chests(opened: number[], review = false) {
   const { shield, curse, readings } = chestBoard(idx);
@@ -610,13 +622,10 @@ export function games(
     solved: [],
     errors: 0,
   };
-  let html =
-    button("back", "‹ All games") +
-    '<div class="eyebrow roomTitle">' +
-    meta[mode][0] +
-    " · Up to 10 points</div><h2>" +
-    labels[mode] +
-    "</h2>";
+  let html = `<div class="trialBar"><h2>${labels[mode]}</h2>
+    <button type="button" class="quiet" data-act="game:back" aria-label="Close ${labels[mode]} and return to Daily Castle Trials">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </button></div>`;
   if (x.points != null)
     return (
       html +
@@ -632,10 +641,7 @@ export function games(
       "<p>" +
       remaining(8 - x.guesses.length, "try") +
       " · One false colour per wrong guess.</p>" +
-      '<div class="guesses" tabindex="0" role="region" aria-label="Previous guesses">' +
-      x.guesses.map((w: string, i: number) => hints(w, i)).join("") +
-      "</div>" +
-      '<form id="puzzle"><input aria-label="Your word" readonly inputmode="none" name="word" maxlength="5" autocomplete="off"><div aria-hidden="true" class="wordSlots"><i></i><i></i><i></i><i></i><i></i></div></form>' +
+      tileBoard(x.guesses) +
       '<div class="letterKeys">' +
       ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
         .map(
