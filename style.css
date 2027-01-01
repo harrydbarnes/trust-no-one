@@ -3986,3 +3986,21 @@ main nav.primaryNav .navIndicator {
     padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+body.inviteCinema header #help,
+body.inviteCinema footer p:not(.footerCredit) {
+  display: none;
+}
+body.inviteFullscreen > header,
+body.inviteFullscreen > footer,
+body.inviteFullscreen #castle + .join {
+  display: none;
+}
+body.inviteFullscreen #castle iframe {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 50;
+}

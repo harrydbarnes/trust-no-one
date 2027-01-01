@@ -54,6 +54,7 @@ function approachFrame(s){
 }
 function begin(){
  if(!ready)return join()
+ hostBridge?.playing?.()
  pending=true;openSeal.disabled=true;get("#skip").hidden=true
  const entry=get('#entry'),bird=get('#sentinel').getBoundingClientRect(),box=entry.getBoundingClientRect()
  window.invitation.perch={x:(bird.left+bird.width/2-box.left)/box.width,y:(bird.top+bird.height*.44-box.top)/box.height}

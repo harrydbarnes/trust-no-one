@@ -3392,6 +3392,8 @@ function draw() {
         : flow === "invite1" || flow === "invite2" || flow === "invite3"
           ? `${inviteInfo.leagueName || "Invitation"} · Trust No One`
           : "Trust No One · The Traitors UK Series 5 predictions";
+    document.body.classList.toggle("inviteCinema", flow === "invite1");
+    if (flow !== "invite1") document.body.classList.remove("inviteFullscreen");
     if (flow === "invite1" && app.querySelector("#castle iframe")) return;
     app.innerHTML = join();
     const castle = app.querySelector("#castle");
@@ -3404,7 +3406,11 @@ function draw() {
           leagueId: inviteInfo.leagueId,
           leagueName: inviteInfo.leagueName,
           hostName: cap(inviteInfo.hostName || ""),
+          playing() {
+            if (frame.isConnected) document.body.classList.add("inviteFullscreen");
+          },
           complete() {
+            document.body.classList.remove("inviteFullscreen", "inviteCinema");
             if (frame.isConnected) void action("openGate");
           },
         },
@@ -4385,6 +4391,7 @@ async function action(a: string) {
     return;
   }
   if (cmd === "exitPreview") {
+    document.body.classList.remove("inviteFullscreen", "inviteCinema");
     previewingInvite = false;
     flow = "home";
     page = "Invite";
