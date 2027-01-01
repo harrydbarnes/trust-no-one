@@ -2718,10 +2718,9 @@ const message = () =>
 
 You've been invited to join *${s.leagueName || "Trust No One"}*.
 
-You talk the talk about what will happen each series.
-Now it's time to put it to the test.
+You talk the talk about what will happen each series. Now it's time to put it to the test.
 
-Open your invite to begin:`;
+Open your invite to begin...`;
 let feed: Feed | undefined,
   checkedAt = 0,
   checking = false;
