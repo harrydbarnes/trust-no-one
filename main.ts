@@ -2688,7 +2688,7 @@ function invite() {
       btn("saveInvite", "Save card") +
       "</div></div>" +
       '<div class="invitePreview">' +
-      '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg" alt="Gerald the owl watches over a sealed letter above a misty loch.">' +
+      '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg?v=2" alt="Gerald the owl watches over a sealed letter above a misty loch.">' +
       '<div class="invitePreviewMsg">' +
       formattedMsg +
       "</div>" +
@@ -2713,7 +2713,10 @@ const message = () =>
 
 You've been invited to join *${s.leagueName || "Trust No One"}*.
 
-You talk the talk about what will happen each series. Now it's time to put it to the test.`;
+You talk the talk about what will happen each series.
+Now it's time to put it to the test.
+
+Open your invite to begin:`;
 let feed: Feed | undefined,
   checkedAt = 0,
   checking = false;
@@ -4600,7 +4603,7 @@ async function action(a: string) {
   if (cmd === "copy" || cmd === "share") {
     if (cmd === "share" && navigator.share) {
       try {
-        await navigator.share({ text: message(), url: url() });
+        await navigator.share({ text: message() + "\n" + url() });
         return;
       } catch (err: any) {
         if (err.name === "AbortError") return;
