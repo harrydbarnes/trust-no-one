@@ -1,3 +1,4 @@
+import { mergeCastPhotos } from "./cast";
 import { commitDates } from "./schedule";
 import { initializeApp } from "firebase/app";
 import {
@@ -636,7 +637,7 @@ export async function load(target: any, onHistoryReady?: () => void) {
     code: leagueId ? leagueDoc?.code || acc?.code || "" : cfg?.code || "",
     cast: cast?.names || [],
     castSeats: cast?.seats || [],
-    castPhotos: cast?.photos || {},
+    castPhotos: mergeCastPhotos(cast?.names || [], cast?.photos),
     chipRefreshEps: normalizeChipRefreshEps(settings?.chipRefreshEps),
     honourCatchUp: !!(leagueId
       ? leagueDoc?.honourCatchUp

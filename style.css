@@ -2110,8 +2110,8 @@ dialog#guide{gap:5px;padding-top:7px}
 }
 .origGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
   margin-bottom: 14px;
 }
 .castTile {
@@ -2343,16 +2343,27 @@ dialog#guide{gap:5px;padding-top:7px}
   border-top: 1px solid rgba(217, 197, 156, 0.2);
 }
 .castTile.hasPhoto {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 8px 6px 9px;
+  font-size: 0.9rem;
+  line-height: 1.2;
 }
 .castPhoto {
-  width: 28px;
-  height: 28px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   object-fit: cover;
+  object-position: 50% 25%;
+  border: 1.5px solid rgba(217, 197, 156, 0.35);
+  background: #0d1a18;
   flex-shrink: 0;
+}
+.castTile.active .castPhoto {
+  border-color: var(--gold);
 }
 .chipTease {
   margin: 10px 0 12px;

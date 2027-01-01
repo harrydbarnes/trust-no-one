@@ -14,6 +14,11 @@ import { week } from "./engine";
 import {standings,trophies,insights,shift} from "./trialStats";
 import { additions, proposals, readDraft, type Feed } from "./monitor";
 import {
+  mergeCastPhotos,
+  OFFICIAL_CAST_NAMES,
+  OFFICIAL_CAST_PHOTOS,
+} from "./cast";
+import {
   assignCastSeats,
   canCatchUp,
   catchUpCutoff,
@@ -1474,8 +1479,8 @@ function picks(isCatchUp = false) {
                  `<div class="origHead"><strong id="origCounter">${selectedOrig.length} of ${origCountVal} selected</strong><button type="button" class="quiet" data-roll-cast="1">🎲 Roll for me</button></div>` +
                  `<div class="origGrid" role="group" aria-label="Choose starting Traitors">${cast
                    .map((name) => {
-                     const photo = s.castPhotos?.[name];
-                     return `<button type="button" class="castTile${selectedOrig.includes(name) ? " active" : ""}${photo ? " hasPhoto" : ""}" data-orig-pick="${esc(name)}" aria-pressed="${selectedOrig.includes(name)}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
+                     const photo = s.castPhotos?.[name] || OFFICIAL_CAST_PHOTOS[name];
+                     return `<button type="button" class="castTile${selectedOrig.includes(name) ? " active" : ""}${photo ? " hasPhoto" : ""}" data-orig-pick="${esc(name)}" aria-pressed="${selectedOrig.includes(name)}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ""}<span>${esc(name)}</span></button>`;
                    })
                    .join("")}</div>` +
                  [0, 1, 2, 3, 4]
@@ -3038,6 +3043,7 @@ function admin() {
             '<h2>Series cast</h2><form id="cast"><label for="field-cast">Cast · paste names separated by commas or lines<textarea id="field-cast" required name="cast">' +
               esc(s.cast.join(", ")) +
               "</textarea></label>" +
+              btn("loadOfficialCast", "Load Series 5 cast") +
               btn("wiki", "Fetch from Wikipedia") +
               submit("Confirm cast") +
               "</form>",
@@ -4293,6 +4299,15 @@ async function action(a: string) {
     document.querySelector("#schedule")?.scrollIntoView({ block: "center" });
     return;
   }
+  if (cmd === "loadOfficialCast") {
+    const field = document.querySelector<HTMLTextAreaElement>("#field-cast");
+    if (field) {
+      field.value = OFFICIAL_CAST_NAMES.join(", ");
+      field.focus();
+    }
+    toast("Loaded 23 Series 5 contestants. Click Confirm cast to publish.");
+    return;
+  }
   if (cmd === "wiki" || cmd === "wikiResults")
     return wiki(cmd === "wikiResults");
   if (cmd === "seed") {
@@ -4833,9 +4848,7 @@ async function form(f: HTMLFormElement) {
     )
       return;
     const seats = assignCastSeats(names, s.castSeats || []);
-    const photos = Object.fromEntries(
-      Object.entries(s.castPhotos || {}).filter(([k, v]) => names.includes(k) && v),
-    );
+    const photos = mergeCastPhotos(names, s.castPhotos);
     if (cloud)
       await cloud.put("config/cast", {
         names,
