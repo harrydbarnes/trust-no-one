@@ -1065,9 +1065,9 @@ test("trial reviews show local attempts and avoid inferring missed groups on ano
     for (const retired of ["Letter","Armoury","Cipher","Cauldron"])
       records.set("trials2:practiceviewer" + date + retired, JSON.stringify({guesses:["ghost"],points:10}));
     const other = render();
-    assert.match(other, /4 of 4 completed/);
+    assert.match(other, /Completed<strong>4 of 4/);
     assert.match(other, /Share as image/);
-    assert.match(games(date, "viewer", rows.slice(0, 1), true), /1 of 4 completed/);
+    assert.match(games(date, "viewer", rows.slice(0, 1), true), /Completed<strong>1 of 4/);
     assert.doesNotMatch(other,/class="letter exact"|Found in/);
     assert.doesNotMatch(other, />Missed<|No bonus|Words you missed/);
     assert.equal(other.match(/class="verdict /g).length, 5);
@@ -1229,4 +1229,19 @@ test("personal cabinets appear after a closed award and acknowledge ties once", 
     assert.match(view(id,"2027-01-06"), /won a new trophy/);
     assert.doesNotMatch(view(id,"2027-01-06",1), /won a new trophy/);
   }
+});
+
+test("daily image data excludes invite details and distinguishes zero from unplayed", async () => {
+  const { dailyResult } = await import("./games.ts");
+  const date = "2027-01-03";
+  const rows = [
+    { id:"me", date, game:"Spot", points:0, code:"PRIVATE" },
+    { id:"me", date, game:"Breakfast", points:7, answer:"SECRET" },
+    { id:"other", date, game:"Spot", points:9 },
+    { id:"me", date:"2027-01-02", game:"Spot", points:10 },
+  ];
+  const r = dailyResult(rows, "me", date);
+  assert.deepEqual([r.total, r.rank, r.completed, r.streak], [7, 2, 2, 2]);
+  assert.deepEqual(r.games.map(g => g.points), [undefined, 7, 0, undefined]);
+  assert.doesNotMatch(JSON.stringify(r), /PRIVATE|SECRET|other/);
 });

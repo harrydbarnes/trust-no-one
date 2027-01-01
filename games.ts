@@ -13,7 +13,7 @@ import {
   tileScore,
   tableScore,
 } from "./trials.ts";
-import { trials } from "./experience.ts";
+import { exportCard, trials } from "./experience.ts";
 import data from "./puzzles.json" with { type: "json" };
 import dictionary from "./words5.json" with { type: "json" };
 const real = new Set(dictionary.split(" "));
@@ -159,12 +159,13 @@ export function squares(points?: number) {
     "⬛".repeat(5 - Math.ceil(points / 2))
   );
 }
+const publicSite = "https://harrydbarnes.github.io/trust-no-one/";
 export function dailyText(rows: any[], user: string, d: string) {
   return [
     "🏰 Trust No One · Castle Trials",
     ...shareLines(rows, user, d, true),
     "Reckon you can beat me?",
-    "https://harrydbarnes.github.io/trust-no-one/",
+    publicSite,
   ].join("\n");
 }
 export function shareLines(
@@ -173,34 +174,96 @@ export function shareLines(
   d: string,
   emoji = false,
 ) {
+  const result = dailyResult(rows, user, d);
+  return [
+    result.date,
+    ...result.games.map(({name, points}) =>
+      name + " · " + (emoji ? squares(points) + " " : "") + (points ?? "–") + "/10"),
+    `${result.total}/40 · #${result.rank} today · ${result.streak} day streak`,
+  ];
+}
+
+export function dailyResult(rows: any[], user: string, d: string) {
   const totals = new Map<string, number>();
   const mine = rows.filter((g) => g.date === d && g.id === user);
   for (const g of rows)
     if (g.date === d) totals.set(g.id, (totals.get(g.id) || 0) + g.points);
   const total = totals.get(user) || 0;
   const rank = 1 + [...totals.values()].filter((v) => v > total).length;
-  return [
-    new Date(d).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "long",
-      timeZone: "Europe/London",
+  return {
+    date: new Date(d).toLocaleDateString("en-GB", {
+      day: "numeric", month: "long", timeZone: "Europe/London",
     }),
-    ...Object.keys(labels).map((k) => {
-      const points = mine.find((g) => g.game === k)?.points;
-      const row = emoji ? squares(points) + " " : "";
-      return labels[k] + " · " + row + (points ?? "–") + "/10";
-    }),
-    total +
-      "/40 · #" +
-      rank +
-      " today · " +
-      streak(
-        d,
-        rows.filter((g) => g.id === user),
-      ).current +
-      " day streak",
-  ];
+    total, rank, completed: mine.length,
+    streak: streak(d, rows.filter(g => g.id === user)).current,
+    games: Object.keys(labels).map(key => ({
+      key, name: labels[key], points: mine.find(g => g.game === key)?.points,
+    })),
+  };
 }
+
+export async function shareDailyCard(rows: any[], user: string, date: string) {
+  const result = dailyResult(rows, user, date);
+  await document.fonts.ready;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1080;
+  const ctx = canvas.getContext("2d")!;
+  // Design coordinates are 432 square, exported at 2.5x.
+  ctx.scale(2.5, 2.5);
+  const background = ctx.createRadialGradient(216, 0, 0, 216, 0, 465);
+  background.addColorStop(0, "#213f39");
+  background.addColorStop(1, "#0a1c1a");
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, 432, 432);
+  ctx.strokeStyle = "#73806b";
+  ctx.strokeRect(10, 10, 412, 412);
+  const gold = "#e3c28a", cream = "#f5e9d3";
+  const title = '"Bodoni Moda", Georgia, serif';
+  function text(value: string, y: number, font: string, colour = cream, x = 216, align: CanvasTextAlign = "center") {
+    ctx.font = font;
+    ctx.textAlign = align;
+    ctx.fillStyle = colour;
+    ctx.fillText(value, x, y);
+  }
+  text("Trust No One", 40, "italic 600 17px " + title, gold);
+  text("Daily Castle Trials", 75, "600 29px " + title);
+  text(result.date, 97, "500 14px Figtree");
+  text(String(result.total), 146, "600 48px " + title, gold, 222, "right");
+  text("/40", 146, "600 25px " + title, gold, 224, "left");
+  text(result.completed + " of 4 completed", 168, "600 14px Figtree");
+  const colours: Record<string,string> = {
+    "🟩": "#56b886", "🟨": "#f1c758", "⬛": "#050908", "⬜": "#f7f6ed",
+  };
+  result.games.forEach(({key, name, points}, i) => {
+    const y = 198 + 42 * i;
+    ctx.save();
+    ctx.translate(28, y - 14);
+    ctx.scale(28/48, 28/48);
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke(new Path2D(meta[key][2]));
+    ctx.restore();
+    text(name, y + 5, "650 16px Figtree", cream, 65, "left");
+    [...squares(points)].forEach((square, j) => {
+      const x = 235 + 22 * j;
+      ctx.fillStyle = colours[square];
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y - 9, 18, 18, 3);
+      else ctx.rect(x, y - 9, 18, 18);
+      ctx.fill();
+      if (square === "⬛") ctx.stroke();
+    });
+    text((points ?? "–") + "/10", y + 5, "650 16px Figtree", cream, 403, "right");
+  });
+  ctx.fillStyle = "#73806b";
+  ctx.fillRect(30, 352, 372, 1);
+  text(`#${result.rank} today    ✦    ${result.streak}-day streak`, 378, "650 16px Figtree", gold);
+  text(publicSite, 404, "500 14px Figtree");
+  return exportCard(canvas, "daily-trials", "Trust No One · Daily Castle Trials");
+}
+
 function hub(
   rows: any[],
   history: ReturnType<typeof streak>,
@@ -284,12 +347,16 @@ function hub(
   const stamp = new Date(date).toLocaleDateString("en-GB", {
     weekday: "long", day: "numeric", month: "short", timeZone: "Europe/London",
   });
-  const status = total === 40 ? "Perfect day ✦" : done.length + " of 4 completed";
+
   return recent + `
     <section class="trialHead">
       <div class="eyebrow">${stamp}${date < "2027-01-01" ? " · Practice only" : ""}</div>
       <h1>Daily Castle Trials</h1>
-      <strong>${status} · ${total}/40 pts${history.current ? " · " + history.current + " day streak" : ""}</strong>
+      <div class="trialSummary">
+        <div>Completed<strong>${done.length} of 4</strong></div>
+        <div><strong>${total}<small>/40</small></strong>${total === 40 ? "Perfect day ✦" : "Points"}</div>
+        <div>Streak<strong>${history.current} ${history.current === 1 ? "day" : "days"}</strong></div>
+      </div>
       <p>New trials in <span id="midnight"></span> · Midnight UK</p>
     </section>
     <div class="trialChoices">${grid}</div>

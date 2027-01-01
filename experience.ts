@@ -128,7 +128,7 @@ export async function saveInvitation(league: string, sender: string) {
   return exportCard(canvas, "private-invitation", "An invitation has arrived");
 }
 
-async function exportCard(canvas: HTMLCanvasElement, filename: string, title: string) {
+export async function exportCard(canvas: HTMLCanvasElement, filename: string, title: string) {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/png"),
   );

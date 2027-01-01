@@ -4592,7 +4592,7 @@ async function action(a: string) {
     trialEvent("Hub","share");
     const date = day(now());
     if (cmd === "dailyCard")
-      return saveCard("Daily Castle Trials", rooms!.shareLines(s.games, s.id, date), "daily-trials");
+      return rooms!.shareDailyCard(s.games, s.id, date);
     const text = rooms!.dailyText(s.games, s.id, date);
     if (navigator.share)
       try {

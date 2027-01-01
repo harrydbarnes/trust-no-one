@@ -3544,3 +3544,14 @@ main nav.primaryNav .navIndicator {
   font-size: clamp(1.75rem, 6.2vw, 2.25rem);
   line-height: 1.15;
 }
+.trialSummary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;max-width:480px;margin:16px auto;color:#c4d2cc;font-size:.875rem}
+.trialSummary strong {display:block;color:#ebd4a7;font:600 clamp(1.15rem,6vw,1.6rem)/1.3 var(--title)}
+.trialSummary div:nth-child(2) {border-inline:1px solid #436159}
+.trialSummary div:nth-child(2) strong {font-size:clamp(1.8rem,9.5vw,2.5rem);line-height:1.15}
+.trialSummary small {font:inherit;font-size:.55em;color:#c4b491}
+@media(max-width:380px) {
+  .dailyActions button {padding-inline:4px;font-size:.92rem}
+}
+@media(max-height:650px) {
+  .trialSummary {margin:6px auto}
+}
