@@ -919,6 +919,12 @@ test("series admin can append dates once, without overwriting a concurrent edit"
       false,
     );
     assert.equal(await commitDates(admin, [first], [second, third]), true);
+    const guest = env.unauthenticatedContext().firestore();
+    const deadline = await getDoc(doc(guest,"inviteDeadlines/22"));
+    assert.deepEqual(Object.keys(deadline.data()), ["lock"]);
+    await assertFails(getDoc(doc(guest,"episodes/22")));
+    await assertFails(setDoc(doc(player,"inviteDeadlines/22"),deadline.data()));
+    await assertFails(setDoc(doc(admin,"inviteDeadlines/22"),{...deadline.data(),note:"private"}));
     await updateDoc(doc(admin, "episodes/22"), { closed: true });
     assert.equal(await commitDates(admin, [first], [second, third]), false);
     assert.equal(

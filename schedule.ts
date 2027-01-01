@@ -22,11 +22,13 @@ export async function commitDates(
     for (const e of rows)
       if ((await tx.get(ref("episodes/" + e.id))).exists()) return false;
     if (!manual && rows.some((e) => lock(e) <= Date.now())) return false;
-    for (const e of rows)
+    for (const e of rows) {
+      tx.set(ref("inviteDeadlines/" + e.id), {lock:Timestamp.fromMillis(lock(e))});
       tx.set(ref("episodes/" + e.id), {
         ...e,
         lock: Timestamp.fromMillis(lock(e)),
       });
+    }
     return true;
   });
 }

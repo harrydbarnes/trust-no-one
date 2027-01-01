@@ -3017,3 +3017,25 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .scoreBins {display:grid;grid-template-columns:repeat(11,minmax(0,1fr));font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
 .scoreBins b {color:var(--gold)}
 #trialInsights :is(input,select,button){width:100%;margin-bottom:8px}
+
+#portraitTip {display:none}
+@media (orientation:landscape) and (max-height:500px) and (pointer:coarse) {
+  #portraitTip:not([hidden]) {display:flex;align-items:center;justify-content:center;gap:12px;padding:4px 16px;background:#1c3532;color:#fff;font-size:1rem}
+  #castle iframe {height:84vh;height:84dvh}
+}
+.joinHint {display:block;line-height:1.45;color:#cedbd5;margin:4px 0 12px}
+.storyTrack {align-items:flex-start;flex:none;overflow-y:hidden}
+.storyDeck .storySlide {max-height:none;overflow:visible;overflow-wrap:anywhere}
+.storyDeck .storySlide[aria-hidden=true] {height:1px;overflow:hidden}
+.storySlide h2 {scroll-margin-top:5rem}
+#lesson:not([hidden]) {display:block;overflow-y:auto}
+.storyNav {grid-template-columns:auto 1fr auto}
+.storyDots {justify-content:center;flex-wrap:wrap}
+.storySlide p,.storySlide .exampleBody p,.storySlide .refreshNote,.pointList {font-size:1rem}
+.storyNav button,.storySlide h3 {font-size:1rem}
+@media(max-width:420px){
+ .storyNav {grid-template-columns:1fr 1fr}
+ .storyNav .storyDots {grid-column:1/-1;grid-row:1}
+ .storyNav .storyNext {min-width:0}
+}
+:focus-visible {outline:3px solid #f2ce84;outline-offset:2px}

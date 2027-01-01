@@ -144,6 +144,7 @@ export function guideDeck(
   deadline: string,
   eps: number[],
   invite: boolean,
+  guest = invite,
 ) {
   const first = ep?.id === "1";
   const picks = ep?.noBan
@@ -163,9 +164,12 @@ export function guideDeck(
   return `<div class="storyDeck" data-story="${invite ? "invite" : "guide"}">
  <div class="storyTrack" role="region" aria-label="How to play" aria-roledescription="carousel">
  <article class="storySlide storyIntro">
- <h2>${icon("quill")}${first ? "Make your predictions" : ep?.final ? "Play the Final" : ep ? "Make your picks" : "Catch up first"}</h2>
- ${ep ? `<div class="lockNote">${ep.final ? "Final" : "Episode " + Number(ep.id)} · Locks ${deadline}</div>` : ""}
- ${firstSlideBody}
+ <h2>${icon("quill")}${guest ? "Think you can read the castle?" : first ? "Make your predictions" : ep?.final ? "Play the Final" : ep ? "Make your picks" : "Catch up first"}</h2>
+ ${ep ? `<div class="lockNote guestLock">${ep.final ? "Final" : "Episode " + Number(ep.id)} · Locks ${deadline}</div>` : guest ? '<div class="lockNote guestLock">Check Picks after joining for the latest deadline.</div>' : ""}
+ <p>Predict who will be banished or murdered and compete with friends to uncover the sharpest detective in your league.</p>
+ <p>Watch whenever you like. Save your picks before the deadline, then break the seal after watching to see how you did.</p>
+ <p>Between episodes, the castle doors creak open for four optional daily trials. A separate trophy awaits the Games Champion.</p>
+ ${guest ? '<h3>Your first move</h3><p>Choose a name and PIN to join. Open Picks to make your predictions. Chips and recruitment predictions are optional.</p>' : firstSlideBody}
  <p class="guideHint">Tap <strong>Save picks</strong> to enter. You can edit until the deadline. Drafts don’t count.</p>
  </article>
  <article class="storySlide">

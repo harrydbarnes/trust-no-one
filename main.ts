@@ -210,6 +210,9 @@ let justJoined: {
   isHost: boolean;
 } | null = null;
 const app = document.querySelector<HTMLElement>("#app")!;
+document.querySelector("#dismissPortrait")?.addEventListener("click",()=>{
+  document.getElementById("portraitTip")!.hidden=true;
+});
 function navigateFlow(
   mutate: () => void,
   direction?: "forward" | "backward",
@@ -264,7 +267,13 @@ const fieldId = (name: string) =>
   "field-" + name.replace(/[^a-zA-Z0-9_-]/g, "");
 const input = (name: string, title: string, value: any = "", opts = "") => {
   const id = fieldId(name);
-  return `<label for="${id}">${esc(title)}<input id="${id}" name="${name}" value="${esc(value)}" ${opts}></label>`;
+  const hint = name === "id" && opts.includes("username")
+    ? "Use 1 to 20 letters (A to Z), numbers, hyphens or underscores. No spaces. Try Alex_B."
+    : name === "pin" && opts.includes("new-password")
+      ? "Choose a PIN you only use here. Keep it safe to sign in on another device."
+      : "";
+  return `<label for="${id}">${esc(title)}<input id="${id}" name="${name}" value="${esc(value)}" ${opts} ${hint ? 'aria-describedby="'+id+'-hint"' : ''}></label>` +
+    (hint ? `<small class="joinHint" id="${id}-hint">${hint}</small>` : "");
 };
 const sel = (
   name: string,
@@ -605,7 +614,7 @@ function join() {
         }
         ${
           justJoined.recoveryCode
-            ? `<div class="recoveryBox"><div class="eyebrow">Recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div><p><small>Take a screenshot, copy it, or save the card now. You’ll need it if you forget your PIN or switch devices.</small></p></div>`
+            ? `<div class="recoveryBox"><div class="eyebrow">Recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div><p><small>Save this code somewhere private. It lets you reset a forgotten PIN. If you lose both, you’ll need help from your host.</small></p></div>`
             : ""
         }`,
       )}</div>`
@@ -5471,6 +5480,15 @@ async function start() {
       render();
       return;
     }
+    void cloud.inviteDeadlines().then(dates=>{
+      guestDates=dates;
+      if(!s.id){
+        const next=guideEpisode();
+        if(next)document.querySelectorAll(".guestLock").forEach(el=>{
+          el.textContent="Episode "+next.id+" · Locks "+fmtLockTime(lock(next));
+        });
+      }
+    }).catch(()=>{ /* Picks always shows the signed-in schedule. */ });
     const hashCode = location.hash.slice(1).split(".")[0];
     let loaded = false;
     if (!recovering) {
@@ -5907,13 +5925,14 @@ const help = document.querySelector<HTMLDialogElement>("#guide")!;
 const lessonRoot = document.getElementById("lesson")!;
 const ruleBook = document.getElementById("ruleBook")!;
 const switchGuide = document.getElementById("switchGuide")!;
+let guestDates: Episode[] = [];
 function guideEpisode() {
-  const list = s.eps.length || s.id ? s.eps : seed;
+  const list = s.id ? s.eps : demo ? seed : guestDates;
   return list.find(e => lock(e) > now());
 }
 function lesson(invite: boolean) {
   const e = guideEpisode();
-  return guideDeck(e, e ? esc(fmtLockTime(lock(e))) : "", s.chipRefreshEps, invite);
+  return guideDeck(e, e ? esc(fmtLockTime(lock(e))) : "", s.chipRefreshEps, invite, invite || !s.id);
 }
 const guideTitleEl = document.getElementById("guideTitle")!;
 let guideSwitchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -6093,30 +6112,33 @@ function initStoryDecks(root: ParentNode) {
       });
     };
 
-    let scrollLock: ReturnType<typeof setTimeout> | undefined;
-    const go = (idx: number, instant = false) => {
+    const focusSlide = () => {
+      const heading=deck.querySelector<HTMLElement>('.storySlide[aria-hidden="false"] h2');
+      if(!heading)return;
+      heading.tabIndex=-1;
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:"start",inline:"nearest"});
+    };
+    const go = (idx: number) => {
       if (!track) return;
       const clamped = Math.max(0, Math.min(total - 1, idx));
       syncUI(clamped);
-      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      clearTimeout(scrollLock);
-      if (!instant && !reduced) {
-        scrollLock = setTimeout(() => {
-          scrollLock = undefined;
-        }, 420);
-      }
       track.scrollTo({
         left: clamped * track.clientWidth,
-        behavior: instant || reduced ? "auto" : "smooth",
+        behavior: "auto",
       });
+      focusSlide();
     };
 
     track?.addEventListener(
       "scroll",
       () => {
-        if (!track.clientWidth || scrollLock) return;
+        if (!track.clientWidth) return;
         const idx = Math.round(track.scrollLeft / track.clientWidth);
-        if (idx !== current) syncUI(idx);
+        if (idx !== current) {
+          syncUI(idx);
+          if(track.getBoundingClientRect().top<0)focusSlide();
+        }
       },
       { passive: true },
     );
@@ -6145,6 +6167,7 @@ function initStoryDecks(root: ParentNode) {
       }));
     });
     syncUI(0);
+    if(!isGuide)focusSlide();
   });
 }
 new MutationObserver(() => initStoryDecks(app)).observe(app, {

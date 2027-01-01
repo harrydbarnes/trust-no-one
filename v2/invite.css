@@ -78,3 +78,4 @@ body:not(.loading) #curtain{opacity:0;visibility:hidden;transition:opacity .45s,
 #inside:after{background-position:center,31% 45%;filter:brightness(.94)}
 
 #inside{clip-path:polygon(26.5% 30%,73% 30%,75% 52%,25% 52%)} #inside:after{clip-path:polygon(26% 35%,50% 44%,74% 35%,75% 52%,25% 52%)}
+@media (max-height:550px){#entry footer{bottom:48px}}

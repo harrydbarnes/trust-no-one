@@ -25,6 +25,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   deleteDoc,
   setDoc,
   updateDoc,
@@ -888,14 +889,23 @@ export const saveGameScore = (
   leagueId = "",
 ) => put(scope(leagueId, "games/" + date + "/scores/" + id + "_" + game), row);
 
+export async function inviteDeadlines(): Promise<Episode[]> {
+  const snap = await getDocsFromServer(collection(db,"inviteDeadlines"));
+  return snap.docs.map(d=>({
+    id:d.id, lock:d.data().lock, date:day(d.data().lock.toMillis()), final:false, closed:false
+  })).sort((a,b)=>lock(a)-lock(b));
+}
 export const schedule = (e: Episode) => {
   const cleanNote = (e.note || "").trim().slice(0, 280);
   const { note: _drop, ...rest } = e;
-  return put("episodes/" + e.id, {
+  const batch = writeBatch(db);
+  batch.set(ref("inviteDeadlines/" + e.id), { lock: Timestamp.fromMillis(lock(e)) });
+  batch.set(ref("episodes/" + e.id), {
     ...rest,
     lock: Timestamp.fromMillis(lock(e)),
     ...(cleanNote ? { note: cleanNote } : {}),
   });
+  return batch.commit();
 };
 
 export async function rotate(
