@@ -1657,10 +1657,16 @@ dialog::backdrop {
   background: rgba(217, 197, 156, 0.16);
 }
 .adminTabs {
+  position: sticky;
+  top: 0;
+  z-index: 15;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   gap: 6px;
-  margin: 14px 0;
+  margin: 10px 0 14px;
+  padding: 8px 0;
+  background: rgba(15, 29, 28, 0.94);
+  backdrop-filter: blur(8px);
 }
 .adminTabs button {
   min-width: 0;
