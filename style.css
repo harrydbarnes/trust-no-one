@@ -3050,9 +3050,58 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .storyDots {justify-content:center;flex-wrap:wrap}
 .storySlide p,.storySlide .exampleBody p,.storySlide .refreshNote,.pointList {font-size:1rem}
 .storyNav button,.storySlide h3 {font-size:1rem}
-@media(max-width:420px){
- .storyNav {grid-template-columns:1fr 1fr}
- .storyNav .storyDots {grid-column:1/-1;grid-row:1}
- .storyNav .storyNext {min-width:0}
-}
 :focus-visible {outline:3px solid #f2ce84;outline-offset:2px}
+
+/* Keep guide controls reachable as content grows. */
+#lesson:not([hidden]) {display:flex;overflow:visible}
+#lesson .storyTrack {flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+.storyDeck .storySlide {padding:4px 4px 6px}
+.storyDeck .storySlide h2 {font-size:1.35rem;margin-bottom:10px;line-height:1.2}
+.storyDeck .storySlide p,.storyDeck .pointList {font-size:.94rem;line-height:1.4}
+.storyDeck .storySlide .lockLine {font-size:.875rem;color:var(--gold);margin:0 0 12px;padding-bottom:9px}
+.storyDeck .storySlide h3 {font-size:1rem;margin:12px 0 4px}
+.storyDeck .compactPoints div {padding:5px 0}
+.storyDeck .compactPoints small {font-size:.8rem;line-height:1.3}
+.storyDeck .storySlide .guideHint,.storyDeck .guideHint p,.storyDeck .storySlide .refreshNote {font-size:.875rem;margin-top:9px;line-height:1.35}
+.storyDeck .guideHint {padding:9px 11px}
+.storyDeck .guideHint p:first-child {margin:0}
+.storyDeck .finalCard h3 {margin:0 0 4px}
+.storyDeck .finalCard {padding:10px 12px}
+.storyDeck .awardTile {padding:9px}
+.storyDeck .chipPreview {margin:8px 0}
+.storyDeck .chipPreview button,.storyDeck .gamePreview button {gap:3px;padding:6px 3px}
+.storyDeck .gamePreview button svg.gameArt {width:24px;height:24px}
+.storyDeck .chipDesc,.storyDeck .gameDesc {padding:9px 11px}
+.storyDeck .exampleBody {gap:4px}
+.storyDeck .exampleBody p {font-size:.9rem;line-height:1.35}
+.storyDeck .exampleBody .lieDemo {margin:2px 0 0;color:#e3d5b5;font-size:.85rem}
+.storyDeck .storyNav {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;flex:none;padding:4px 0 0}
+.storyDeck .storyNav button {font-size:.92rem}
+.storyDeck .storyNav .storyDot {width:24px;min-width:24px}
+.storyDeck .storyDots {flex-wrap:nowrap}
+.castleSteps {list-style:none;margin:0;padding:0}
+.castleSteps li {display:flex;gap:10px;margin:12px 0;font-size:.94rem;line-height:1.4}
+.castleSteps strong {display:block;color:var(--gold)}
+.castleSteps span {font-size:1.15rem}
+@media(prefers-reduced-motion:no-preference){
+ .castleSteps li {animation:stepIn .3s ease-out backwards}
+ .castleSteps li:nth-child(2){animation-delay:.12s}
+ .castleSteps li:nth-child(3){animation-delay:.24s}
+ @keyframes stepIn {from{opacity:.35;transform:translateY(4px)}}
+}
+@media(max-height:650px){
+ dialog#guide {max-height:98vh;max-height:98dvh;gap:4px;padding-block:6px}
+ #guide .dialogHead {padding-bottom:3px}
+ .storyDeck .storySlide h2 {margin-bottom:6px}
+ .storyDeck .compactPoints div {padding:3px 0}
+ .storyDeck .finalCard,.storyDeck .awardTile {padding:6px}
+ .storyDeck .awardGrid {gap:6px}
+ .storyDeck .storyGames .gamesIntro {display:none}
+ .storyDeck .storyGames .gamePreview button {padding:4px}
+ .storyDeck .storyGames .gamePreview {margin:5px 0}
+ .storyDeck .storyFinal h3 {margin-top:6px}
+ .storyDeck .finalCard h3 {margin-top:0}
+ .storyDeck .chipPreview button {padding-block:5px}
+ .castleSteps li {margin:8px 0}
+}
+.storyDeck .lieDemo span {display:inline-block;background:#28704d;color:white;border:1px solid #85d7a8;border-radius:4px;font-weight:700;text-align:center;width:1.45em}

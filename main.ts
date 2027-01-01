@@ -5485,7 +5485,7 @@ async function start() {
       if(!s.id){
         const next=guideEpisode();
         if(next)document.querySelectorAll(".guestLock").forEach(el=>{
-          el.textContent="Episode "+next.id+" · Locks "+fmtLockTime(lock(next));
+          el.textContent="Episode "+next.id+" picks lock "+fmtLockTime(lock(next));
         });
       }
     }).catch(()=>{ /* Picks always shows the signed-in schedule. */ });
@@ -6117,7 +6117,8 @@ function initStoryDecks(root: ParentNode) {
       if(!heading)return;
       heading.tabIndex=-1;
       heading.focus({preventScroll:true});
-      heading.scrollIntoView({block:"start",inline:"nearest"});
+      if (isGuide && track) track.scrollTop=0;
+      else heading.scrollIntoView({block:"start",inline:"nearest"});
     };
     const go = (idx: number) => {
       if (!track) return;
@@ -6137,6 +6138,7 @@ function initStoryDecks(root: ParentNode) {
         const idx = Math.round(track.scrollLeft / track.clientWidth);
         if (idx !== current) {
           syncUI(idx);
+          track.scrollTop=0;
           if(track.getBoundingClientRect().top<0)focusSlide();
         }
       },
