@@ -2271,6 +2271,7 @@ function buildChartData(allScores: ReturnType<typeof scores>): EpisodePoint[] {
 function chartPanel(allScores: ReturnType<typeof scores>) {
   const pts = buildChartData(allScores);
   if (!pts.length) return "";
+  if (pts.length < 2) return "";
   const activeIdx =
     chartSelectedIdx >= 0 && chartSelectedIdx < pts.length
       ? chartSelectedIdx
@@ -2278,17 +2279,12 @@ function chartPanel(allScores: ReturnType<typeof scores>) {
   const selPt = pts[activeIdx];
   const tipText = selPt
     ? `${selPt.label}: ${selPt.epPts > 0 ? "+" : ""}${selPt.epPts} pts · Total ${selPt.total} pts · Rank #${selPt.rank}/${selPt.playerCount}${selPt.isRefresh ? " · Chip refresh" : ""}${selPt.hasTwist ? " · Twist: " + selPt.twistLabel : ""}`
-    : "Tap any episode point to inspect.";
+    : "Tap or drag across episodes to inspect.";
   return panel(
-    `<div class="chartHead"><h2>Episode progress</h2><div class="modeSwitch" role="group" aria-label="Chart metric"><button type="button" class="pill${chartMode === "points" ? " active" : ""}" data-act="chartMode:points" aria-pressed="${chartMode === "points"}">Points</button><button type="button" class="pill${chartMode === "rank" ? " active" : ""}" data-act="chartMode:rank" aria-pressed="${chartMode === "rank"}">Rank</button></div></div>` +
+    `<div class="chartHead"><h2>Score history</h2><div class="modeSwitch" role="group" aria-label="Chart metric"><button type="button" class="pill${chartMode === "points" ? " active" : ""}" data-act="chartMode:points" aria-pressed="${chartMode === "points"}">Points</button><button type="button" class="pill${chartMode === "rank" ? " active" : ""}" data-act="chartMode:rank" aria-pressed="${chartMode === "rank"}">Rank</button></div></div>` +
       `<div class="chartWrap"><canvas id="epChart" aria-label="Episode by episode ${chartMode === "points" ? "points" : "rank"} chart"></canvas></div>` +
       `<p id="epChartTip" class="chartTip" role="status" aria-live="polite">${esc(tipText)}</p>` +
-      `<div class="row chartFoot"><details><summary>Episode chart data</summary><div class="chartDataRows">${pts
-        .map(
-          (p) =>
-            `<div class="row line"><span>${esc(p.label)}${p.isRefresh ? " · Chip refresh" : ""}${p.hasTwist ? " · " + esc(p.twistLabel) : ""}</span><strong>${p.total} pts · #${p.rank}</strong></div>`,
-        )
-        .join("")}</div></details>${btn("card:chart", "Share chart", "quiet")}</div>`,
+      `<div class="chartFootStack">${btn("card:chart", "Share chart", "quiet")}</div>`,
   );
 }
 function wireChart() {
@@ -2508,10 +2504,11 @@ function league() {
   const catchUpToggle = hasUnapprovedCatchUp()
     ? `<div class="modeSwitch catchUpToggle" role="group" aria-label="Standings mode"><button type="button" class="pill${!showCatchUp ? " active" : ""}" data-act="catchUpView:strict" aria-pressed="${!showCatchUp}">Strict</button><button type="button" class="pill${showCatchUp ? " active" : ""}" data-act="catchUpView:all" aria-pressed="${showCatchUp}">Include catch-up</button></div>`
     : "";
-  const hasScored = visible().some((e) => !!s.rs[e.id]);
+  const scoredEps = visible().filter((e) => !!s.rs[e.id]);
+  const hasScored = scoredEps.length > 0;
+  const showAwards = done || scoredEps.length >= 4 || lsGet("tno_showAwards") === "1";
   const standingsEyebrow =
-    (s.leagueName ? esc(s.leagueName) + " · " : "") +
-    (s.seen ? "After Episode " + s.seen : "Before Episode 1");
+    `<div class="standingsMeta"><span>${esc(s.leagueName || "")}</span><span class="epPill">${s.seen ? "After Episode " + s.seen : "Before Episode 1"}</span></div>`;
   if (!hasScored) {
     const ep1 = s.eps.find((e) => e.id === "1");
     const rosterRows = s.players
@@ -2556,10 +2553,11 @@ function league() {
     ) +
     freshnessBadge() +
     chartPanel(all) +
-    formPanel +
+    (scoredEps.length >= 2 ? formPanel : "") +
     gamesStat +
     sharing() +
-    panel(
+    (showAwards
+      ? panel(
       "<h2>" +
         (done ? "Final ceremony" : "Award holders") +
         "</h2>" +
@@ -2589,7 +2587,8 @@ function league() {
             );
           })
           .join(""),
-    ) +
+    )
+      : "") +
     panel(
       "<h3>Your points · " +
         all[s.id].total +
@@ -2684,7 +2683,7 @@ function league() {
                       [
                         p.ban && "Banished " + p.ban,
                         p.kill && "Murdered " + p.kill,
-                        p.offer && "Offer " + p.offer,
+                        p.offer && "Recruitment: " + p.offer,
                         p.shield && "Shield " + p.shield,
                         ["Dagger", "Split Vote"].includes(p.chip)
                           ? p.chip + " (" + labels[p.target] + ")"
@@ -4077,7 +4076,7 @@ function results(e: Episode) {
         !(e.closed && !r.kill.length) && "Murdered · <strong>" + names(r.kill) + "</strong>",
         r.departed.length && "Other departures · <strong>" + names(r.departed) + "</strong>",
         r.returned?.length && "Returned · <strong>" + names(r.returned) + "</strong>",
-        r.offer.length && "Offer · <strong>" + names(r.offer) + "</strong>",
+        r.offer.length && "Recruitment · <strong>" + names(r.offer) + "</strong>",
         r.shield?.length && "Shield · <strong>" + names(r.shield) + "</strong>",
         epTwists.length &&
           "Twists revealed · <strong>" +
@@ -4105,23 +4104,26 @@ function results(e: Episode) {
         ) +
         bestPrediction(e) +
         panel(
-          '<div class="ring" style="--n:' +
-            s.cast.length +
-            '">' +
-            s.cast
-              .map(
-                (c, i) =>
-                  '<i style="--i:' +
-                  i +
-                  '" class="' +
-                  ([...r.ban, ...r.kill, ...r.departed].includes(c) &&
-                  !(r.returned || []).includes(c)
-                    ? "gone"
-                    : "") +
-                  '"></i>',
-              )
-              .join("") +
-            "</div><h2>" +
+          (e.noBan && e.closed
+            ? ""
+            : '<div class="ring" style="--n:' +
+              s.cast.length +
+              '">' +
+              s.cast
+                .map(
+                  (c, i) =>
+                    '<i style="--i:' +
+                    i +
+                    '" class="' +
+                    ([...r.ban, ...r.kill, ...r.departed].includes(c) &&
+                    !(r.returned || []).includes(c)
+                      ? "gone"
+                      : "") +
+                    '"></i>',
+                )
+                .join("") +
+              "</div>") +
+            "<h2>" +
             (e.noBan && e.closed
               ? "What everyone called"
               : e.noBan
@@ -4138,8 +4140,8 @@ function results(e: Episode) {
                     const bits = [
                       p.earlyRemoval &&
                         "Early removal: " + earlyRemovalLabel(p.earlyRemoval),
-                      p.offer && "Offer " + p.offer,
-                      p.shield && "Shield " + p.shield,
+                      p.offer && "Recruitment: " + p.offer,
+                      p.shield && "Shield: " + p.shield,
                     ].filter(Boolean);
                     text = bits.join(" · ") || "Series picks locked";
                   } else if (e.noBan) {
@@ -4151,12 +4153,12 @@ function results(e: Episode) {
                   }
                 }
                 return (
-                  '<div class="row line"><span>' +
+                  '<div class="calledRow"><span class="calledName">' +
                   esc(cap(i)) +
-                  "</span><strong>" +
+                  '</span><span class="calledVal">' +
                   esc(text) +
                   hitMark +
-                  "</strong></div>"
+                  "</span></div>"
                 );
               })
               .join(""),

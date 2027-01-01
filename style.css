@@ -2133,6 +2133,50 @@ dialog::backdrop {
   }
 }
 
+.standingsMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.epPill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f4dfb6;
+  background: rgba(217, 197, 156, 0.14);
+  border: 1px solid rgba(217, 197, 156, 0.28);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.chartFootStack {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.calledRow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(217, 197, 156, 0.12);
+}
+.calledRow:last-child {
+  border-bottom: 0;
+}
+.calledName {
+  font-weight: 600;
+  color: #ece7dc;
+  font-size: 0.92rem;
+}
+.calledVal {
+  color: #b9c8c3;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
 dialog.publishConfirm {
   width: min(92vw, 400px);
   max-height: 88dvh;
