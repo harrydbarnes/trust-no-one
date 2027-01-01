@@ -2860,6 +2860,54 @@ function admin() {
               .join(""),
         )
       : "";
+    const todayDate = day(now());
+    const activityRows = s.players
+      .map((i) => {
+        const isMe = i === s.id;
+        const nextReady = nextEp
+          ? s.submitted[i] === nextEp.id || !!s.ps[nextEp.id]?.[i]
+          : false;
+        const playerGames = s.games.filter((g) => g.id === i && g.date <= todayDate);
+        const todayGames = playerGames.filter((g) => g.date === todayDate);
+        const todayPts = todayGames.reduce((sum, g) => sum + (g.score || 0), 0);
+        const lastGameDate = playerGames.length
+          ? playerGames.reduce((max, g) => (g.date > max ? g.date : max), "")
+          : "";
+        const items: string[] = [];
+        if (nextEp) {
+          items.push(
+            nextReady
+              ? `Saved Episode ${nextEp.id} picks`
+              : `Episode ${nextEp.id} picks pending`,
+          );
+        }
+        if (todayGames.length) {
+          items.push(
+            `Today's Castle Trials: ${todayGames.length}/4 (${todayPts} pts)`,
+          );
+        } else if (lastGameDate) {
+          items.push(`Last Castle Trial: ${lastGameDate}`);
+        } else {
+          items.push("No Castle Trials played yet");
+        }
+        if (s.late.includes(i)) items.push("Late joiner");
+        return (
+          '<div class="activityRow">' +
+          '<div class="activityHead">' +
+          badge(i) +
+          (isMe ? " <small>(You)</small>" : "") +
+          "</div>" +
+          '<div class="activityMeta">' +
+          items.map((t) => `<span>${esc(t)}</span>`).join(" · ") +
+          "</div></div>"
+        );
+      })
+      .join("");
+    const activityPanel = panel(
+      "<h2>League activity</h2>" +
+        '<p class="activityNote">Spoiler-free summary per player. Picks, chips, and twists stay hidden until lock and reveal.</p>' +
+        `<div class="activityList">${activityRows}</div>`,
+    );
     sectionBody =
       panel(
         `<h2>${esc(s.leagueName)}</h2>
@@ -2894,6 +2942,7 @@ function admin() {
             .join("") +
           "</div>",
       ) +
+      activityPanel +
       honourPanel +
       approvalsPanel;
   } else if (adminTab === "Episodes") {

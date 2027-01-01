@@ -3422,3 +3422,35 @@ body > header.updateReady {position:sticky;transform:none;flex-wrap:wrap;row-gap
   margin: 4px 0 0;
   color: var(--mute);
 }
+
+.activityNote {
+  margin: 4px 0 12px;
+  font-size: 0.85rem;
+  color: var(--mute);
+  line-height: 1.45;
+}
+.activityList {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+}
+.activityRow {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.activityRow:last-child {
+  border-bottom: none;
+}
+.activityHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.activityMeta {
+  font-size: 0.84rem;
+  color: var(--mute);
+  line-height: 1.45;
+  padding-left: 2px;
+}
