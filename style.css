@@ -3743,3 +3743,31 @@ main nav.primaryNav .navIndicator {
 .twistItem label {
   font-weight: 400;
 }
+.twistGrid .twistItem .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0 2px;
+}
+.twistGrid .twistItem .choices button {
+  flex: 1 1 0;
+  min-width: 96px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  text-align: center;
+  background: #10201f;
+  border: 1px solid rgba(145, 171, 159, 0.28);
+  color: #ece7dc;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.twistGrid .twistItem .choices button[aria-pressed="true"] {
+  background: #d9c59c;
+  border-color: #d9c59c;
+  color: #0f1d1c;
+}
+.twistGrid .twistItem .choices button strong {
+  font-weight: 400;
+  color: inherit;
+}
