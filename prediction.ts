@@ -1,5 +1,6 @@
 import "./prediction.css";
 import { writeSlate } from "./slate";
+import { mountMurderLetter, type MurderLetterController } from "./letter";
 // Browse privately. Only confirmation changes the regular Picks draft.
 export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
   photo: (name: string) => string | undefined) {
@@ -40,6 +41,7 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
   const wrap = (i: number) => (i % names.length + names.length) % names.length;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let confirmed = false;
+  const letter: MurderLetterController | null = ban ? null : mountMurderLetter(view);
   // Keep the neighbouring portraits mounted so a drag never swaps a visible image.
   const stride = ban ? .35 : .245;
   const seats = new Map<number, HTMLElement>();
@@ -86,7 +88,6 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
     }
     previous.forEach(seat => seat.remove());
     dialog.querySelector(".roomName")!.textContent = names[index];
-    if (!ban) written.textContent = names[index];
     written.classList.toggle("longName", names[index].length > 12);
     counter.textContent = names.length > 1 ? "Swipe · " + (index + 1) + " of " + names.length : "Last player";
   }
@@ -135,7 +136,10 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
     else turn(0);
   };
   dialog.querySelector<HTMLButtonElement>(".cancelPrediction")!.onclick = () => dialog.close();
-  dialog.onclose = () => dialog.remove();
+  dialog.onclose = () => {
+    letter?.destroy();
+    dialog.remove();
+  };
   const list = dialog.querySelector<HTMLElement>(".quickNames")!;
   const toggle = dialog.querySelector<HTMLButtonElement>(".quickSwitch")!;
   toggle.onclick = () => {
@@ -169,8 +173,14 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
     field.dispatchEvent(new Event("input", {bubbles:true}));
     field.dispatchEvent(new Event("change", {bubbles:true}));
     if (quick) return dialog.close();
-    if (ban) writeSlate(written, name, motion.matches);
-    window.setTimeout(() => dialog.close(), ban ? (motion.matches ? 850 : 1700) : motion.matches ? 0 : 620);
+    if (ban) {
+      writeSlate(written, name, motion.matches);
+      window.setTimeout(() => dialog.close(), motion.matches ? 850 : 1700);
+    } else if (letter) {
+      letter.confirm(name, motion.matches, () => dialog.close());
+    } else {
+      dialog.close();
+    }
   }
   field.form.append(dialog);
   turn(0);

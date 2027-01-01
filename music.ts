@@ -61,13 +61,50 @@ document.addEventListener("click", (e) => {
 document.addEventListener("visibilitychange", sync);
 sync();
 
-export function sfx(kind: "seal" | "save" | "reveal") {
+export function sfx(kind: "seal" | "save" | "reveal" | "ink" | "fold" | "stamp") {
   if (muted || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   try {
     const audio = ensureContext();
+    const t = audio.currentTime;
+    if (kind === "ink" || kind === "fold") {
+      const len = Math.floor(audio.sampleRate * (kind === "ink" ? 0.14 : 0.24));
+      const buf = audio.createBuffer(1, len, audio.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const env = Math.sin((i / len) * Math.PI);
+        data[i] = (Math.random() * 2 - 1) * env * (kind === "ink" ? 0.35 : 0.5);
+      }
+      const src = audio.createBufferSource();
+      src.buffer = buf;
+      const filter = audio.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(kind === "ink" ? 2400 : 820, t);
+      filter.Q.setValueAtTime(kind === "ink" ? 2.4 : 0.9, t);
+      const env = audio.createGain();
+      env.gain.setValueAtTime(kind === "ink" ? 0.045 : 0.065, t);
+      env.gain.exponentialRampToValueAtTime(0.001, t + (kind === "ink" ? 0.14 : 0.24));
+      src.connect(filter);
+      filter.connect(env);
+      env.connect(audio.destination);
+      src.start(t);
+      return;
+    }
+    if (kind === "stamp") {
+      const osc = audio.createOscillator(),
+        env = audio.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(145, t);
+      osc.frequency.exponentialRampToValueAtTime(52, t + 0.14);
+      env.gain.setValueAtTime(0.11, t);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(env);
+      env.connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + 0.19);
+      return;
+    }
     const osc = audio.createOscillator(),
-      env = audio.createGain(),
-      t = audio.currentTime;
+      env = audio.createGain();
     osc.connect(env);
     env.connect(audio.destination);
     if (kind === "save") {
