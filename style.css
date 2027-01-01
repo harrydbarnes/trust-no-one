@@ -2133,6 +2133,80 @@ dialog::backdrop {
   }
 }
 
+dialog.publishConfirm {
+  width: min(92vw, 400px);
+  max-height: 88dvh;
+  overflow: auto;
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid rgba(217, 197, 156, 0.35);
+  background: #0e1e1d;
+  color: #ece7dc;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+dialog.publishConfirm::backdrop {
+  background: rgba(3, 9, 9, 0.78);
+}
+dialog.publishConfirm h2 {
+  margin: 0 0 14px;
+  font-family: var(--title);
+  color: #f4dfb6;
+  font-size: 1.4rem;
+}
+.pubSec {
+  background: rgba(10, 20, 20, 0.72);
+  border: 1px solid rgba(217, 197, 156, 0.16);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.pubRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(217, 197, 156, 0.08);
+  font-size: 0.88rem;
+}
+.pubRow:last-child {
+  border-bottom: 0;
+}
+.pubRow strong {
+  color: #f4dfb6;
+  text-align: right;
+}
+.pubLbl {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9fb0ab;
+}
+.pubDelta {
+  font-style: normal;
+  font-size: 0.76rem;
+  color: #88d4ab;
+  margin-left: 4px;
+}
+.pubDelta.neg {
+  color: #e4848c;
+}
+.pubFoot {
+  margin: 6px 0 14px;
+  font-size: 0.8rem;
+  color: #9fb0ab;
+  text-align: center;
+}
+.pubBtns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pubBtns button {
+  margin: 0;
+  width: 100%;
+}
+
 .monitorSources {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
