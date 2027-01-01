@@ -542,11 +542,26 @@ export async function load(target: any, onHistoryReady?: () => void) {
     return false;
   }
   let leagueId: string = acc?.leagueId || "";
-  let mine = await read(scope(leagueId, "players/" + id)).catch((err) => {
-    if (err.code !== "permission-denied") throw err;
-    return undefined;
-  });
-  if (mine?.uid !== uid) {
+  const loadLeagueBatch = (lid: string) =>
+    Promise.all([
+      list(scope(lid, "players")).catch((err) => {
+        if (err.code !== "permission-denied") throw err;
+        return {} as Record<string, any>;
+      }),
+      list("episodes"),
+      read("config/cast"),
+      read("config/settings").catch(() => undefined),
+      lid ? Promise.resolve(undefined) : read("config/private"),
+      read("admins/" + uid),
+      lid ? read("leagues/" + lid) : Promise.resolve(undefined),
+      lid
+        ? read("leagues/" + lid + "/hosts/" + uid)
+        : Promise.resolve(undefined),
+      list(scope(lid, "catchup")).catch(() => ({} as Record<string, any>)),
+    ]);
+  let [members, eps, cast, settings, cfg, seriesAdmin, leagueDoc, hostDoc, catchUpDocs] =
+    await loadLeagueBatch(leagueId);
+  if (members[id]?.uid !== uid) {
     // Try falling back to another active league on this account before signing out.
     const map = readLeaguesMap(acc);
     let switched = false;
@@ -580,7 +595,6 @@ export async function load(target: any, onHistoryReady?: () => void) {
         };
         leagueId = altId;
         id = entry.id;
-        mine = altMine;
         switched = true;
         break;
       }
@@ -589,21 +603,9 @@ export async function load(target: any, onHistoryReady?: () => void) {
       await logout();
       return false;
     }
+    [members, eps, cast, settings, cfg, seriesAdmin, leagueDoc, hostDoc, catchUpDocs] =
+      await loadLeagueBatch(leagueId);
   }
-  const [members, eps, cast, settings, cfg, seriesAdmin, leagueDoc, hostDoc, catchUpDocs] =
-    await Promise.all([
-      list(scope(leagueId, "players")),
-      list("episodes"),
-      read("config/cast"),
-      read("config/settings").catch(() => undefined),
-      leagueId ? Promise.resolve(undefined) : read("config/private"),
-      read("admins/" + uid),
-      leagueId ? read("leagues/" + leagueId) : Promise.resolve(undefined),
-      leagueId
-        ? read("leagues/" + leagueId + "/hosts/" + uid)
-        : Promise.resolve(undefined),
-      list(scope(leagueId, "catchup")).catch(() => ({} as Record<string, any>)),
-    ]);
   const approvals: Record<string, Record<string, boolean>> = {};
   for (const row of Object.values<any>(catchUpDocs || {})) {
     if (row?.approved && row.ep && row.player) {

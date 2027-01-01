@@ -4501,6 +4501,7 @@ async function action(a: string) {
     return;
   }
   if (cmd === "logout") {
+    try { localStorage.removeItem("tno:bootCache"); } catch {}
     recap = undefined;
     cloud?.observe(
       blank(),
@@ -5917,18 +5918,41 @@ async function start() {
       }
     }).catch(()=>{ /* Picks always shows the signed-in schedule. */ });
     const hashCode = location.hash.slice(1).split(".")[0];
+    let usedBootCache = false;
+    if (!recovering && !hashCode) {
+      try {
+        const raw = localStorage.getItem("tno:bootCache");
+        if (raw) {
+          const cached = JSON.parse(raw);
+          if (cached && typeof cached.id === "string" && cached.id && Array.isArray(cached.eps)) {
+            Object.assign(s, blank(), cached);
+            synced = "Syncing…";
+            usedBootCache = true;
+            render();
+          }
+        }
+      } catch {}
+    }
     let loaded = false;
     if (!recovering) {
       try {
         loaded = await cloud.load(s, onGamesHistoryReady);
       } catch {
-        loadError = true;
-        render();
-        return;
+        if (!usedBootCache) {
+          loadError = true;
+          render();
+          return;
+        }
+        return toast("Offline · showing last synced data.");
       }
+    }
+    if (!recovering && !loaded && usedBootCache) {
+      try { localStorage.removeItem("tno:bootCache"); } catch {}
+      s = blank();
     }
     if (!recovering && loaded) {
       markSynced();
+      try { localStorage.setItem("tno:bootCache", JSON.stringify(s)); } catch {}
       if (hashCode && /^[\w-]{12,100}$/.test(hashCode) && hashCode !== s.code) {
         const existing = s.myLeagues.find((l) => l.code === hashCode);
         if (existing) {
