@@ -310,12 +310,13 @@ nav .active {
 .badge {
   display: inline-grid;
   place-items: center;
+  vertical-align: middle;
   width: 35px;
   height: 35px;
   background: #24423e;
   border: 1px solid #55716c;
   border-radius: 50%;
-  margin-right: 6px;
+  margin-right: 10px;
   color: #ece7dc;
 }
 .seal {
@@ -2708,6 +2709,10 @@ dialog.shareDialog .dialogHead h3 {
 }
 .accountDrawer > summary::-webkit-details-marker {
   display: none;
+}
+.accountDrawer > summary > span {
+  display: inline-flex;
+  align-items: center;
 }
 .accountDrawer > summary small {
   color: #a9bdb8;
