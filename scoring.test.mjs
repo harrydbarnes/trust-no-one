@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { chipBeats } from "./reckoning.ts";
 import assert from "node:assert/strict";
 import {
   tally,
@@ -40,6 +41,25 @@ function score(ps, result = r) {
     "2027-01-09",
   );
 }
+test("reveal keeps both sides of a mutual Chalice and ignores other episodes", () => {
+  const a = { ...p, offer:"", chip:"Poisoned Chalice", rival:"b" };
+  const table = score({a, b:{...a, rival:"a"}});
+  const beats = chipBeats("a","2",table,a,0);
+  assert.equal(beats.find(b => b.value < 0).value,-10);
+  assert.ok(beats.some(b => b.detail.includes("B lost 10 points")));
+  assert.deepEqual(chipBeats("a","1",table,undefined,0),[]);
+});
+test("reveal names blocked attackers and shows protection once", () => {
+  const victim = {...miss, kill:"B", personalShield:true};
+  const picks = {victim, sam:{...p,chip:"Betrayal",rival:"victim"},
+    ivy:{...p,chip:"Poisoned Chalice",rival:"victim"}};
+  const table = score(picks);
+  const exposed = score({...picks,victim:{...victim,personalShield:false}});
+  const beats = chipBeats("victim","2",table,victim,table.victim.log[2]-exposed.victim.log[2]);
+  assert.ok(beats.some(b => b.detail.includes("Sam tried")));
+  assert.ok(beats.some(b => b.detail.includes("Ivy tried")));
+  assert.deepEqual(beats.filter(b => b.saved).map(b => b.saved),[7]);
+});
 test("series bonus, total removed, final wagers and averages", () => {
   let a = tally(
     ["a"],

@@ -1,3 +1,5 @@
+import { chipBeats, type Beat } from "./reckoning";
+import { playReveal } from "./reveal";
 import { newResults, sealPhase, type Visit } from "./episodeStatus";
 import { upgradeRehearsal, updateDraftFields } from "./rehearsal";
 import { showTutorial, type Trial } from "./tutorials";
@@ -1269,7 +1271,7 @@ function sinceLastVisit(points: number, rank: number, openEp: string) {
     const ptsDiff = points - prev.total;
     if (ptsDiff !== 0)
       notes.push(
-        `<strong>${ptsDiff > 0 ? "+" : ""}${ptsDiff} pts</strong> earned`,
+        `<strong>${ptsDiff > 0 ? "+" : ""}${Math.abs(ptsDiff)} pts</strong> ${ptsDiff > 0 ? "earned" : "lost"}`,
       );
     if (prev.seen > 0 && prev.rank && rank !== prev.rank) {
       const move = prev.rank - rank;
@@ -1307,7 +1309,7 @@ function sinceLastVisit(points: number, rank: number, openEp: string) {
   const html = notes.length || links
     ? panel(
         '<div class="eyebrow">Since your last visit</div>' +
-        (notes.length ? "<p>" + notes.join(" · ") + "</p>" : "") + links,
+        (notes.length ? '<ul class="visitNotes"><li>' + notes.join("</li><li>") + "</li></ul>" : "") + links,
       )
     : "";
   lastVisitCache = { key: sessionKey, html, results };
@@ -1887,7 +1889,7 @@ function seal() {
   const sealSub = published
     ? "Your score awaits behind the seal."
     : airing
-      ? "Your predictions are sealed. Enjoy the episode. You can play the daily games without spoilers."
+      ? "Your predictions are sealed.<br>Enjoy the episode.<br>Daily games are spoiler-free."
       : "Already watched? You can open the seal now. Your score will follow when the results arrive.";
   const hint =
     demo && exits.length
@@ -1905,7 +1907,7 @@ function seal() {
       : 0;
   const chipTease =
     chipsInPlay > 0
-      ? `<p class="chipTease">${chipsInPlay === 1 ? "One chip was" : `${chipsInPlay} chips were`} played. Was one meant for you?</p>`
+      ? `<p class="chipTease">${chipsInPlay === 1 ? "One of you played a chip." : `${["", "", "Two", "Three", "Four", "Five"][chipsInPlay] || chipsInPlay} of you played a chip.`}</p>`
       : "";
   const myPick = s.ps[curEp.id]?.[s.id];
   const eligibleCatchUp = canSubmitCatchUp(curEp);
@@ -1937,7 +1939,6 @@ function seal() {
         ${catchUpOffer}
       </div></section>` +
     (canRevealAll() ? btn("catchup", "I’m fully caught up") : "") +
-    (closedGames() ? "" : btn("Games", "Play daily games")) +
     "</div>"
   );
 }
@@ -3421,6 +3422,12 @@ function render() {
   lastPage = here;
 }
 function draw() {
+  // A background sync must not interrupt a running or paused reveal.
+  if (recap && s.id && !playOnRecap && s.rs[recap.id] &&
+      app.querySelector<HTMLElement>(".revealStage:not([hidden])")?.dataset.recap ===
+        JSON.stringify([s.leagueId,s.id,recap.id])) return;
+  stopReveal?.();
+  stopReveal = undefined;
   if(page!=="Games"||!s.id||closedGames())rooms?.pauseRoom();
   if(s.id){
    trialEvent("Hub","visit");
@@ -3541,6 +3548,9 @@ function draw() {
   if (recap) {
     document.title = `Episode ${recap.id} reveal · Trust No One`;
     app.innerHTML = results(recap);
+    if (playOnRecap && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      stopReveal = playReveal(app);
+    playOnRecap = false;
     return;
   }
   if (sealed()) {
@@ -3825,6 +3835,8 @@ async function refresh() {
 }
 // The episode just opened, shown once before the next round of picks
 let recap: Episode | undefined;
+let playOnRecap = false;
+let stopReveal: (() => void) | undefined;
 async function unlock() {
   const opened = next();
   toast("");
@@ -3834,6 +3846,7 @@ async function unlock() {
   attempts = 0;
   editing = false;
   recap = opened;
+  playOnRecap = true;
   await refresh();
   scrollTo(0, 0);
 }
@@ -3865,18 +3878,18 @@ const labels: Record<string, string> = {
 function movement(e: Episode) {
   const prior = visible().filter((a) => Number(a.id) < Number(e.id));
   const rank = (list: Episode[]) => {
-    const table = tally(s.players, list, s.ps, s.rs, s.games, day(now()), seatOrder());
-    return (
-      1 +
-      Object.values(table).filter((row) => row.total > table[s.id].total).length
-    );
+    const table = tally(s.players, list, s.ps, s.rs, s.games, day(now()), seatOrder(),
+      { includeCatchUp: showCatchUp, approvals: s.approvals || {} });
+    const totals = Object.values(table).map(row => row.total);
+    const mine = table[s.id].total;
+    return { place: 1 + totals.filter(n => n > mine).length, joint: totals.filter(n => n === mine).length > 1 };
   };
-  const place = rank([...prior, e]),
-    change = rank(prior) - place;
+  const {place, joint} = rank([...prior, e]),
+    change = rank(prior).place - place;
   const delta =
     change > 0 ? "Up " + change : change < 0 ? "Down " + -change : "No change";
   return (
-    '<p class="movement">League position · #' +
+    '<p class="movement">League position · ' + (joint ? "Joint " : "") + "#" +
     place +
     (prior.length ? " · " + delta : "") +
     "</p>"
@@ -3908,6 +3921,41 @@ function bestPrediction(e: Episode) {
       ".</p>",
   );
 }
+function episodeBeats(e: Episode) {
+  const pick = s.ps[e.id]?.[s.id];
+  const table = scores();
+  let saved = 0;
+  if (pick?.personalShield && table[s.id].lines.some(l =>
+    l.round === e.id && l.label === "Safe Passage did its job!")) {
+    // Replay with just this protection removed so caps and attack order still apply.
+    const picks = {...s.ps, [e.id]: {...s.ps[e.id], [s.id]: {...pick, personalShield:false}}};
+    const exposed = tally(s.players, visible(), picks, s.rs, s.games, day(now()), seatOrder(),
+      {includeCatchUp:showCatchUp, approvals:s.approvals || {}});
+    saved = Math.max(0, (table[s.id].log[e.id] || 0) - (exposed[s.id].log[e.id] || 0));
+  }
+  return chipBeats(s.id, e.id, table, e.final || pick?.catchUp ? undefined : pick, saved);
+}
+function beatValue(b: Beat) {
+  if (b.saved) return b.saved + (b.saved === 1 ? " point saved" : " points saved");
+  return b.value ? (b.value > 0 ? "+" : "") + b.value + " pts" : "";
+}
+function revealIntro(e: Episode, summary: string, beats: Beat[]) {
+  const slide = (art: Beat["art"], title: string, detail: string, value = "") =>
+    `<article hidden class="revealSlide scene-${art}" data-ms="${Math.max(3100, detail.replace(/<[^>]*>/g, "").length * 55)}">
+      <div class="sceneArt"></div><div class="sceneText"><div class="eyebrow">Episode ${esc(e.id)}</div>
+      <h1>${esc(title)}</h1><p>${detail}</p>${value ? `<strong>${value}</strong>` : ""}</div></article>`;
+  const pick = s.ps[e.id]?.[s.id];
+  const hits = linesFor(s.id,e).filter(l => l.label === "Banishment" || l.label === "Murder")
+    .map(l => esc(l.label + " · " + (l.label === "Banishment" ? pick?.ban : pick?.kill)) + " <strong>+" + l.value + " pts</strong>");
+  return `<section hidden class="revealStage" data-recap="${esc(JSON.stringify([s.leagueId,s.id,e.id]))}" aria-label="Episode highlights">
+    <div aria-live="polite" aria-atomic="true">
+    ${slide("castle", "The castle has spoken", summary)}
+    ${hits.length ? slide("letter", "You called it", hits.join("<br>")) : ""}
+    ${beats.map(b => slide(b.art,b.title,esc(b.detail),beatValue(b))).join("")}
+    </div><div class="beatControls"><button class="pauseBeat">Pause</button>
+    <span class="beatPosition"></span><button class="advanceBeat primary">Next</button></div>
+    <button class="skipBeats">Skip to results</button></section>`;
+}
 function results(e: Episode) {
   const r = s.rs[e.id];
   const lines = linesFor(s.id, e);
@@ -3928,8 +3976,9 @@ function results(e: Episode) {
             "</strong>",
       ].filter(Boolean)
     : [];
-  return (
-    hero("Episode " + e.id, r ? "The castle has spoken" : "Results to follow") +
+  const beats = r ? episodeBeats(e) : [];
+  const report = (
+    (r ? "" : hero("Episode " + e.id, "Results to follow")) +
     commissionerNote(e) +
     (r
       ? panel(
@@ -3940,15 +3989,8 @@ function results(e: Episode) {
             "</p>",
         ) +
         panel(
-          '<div class="personal"><h2>You scored <span data-count="' +
-            points +
-            '">' +
-            points +
-            "</span> pts</h2>" +
-            (points > 0 && lines.filter((l) => l.value > 0).length >= 3
-              ? "<p>✦ Three or more scoring picks</p>"
-              : "") +
-            movement(e) +
+          '<div class="personal"><h2>How you scored</h2>' +
+            beats.map(b => `<p><strong>${esc(b.title)}</strong> · ${esc(b.detail)} ${beatValue(b)}</p>`).join("") +
             breakdown(lines) +
             "</div>",
         ) +
@@ -4043,6 +4085,15 @@ function results(e: Episode) {
       "primary",
     )
   );
+  if (!r) return report;
+  return revealIntro(e, summaryLines.join("<br>") || "No departures tonight.", beats) +
+    `<div class="revealReport" tabindex="-1"><section class="scoreHero">
+      <div class="eyebrow">Episode ${esc(e.id)} · Your score</div>
+      <h1><span data-total="${points}">${points}</span> pts</h1>
+      ${movement(e)}
+      ${!sealed() ? btn("recapLeague","See the league","primary") : ""}
+      ${sealed() || next() ? btn("recapDone",sealed() ? "Open the next episode" : "Back to picks") : ""}
+    </section>${report}</div>`;
 }
 function simulate() {
   let e = s.eps[aired()];
@@ -4525,6 +4576,7 @@ async function action(a: string) {
     const episode = visible().find((a) => a.id === v);
     if (!episode || !s.rs[v]) return;
     recap = episode;
+    playOnRecap = true;
     render();
     scrollTo(0, 0);
     return;
@@ -4560,6 +4612,13 @@ async function action(a: string) {
     }
     scrollTo(0, 0);
     toast("Latest league data loaded.");
+    return;
+  }
+  if (cmd === "recapLeague" && !sealed()) {
+    recap = undefined;
+    page = "League";
+    render();
+    scrollTo(0, 0);
     return;
   }
   if (cmd === "recapDone") {
