@@ -2462,7 +2462,8 @@ function league() {
       panel(
         `<div class="leagueHeading"><h2>Once Episode 1 airs</h2>${btn("rules", "Full rules", "quiet")}</div>` +
           "<p>Standings, League Form, awards, and shareable score cards unlock as soon as Episode 1 results are confirmed.</p>",
-      )
+      ) +
+      moreLeaguesPanel()
     );
   }
   return (
