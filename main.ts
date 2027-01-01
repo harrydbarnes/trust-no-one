@@ -165,7 +165,15 @@ if (demo) {
   s.castPhotos = mergeCastPhotos(s.cast, s.castPhotos);
 }
 let cloud: typeof import("./cloud") | undefined;
-let page = "Picks",
+const savedPage = (() => {
+  try {
+    const p = sessionStorage.getItem("tno:page") || "";
+    return ["Picks", "League", "Games", "Invite", "Admin"].includes(p) ? p : "Picks";
+  } catch {
+    return "Picks";
+  }
+})();
+let page = savedPage,
   adminTab: "League" | "Episodes" | "Results" | "Advanced" = "League",
   attempts = 0,
   entry = "",
@@ -3543,6 +3551,12 @@ function draw() {
         ...(demo ? [] : ["Invite"]),
         ...(s.admin ? ["Admin"] : []),
       ];
+  if (!tabs.includes(page)) page = "Picks";
+  try { sessionStorage.setItem("tno:page", page); } catch {}
+  if (page === "Games" && !rooms) {
+    void loadRooms().then(() => render());
+    return;
+  }
   const completed = s.games.filter(
     (g) => g.id === s.id && g.date === day(now()),
   ).length;
