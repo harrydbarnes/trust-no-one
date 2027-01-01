@@ -1159,7 +1159,7 @@ function summary(e: Episode, p: PickRow) {
             );
           })()
         : "") +
-      `<div class="row">${btn("editPicks", "Edit predictions", "primary")}${!closedGames() ? btn("Games", "Play daily games") : ""}${s.code ? btn("share", "Invite friends", "quiet") : ""}</div>`,
+      `<div class="row">${btn("editPicks", "Edit predictions", "primary")}${s.code ? btn("share", "Invite friends", "quiet") : ""}</div>`,
   );
 }
 
@@ -1488,7 +1488,7 @@ function picks(isCatchUp = false) {
       : `<section class="deadline"><div class="row"><strong>${e.final ? "Final" : "Episode " + esc(e.id)} picks lock ${time(e)}</strong>${hasResults ? `<span>${points} pts</span>` : ""}</div><div id="countdown" role="timer" aria-live="off"></div><details class="scheduleDrop"><summary><span class="schedTitle">Episode schedule</span><em class="schedHint">Confirmed so far</em></summary><div class="scheduleList">${s.eps.map((a) => '<div class="row"><span>Episode ' + a.id + "</span><span>" + time(a) + (lock(a) <= now() ? " · Locked" : "") + "</span></div>").join("")}</div></details></section>`) +
     (isCatchUp ? "" : catchUpPanel()) +
     (!isCatchUp && old && !d && editKey !== draftKey(e)
-      ? summary(e, old) + btn("puzzles", "Play today’s trials")
+      ? summary(e, old)
       : !cast.length && e.id !== "1"
         ? panel(
             "<h2>Your seat is reserved</h2><p>The cast is still under wraps. Return when the names are announced to make your predictions.</p>",
