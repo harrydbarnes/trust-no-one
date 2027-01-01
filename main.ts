@@ -1635,12 +1635,14 @@ function picks(isCatchUp = false) {
              .join("")}</div>`
          : '<div class="grid">' +
            (() => {
+             const knownTraitors = new Set(s.rs["1"]?.original || []);
              const banCast = e.banPool?.length
                ? cast.filter((c) => e.banPool!.includes(c))
                : cast;
+             const baseKillCast = cast.filter((c) => !knownTraitors.has(c));
              const killCast = e.killPool?.length
-               ? cast.filter((c) => e.killPool!.includes(c))
-               : cast;
+               ? baseKillCast.filter((c) => e.killPool!.includes(c))
+               : baseKillCast;
              const banVal = banCast.includes(p.ban) ? p.ban : "";
              const killVal = killCast.includes(p.kill) ? p.kill : "";
              return (
@@ -2935,8 +2937,16 @@ function admin() {
           <div class="checkItem ${hasCast ? "done" : ""}">${chk(hasCast)}<span>${hasCast ? "Cast announced" : "Awaiting cast announcement" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Advanced", "Enter cast →", "quiet") : "")}</span></div>
           <div class="checkItem ${hasFirstPicks ? "done" : ""}">${chk(hasFirstPicks)}<span>${hasFirstPicks ? "First predictions submitted" : "Make your first predictions" + " " + btn("Picks", "Make picks →", "quiet")}</span></div>
         </div>`;
+  const pendingEp = s.eps.find((ep) => lock(ep) <= now() && !s.rs[ep.id]);
+  const nextOpenEp = s.eps.find((ep) => lock(ep) > now());
   const checklist = checklistDone
-    ? `<details class="checklistDone"><summary>Host setup complete ✓</summary>${checklistBody}</details>`
+    ? pendingEp && (s.isSeriesAdmin || demo)
+      ? panel(
+          `<div class="row line"><span><strong>Ep ${esc(pendingEp.id)} locked (after ${esc(millisToUkTime(lock(pendingEp)))})</strong> · Ready to mark departures &amp; release Vote Now</span>` +
+            btn("adminTab:Results", "Enter Ep " + pendingEp.id + " results →", "primary") +
+            `</div><details class="checklistDone"><summary>Host setup complete ✓</summary>${checklistBody}</details>`,
+        )
+      : `<details class="checklistDone"><summary>Host setup complete ✓${nextOpenEp ? ` · Ep ${esc(nextOpenEp.id)} Vote Now open` : ""}</summary>${checklistBody}</details>`
     : panel(`<div class="eyebrow">Host setup checklist</div>${checklistBody}`);
 
   const tabs: Array<"League" | "Episodes" | "Results" | "Advanced"> =
@@ -3199,43 +3209,7 @@ function admin() {
           .join("") +
         "</div>"
       : "";
-    const epCheckKey = e ? `tno_epcheck_${e.id}` : "";
-    let epChecks: Record<string, boolean> = {};
-    try {
-      epChecks = epCheckKey
-        ? JSON.parse(localStorage.getItem(epCheckKey) || "{}")
-        : {};
-    } catch {}
-    const epChecklistHtml =
-      e && (s.isSeriesAdmin || demo)
-        ? panel(
-            `<div class="eyebrow">Episode ${esc(e.id)} checklist</div><div class="epChecklist">` +
-              [
-                ["broadcast", "Broadcast finished", now() > lock(e) + 3600000],
-                [
-                  "departures",
-                  "Departures found",
-                  !!(r && (r.ban.length || r.kill.length || r.departed.length)),
-                ],
-                [
-                  "banishment",
-                  "Banishment confirmed",
-                  !!(e.noBan || r?.ban.length),
-                ],
-                ["twists", "Recruitment and twists confirmed", !!r],
-                ["nextEp", "Next episode settings checked", false],
-                ["published", "Results published", !!r],
-              ]
-                .map(([k, label, auto]) => {
-                  const checked = epChecks[k as string] ?? (auto as boolean);
-                  return `<label class="twistCheck"><input type="checkbox" data-ep-check="${esc(e.id)}:${esc(k as string)}"${checked ? " checked" : ""}><span>${esc(label as string)}</span></label>`;
-                })
-                .join("") +
-              `</div>`,
-          )
-        : "";
     sectionBody =
-      epChecklistHtml +
       (!s.isSeriesAdmin && !demo
         ? panel(
             "<h2>Official results</h2><p>Official episode results are published centrally by the Series Administrator and flow into your league automatically.</p>",
@@ -3248,7 +3222,7 @@ function admin() {
                 epPicker +
                   '<form id="result"><h2>Episode ' +
                   e.id +
-                  " results</h2><p>Tap names below or type comma-separated names. Leave void events blank.</p>" +
+                  " results</h2>" +
                   (() => {
                     const gone = new Set(
                       s.eps
@@ -3256,35 +3230,52 @@ function admin() {
                         .flatMap((x) => [...s.rs[x.id].ban, ...s.rs[x.id].kill, ...s.rs[x.id].departed]),
                     );
                     const liveCast = s.cast.filter((n) => !gone.has(n));
-                    const chipBar = (field: "ban" | "kill", label: string, selected?: string[]) =>
-                      `<div class="quickTapGroup"><small>Quick tap · ${label}</small><div class="chips">${liveCast
-                        .map(
-                          (n: string) =>
-                            `<button type="button" class="quiet${selected?.includes(n) ? " active" : ""}" data-pick-target="${field}" data-pick-name="${esc(n)}">${esc(n)}</button>`,
-                        )
-                        .join("")}</div></div>`;
+                    const photoPicker = (
+                      field: "ban" | "kill" | "original",
+                      title: string,
+                      subtitle: string,
+                      pool: string[],
+                      selected?: string[],
+                    ) => {
+                      const selList = selected || [];
+                      return (
+                        `<input type="hidden" name="${field}" value="${esc(selList.join(", "))}">` +
+                        `<div class="origHead"><strong>${esc(title)}</strong><small data-pick-count="${field}">${selList.length ? esc(selList.join(", ")) : esc(subtitle)}</small></div>` +
+                        `<div class="origGrid" role="group" aria-label="${esc(title)}">${pool
+                          .map((n: string) => {
+                            const photo = s.castPhotos?.[n];
+                            const active = selList.includes(n);
+                            return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-pick-target="${field}" data-pick-name="${esc(n)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(n)}</span></button>`;
+                          })
+                          .join("")}</div>`
+                      );
+                    };
                     return (
-                      chipBar("ban", "Banished", r?.ban) +
-                      input("ban", "Banished", r?.ban) +
-                      chipBar("kill", "Murdered", r?.kill) +
-                      input("kill", "Murdered", r?.kill)
+                      (!e.noBan
+                        ? photoPicker("ban", "Banished", "None selected", liveCast, r?.ban)
+                        : '<input type="hidden" name="ban" value="">') +
+                      (!e.closed
+                        ? photoPicker("kill", "Murdered", "None selected", liveCast, r?.kill)
+                        : '<input type="hidden" name="kill" value="">') +
+                      (e.id === "1"
+                        ? photoPicker(
+                            "original",
+                            "Starting Traitors",
+                            "Tap the Traitors (auto-excluded from future Murder picks)",
+                            s.cast,
+                            r?.original,
+                          )
+                        : "")
                     );
                   })() +
-                  input("offer", "Recruitment or ultimatum offered", r?.offer) +
-                  (e.id !== "1" && !e.final ? input("shield", "Shield winner(s)", r?.shield) : "") +
-                  input("departed", "Other departures", r?.departed) +
-                  input(
-                    "returned",
-                    "Returned to the game (fake-out returns)",
-                    r?.returned,
-                  ) +
-                  (e.id === "1"
-                    ? input(
-                        "original",
-                        "Starting Traitors, including secret",
-                        r?.original,
-                      )
+                  (e.id !== "1"
+                    ? input("offer", "Recruitment or ultimatum offered", r?.offer) +
+                      (!e.final ? input("shield", "Shield winner(s)", r?.shield) : "")
                     : "") +
+                  '<details><summary>Other departures / returns (optional)</summary>' +
+                  input("departed", "Other departures", r?.departed) +
+                  input("returned", "Returned to the game (fake-out returns)", r?.returned) +
+                  "</details>" +
                   '<fieldset class="twistChecks"><legend>Twists revealed this episode</legend><small>Tick each twist that happened tonight. Early removal and return settle the three-way Early removal pick; Yes/No twists score immediately for caught-up players and No settles at the Final.</small>' +
                   [
                     { key: "earlyExit", short: "Early removal occurred" },
@@ -3322,9 +3313,9 @@ function admin() {
                       input("last", "Prize winners", r?.last, "required")
                     : "") +
                   "<p>Check cliffhangers and recruitment offers against the broadcast. Only confirmed results affect points.</p>" +
-                  btn("wikiResults", "Fetch from Wikipedia") +
-                  submit("Confirm & publish results") +
-                  '<button type="submit" class="primary" name="releaseVoteNow" value="1">Publish &amp; release Vote Now</button>' +
+                  '<button type="submit" class="primary" name="releaseVoteNow" value="1">Publish Ep ' +
+                  esc(e.id) +
+                  " results &amp; open Vote Now</button>" +
                   "</form>",
               )
             : panel(
@@ -5638,7 +5629,11 @@ app.addEventListener("click", (ev) => {
   const cur = split(inp.value);
   const next = cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name];
   inp.value = next.join(", ");
-  chip.classList.toggle("active", next.includes(name));
+  const isOn = next.includes(name);
+  chip.classList.toggle("active", isOn);
+  chip.setAttribute("aria-pressed", String(isOn));
+  const summary = formEl?.querySelector<HTMLElement>(`[data-pick-count="${fieldName}"]`);
+  if (summary) summary.textContent = next.length ? next.join(", ") : "None selected";
 });
 let suppressNextCastClick = false;
 let portraitHoldTimer: number | undefined;
