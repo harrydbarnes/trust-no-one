@@ -187,6 +187,52 @@ if (
   } catch {
     console.warn("::warning::Wikipedia unavailable. Review manually.");
   }
+const CAST_NAMES = [
+  "Amiel","Amiyna","Andrew","Caroline","Chloe","Clare","Courtney","Curtis",
+  "Foyzer","Henry","Jack","JJ","Josh","Kamala","Maddy","Neil","Pippa",
+  "Rebecca","Sharon","Shay","Sue","Taylor","Trisha",
+];
+
+function detectShortlists(rss, dates) {
+  if (!rss || !dates) return {};
+  const nowMs = Date.now();
+  const nextEp = Object.entries(dates)
+    .filter(([, d]) => d?.date && Date.parse(d.date + "T20:00Z") > nowMs)
+    .sort((a, b) => +a[0] - +b[0])[0];
+  if (!nextEp) return {};
+  const [nextId] = nextEp;
+  const items = [...rss.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]);
+  const killSet = new Set();
+  const banSet = new Set();
+  let source = "";
+  for (const item of items) {
+    const title = (item.match(/<title>([\s\S]*?)<\/title>/)?.[1] || "").replace(/<!\[CDATA\[|\]\]>/g, "");
+    const desc = (item.match(/<description>([\s\S]*?)<\/description>/)?.[1] || "").replace(/<!\[CDATA\[|\]\]>/g, "");
+    const link = (item.match(/<link>([\s\S]*?)<\/link>/)?.[1] || "").trim();
+    const text = `${title} ${desc}`;
+    if (!/traitors/i.test(text)) continue;
+    const isMurderCue = /\b(shortlist|up for murder|face murder|death match|in danger of murder|murdered next)\b/i.test(text);
+    const isBanCue = /\b(face banishment|up for banishment|banishment shortlist)\b/i.test(text);
+    if (!isMurderCue && !isBanCue) continue;
+    const mentioned = CAST_NAMES.filter((n) => new RegExp(`\\b${n}\\b`, "i").test(text));
+    if (mentioned.length >= 2 && mentioned.length <= 5) {
+      if (isMurderCue) mentioned.forEach((n) => killSet.add(n));
+      if (isBanCue) mentioned.forEach((n) => banSet.add(n));
+      if (!source && link) source = link;
+    }
+  }
+  if (!killSet.size && !banSet.size) return {};
+  return {
+    [nextId]: {
+      ...(banSet.size ? { ban: [...banSet] } : {}),
+      ...(killSet.size ? { kill: [...killSet] } : {}),
+      ...(source ? { source } : {}),
+    },
+  };
+}
+
+  const detected = detectShortlists(rss, feed.dates);
+  if (Object.keys(detected).length) feed.shortlists = detected;
   writeFileSync(file, JSON.stringify(feed, null, 2) + "\n");
   console.log(
     "Schedule entries",

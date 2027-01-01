@@ -18,7 +18,7 @@ import {
 } from "./cards";
 import { week } from "./engine";
 import {standings,trophies,insights,shift} from "./trialStats";
-import { additions, proposals, readDraft, type Feed } from "./monitor";
+import { additions, proposals, readDraft, readShortlist, type Feed } from "./monitor";
 import {
   mergeCastPhotos,
   OFFICIAL_CAST_NAMES,
@@ -1634,16 +1634,32 @@ function picks(isCatchUp = false) {
              })
              .join("")}</div>`
          : '<div class="grid">' +
-           (e.noBan
-             ? e.closed
-               ? ""
-               : "<p>Banishment pick closed</p>"
-             : scenePick("ban", cast, p.ban)) +
-           (e.closed
-             ? e.noBan
-               ? ""
-               : "<p>Murder pick closed</p>"
-             : scenePick("kill", cast, p.kill)) +
+           (() => {
+             const banCast = e.banPool?.length
+               ? cast.filter((c) => e.banPool!.includes(c))
+               : cast;
+             const killCast = e.killPool?.length
+               ? cast.filter((c) => e.killPool!.includes(c))
+               : cast;
+             const banVal = banCast.includes(p.ban) ? p.ban : "";
+             const killVal = killCast.includes(p.kill) ? p.kill : "";
+             return (
+               (e.noBan
+                 ? e.closed
+                   ? ""
+                   : "<p>Banishment pick closed</p>"
+                 : (e.banPool?.length
+                     ? `<p class="shortlistNote"><small>Banishment shortlist · ${banCast.length} eligible</small></p>`
+                     : "") + scenePick("ban", banCast, banVal)) +
+               (e.closed
+                 ? e.noBan
+                   ? ""
+                   : "<p>Murder pick closed</p>"
+                 : (e.killPool?.length
+                     ? `<p class="shortlistNote"><small>Murder shortlist · ${killCast.length} eligible</small></p>`
+                     : "") + scenePick("kill", killCast, killVal))
+             );
+           })() +
            (e.final || !cast.length
              ? ""
              : sel(
@@ -2794,6 +2810,10 @@ function monitorPanel() {
   const results = visible().filter(
     (e) => !s.rs[e.id] && feed?.episodes?.[e.id],
   );
+  const shortlists = s.eps
+    .filter((ep) => lock(ep) > now())
+    .map((ep) => ({ ep, sl: readShortlist(feed!, ep.id, s.cast) }))
+    .filter((x): x is { ep: Episode; sl: NonNullable<ReturnType<typeof readShortlist>> } => !!x.sl);
   return (
     '<h3>Broadcast checks</h3><p>UK times · New 8pm dates sync automatically. Check changes, uncertain finales and departures below.</p><small><a href="https://www.tvmaze.com/seasons/191161/the-traitors-season-5" target="_blank" rel="noreferrer">TVmaze</a> · ' +
     esc(stamp(feed.scheduleAt)) +
@@ -2831,6 +2851,24 @@ function monitorPanel() {
       .map((e) => btn("proposal:" + e.id, "Review episode " + e.id + " draft"))
       .join(" ") ||
       "<p>No unpublished departure drafts for watched episodes.</p>") +
+    (shortlists.length
+      ? shortlists
+          .map(({ ep, sl }) => {
+            const parts: string[] = [];
+            if (sl.ban.length) parts.push(`Banishment (${sl.ban.length}): ${sl.ban.join(", ")}`);
+            if (sl.kill.length) parts.push(`Murder (${sl.kill.length}): ${sl.kill.join(", ")}`);
+            return (
+              '<div class="row line"><span><strong>Prepped for Ep ' +
+              esc(ep.id) +
+              "</strong> · " +
+              esc(parts.join(" · ")) +
+              "</span>" +
+              btn("applyShortlist:" + ep.id, "Apply shortlist", "primary") +
+              "</div>"
+            );
+          })
+          .join("")
+      : "") +
     btn("monitor", "Refresh listings", "quiet")
   );
 }
@@ -3069,6 +3107,8 @@ function admin() {
                 (a.final ? " · Final" : "") +
                 (a.noBan ? " · Banishment closed" : "") +
                 (a.closed ? " · Murder closed" : "") +
+                (a.banPool?.length ? ` · Ban shortlist (${a.banPool.length})` : "") +
+                (a.killPool?.length ? ` · Murder shortlist (${a.killPool.length})` : "") +
                 (a.note?.trim() ? " · Note" : "") +
                 "</span>" +
                 (s.isSeriesAdmin || demo
@@ -3108,6 +3148,25 @@ function admin() {
                 e?.closed ? "Closed" : "Open",
                 true,
               ) +
+              (() => {
+                const gone = new Set(
+                  s.eps
+                    .filter((x) => +x.id < (e ? +e.id : draft + 1) && s.rs[x.id])
+                    .flatMap((x) => [...s.rs[x.id].ban, ...s.rs[x.id].kill, ...s.rs[x.id].departed]),
+                );
+                const poolCast = s.cast.filter((n) => !gone.has(n));
+                const renderPool = (key: "banPool" | "killPool", title: string, chosen?: string[]) =>
+                  `<details class="shortlistBox"${chosen?.length ? " open" : ""}><summary>${title}${chosen?.length ? ` (${chosen.length} selected)` : " · all surviving"}</summary><div class="twistChecks">${poolCast
+                    .map(
+                      (n: string) =>
+                        `<label class="twistCheck"><input type="checkbox" name="${key}" value="${esc(n)}"${chosen?.includes(n) ? " checked" : ""}><span>${esc(n)}</span></label>`,
+                    )
+                    .join("")}</div></details>`;
+                return (
+                  renderPool("banPool", "Banishment shortlist (optional)", e?.banPool) +
+                  renderPool("killPool", "Murder shortlist (optional)", e?.killPool)
+                );
+              })() +
               sel(
                 "final",
                 "Stage",
@@ -3126,7 +3185,7 @@ function admin() {
           )
         : "");
   } else if (adminTab === "Results") {
-    const watchedEps = s.eps.filter((a) => +a.id <= s.seen);
+    const watchedEps = s.eps.filter((a) => +a.id <= Math.max(s.seen, 1) || lock(a) <= now());
     const epPicker = watchedEps.length
       ? '<div class="chips">' +
         watchedEps
@@ -3184,14 +3243,33 @@ function admin() {
         : (demo
             ? ""
             : panel('<div id="monitor">' + monitorPanel() + "</div>")) +
-          (e && +e.id <= s.seen
+          (e && (+e.id <= Math.max(s.seen, 1) || lock(e) <= now())
             ? panel(
                 epPicker +
                   '<form id="result"><h2>Episode ' +
                   e.id +
-                  " results</h2><p>Comma-separated names. Leave void events blank.</p>" +
-                  input("ban", "Banished", r?.ban) +
-                  input("kill", "Murdered", r?.kill) +
+                  " results</h2><p>Tap names below or type comma-separated names. Leave void events blank.</p>" +
+                  (() => {
+                    const gone = new Set(
+                      s.eps
+                        .filter((x) => +x.id < +e.id && s.rs[x.id])
+                        .flatMap((x) => [...s.rs[x.id].ban, ...s.rs[x.id].kill, ...s.rs[x.id].departed]),
+                    );
+                    const liveCast = s.cast.filter((n) => !gone.has(n));
+                    const chipBar = (field: "ban" | "kill", label: string, selected?: string[]) =>
+                      `<div class="quickTapGroup"><small>Quick tap · ${label}</small><div class="chips">${liveCast
+                        .map(
+                          (n: string) =>
+                            `<button type="button" class="quiet${selected?.includes(n) ? " active" : ""}" data-pick-target="${field}" data-pick-name="${esc(n)}">${esc(n)}</button>`,
+                        )
+                        .join("")}</div></div>`;
+                    return (
+                      chipBar("ban", "Banished", r?.ban) +
+                      input("ban", "Banished", r?.ban) +
+                      chipBar("kill", "Murdered", r?.kill) +
+                      input("kill", "Murdered", r?.kill)
+                    );
+                  })() +
                   input("offer", "Recruitment or ultimatum offered", r?.offer) +
                   (e.id !== "1" && !e.final ? input("shield", "Shield winner(s)", r?.shield) : "") +
                   input("departed", "Other departures", r?.departed) +
@@ -3246,6 +3324,7 @@ function admin() {
                   "<p>Check cliffhangers and recruitment offers against the broadcast. Only confirmed results affect points.</p>" +
                   btn("wikiResults", "Fetch from Wikipedia") +
                   submit("Confirm & publish results") +
+                  '<button type="submit" class="primary" name="releaseVoteNow" value="1">Publish &amp; release Vote Now</button>' +
                   "</form>",
               )
             : panel(
@@ -4663,6 +4742,23 @@ async function action(a: string) {
     return refresh();
   }
   if (cmd === "monitor") return monitor(true);
+  if (cmd === "applyShortlist" && (s.isSeriesAdmin || demo) && feed) {
+    const idx = +v - 1;
+    const ep = s.eps[idx];
+    const sl = ep ? readShortlist(feed, ep.id, s.cast) : null;
+    if (!ep || !sl) return;
+    const updated: Episode = {
+      ...ep,
+      ...(sl.ban.length ? { banPool: sl.ban } : {}),
+      ...(sl.kill.length ? { killPool: sl.kill } : {}),
+    };
+    if (cloud) await cloud.schedule(updated);
+    s.eps[idx] = updated;
+    record("Applied shortlist for episode " + ep.id);
+    toast("Shortlist applied for Ep " + ep.id);
+    render();
+    return;
+  }
   if (
     (cmd === "propose" || cmd === "proposal") &&
     s.isSeriesAdmin &&
@@ -5319,6 +5415,12 @@ async function form(f: HTMLFormElement) {
       lockTime === existingUkTime
         ? lock(existing)
         : ukDateTimeToMillis(d.date, lockTime);
+    const banPool = [
+      ...f.querySelectorAll<HTMLInputElement>('input[name="banPool"]:checked'),
+    ].map((el) => el.value);
+    const killPool = [
+      ...f.querySelectorAll<HTMLInputElement>('input[name="killPool"]:checked'),
+    ].map((el) => el.value);
     let e: Episode = {
       id: String(draft + 1),
       date: d.date,
@@ -5326,6 +5428,8 @@ async function form(f: HTMLFormElement) {
       noBan: d.noBan === "Closed",
       closed: d.closed === "Closed",
       final: d.final === "Final",
+      ...(banPool.length ? { banPool } : {}),
+      ...(killPool.length ? { killPool } : {}),
       ...(cleanNote ? { note: cleanNote } : {}),
     };
     if (
@@ -5504,13 +5608,37 @@ async function form(f: HTMLFormElement) {
     if (cloud) await cloud.publish(e.id, r);
     s.rs[e.id] = r;
     record("Published episode " + e.id);
+    if ((f as any)._releaseVoteNow) {
+      if (s.seen < +e.id) s.seen = +e.id;
+      const nextEp = s.eps[+e.id];
+      if (nextEp) {
+        draft = +e.id;
+        toast("Published Ep " + e.id + " · Vote Now open for Ep " + nextEp.id);
+      }
+    }
   }
   await refresh();
-  toast("Saved");
+  if (!(f as any)._releaseVoteNow) toast("Saved");
 }
 app.addEventListener("submit", (ev) => {
   ev.preventDefault();
-  run(() => form(ev.target as HTMLFormElement));
+  const f = ev.target as HTMLFormElement;
+  const sub = (ev as SubmitEvent).submitter as HTMLButtonElement | null;
+  (f as any)._releaseVoteNow = sub?.name === "releaseVoteNow";
+  run(() => form(f));
+});
+app.addEventListener("click", (ev) => {
+  const chip = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-pick-target]");
+  if (!chip) return;
+  const fieldName = chip.dataset.pickTarget!;
+  const name = chip.dataset.pickName!;
+  const formEl = chip.closest("form");
+  const inp = formEl?.querySelector<HTMLInputElement>(`[name="${fieldName}"]`);
+  if (!inp) return;
+  const cur = split(inp.value);
+  const next = cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name];
+  inp.value = next.join(", ");
+  chip.classList.toggle("active", next.includes(name));
 });
 let suppressNextCastClick = false;
 let portraitHoldTimer: number | undefined;

@@ -158,6 +158,8 @@ export type Episode = {
   final: boolean;
   closed: boolean;
   noBan?: boolean;
+  banPool?: string[];
+  killPool?: string[];
   finalWeek?: boolean;
   lock?: any;
   note?: string;

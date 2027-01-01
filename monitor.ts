@@ -6,6 +6,10 @@ export type Feed = {
   resultsAt?: string;
   dates?: Record<string, { date: string; time: string; final?: boolean }>;
   episodes?: Record<string, string>;
+  shortlists?: Record<
+    string,
+    { ban?: string[]; kill?: string[]; source?: string }
+  >;
 };
 export function proposals(feed: Feed, episodes: Episode[], time: number) {
   return Object.entries(feed.dates || {})
@@ -67,6 +71,24 @@ export function readDraft(
   } catch {
     return null;
   }
+}
+
+export function readShortlist(feed: Feed, id: string, cast: string[]) {
+  const row = feed.shortlists?.[id];
+  if (!row) return null;
+  const match = (list?: string[]) =>
+    [
+      ...new Set(
+        (list || []).flatMap((n) => {
+          const full = cast.find((c) => c.toLowerCase() === n.toLowerCase());
+          return full ? [full] : [];
+        }),
+      ),
+    ];
+  const ban = match(row.ban);
+  const kill = match(row.kill);
+  if (!ban.length && !kill.length) return null;
+  return { ban, kill, source: row.source || "" };
 }
 
 // Only extend an established schedule. A truncated listing is not a finale.
