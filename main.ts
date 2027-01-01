@@ -1427,26 +1427,19 @@ function picks(isCatchUp = false) {
   const selectedOrig = resolvedOrig.names;
   const savedDice = (p.dice || []).slice(0, origCountVal);
   const introEyebrow =
-    e.id === "1" ? "Episode 1 · Series predictions" : "New to the league?";
+    e.id === "1" ? "Series predictions" : "New to the league?";
   const introText =
     e.id === "1"
       ? `Predict the starting Traitors and series twists before ${fmtUkShortTime(lock(e))} UK. Later episodes are much quicker.`
       : `Make your Episode ${e.id} predictions before ${fmtUkShortTime(lock(e))} UK.`;
+  const picksHeader =
+    `<section class="picksHeader">` +
+    `<div class="picksMeta"><span>Welcome back, ${esc(cap(s.id))}</span><span class="picksLeague">${esc(s.leagueName)}${hasResults ? " · #" + rank : ""}</span></div>` +
+    `<div class="picksKicker">${isCatchUp ? `Episode ${esc(e.id)} · Catch-up` : e.final ? `Episode ${esc(e.id)} · Final` : `Episode ${esc(e.id)}`}</div>` +
+    `<h1>${isCatchUp ? "Catch-up picks" : homeStateHeading(e, old, d, cast.length, justGotResults)}</h1>` +
+    `</section>`;
   return (
-    hero(
-      welcomeLine +
-        " · Episode " +
-        e.id +
-        " · " +
-        (isCatchUp
-          ? "Catch-up"
-          : e.final
-            ? "Final"
-            : chipRoundLabel(e.id, s.chipRefreshEps)),
-      isCatchUp
-        ? `Catch-up picks · Episode ${e.id}`
-        : homeStateHeading(e, old, d, cast.length, justGotResults),
-    ) +
+    picksHeader +
     (isCatchUp
       ? panel(
           `<div class="eyebrow">Honour system</div><p>Only submit before watching Episode ${esc(e.id)}. Chips and Safe Passage are disabled. Your league host can approve this episode to count toward normal standings.</p>${btn("cancelCatchUp", "Back to seal", "quiet")}`,
@@ -1758,12 +1751,18 @@ function setupSteps(resume = 0) {
           show(0);
           return toast("Choose different starting Traitors.");
         }
-        if (originals.length < 1 || originals.length !== count) {
+        if (originals.length < 1) {
+          event.preventDefault();
+          event.stopPropagation();
+          show(0);
+          return toast("Select at least 1 starting Traitor to save.");
+        }
+        if (originals.length > count) {
           event.preventDefault();
           event.stopPropagation();
           show(0);
           return toast(
-            `Select ${count} starting Traitor${count === 1 ? "" : "s"} (${originals.length} of ${count} selected).`,
+            `Select up to ${count} starting Traitor${count === 1 ? "" : "s"} (${originals.length} selected).`,
           );
         }
       }
