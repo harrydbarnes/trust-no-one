@@ -1102,6 +1102,12 @@ test("every chest board has one plausible Shield and a single fixed false clue",
  }
  assert.equal(layouts.size,60);
 });
+test("Traitor Tile help gives exactly one false clue for CLOAK and none for CLOUD",()=>{
+  const shown = [2,0,0,0,0];
+  assert.deepEqual(truth("CLOUD","CRANE"),shown);
+  assert.deepEqual(truth("CLOAK","CRANE"),[2,0,1,0,0]);
+});
+
 test("every wrong tile row lies once, including duplicates, and winning rows never lie",()=>{
  const [words]=JSON.parse(atob(data));
  assert.deepEqual(truth("feast","eerie"),[0,2,0,0,0]);

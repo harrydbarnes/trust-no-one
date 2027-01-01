@@ -1958,7 +1958,6 @@ dialog#guide[open] {display:flex}
 .storySlide .guideHint{padding:11px 13px;background:#1c3532;border-radius:10px}
 .storySlide h3,#ruleBook h3{font:600 15px/1.35 Figtree,sans-serif;color:var(--gold);margin:16px 0 6px}
 .lockNote{display:inline-flex;align-items:center;gap:6px;margin:2px 0 6px;padding:4px 10px;border-radius:999px;background:#0f1d1c;border:1px solid var(--line);font:500 12.5px/1.3 Figtree,sans-serif;color:#c9d6d2}
-.lockLine{margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid var(--line);font:500 13.5px/1.35 Figtree,sans-serif;color:var(--gold)}
 .compactPoints{margin-bottom:12px}
 .compactPoints div{padding:6px 0}
 .compactPoints dt small{display:block;font-size:12px;color:#b8c7c2;margin-top:1px}
@@ -1994,8 +1993,7 @@ dialog#guide[open] {display:flex}
 .exampleBody strong{font-size:16px}
 .exampleBody strong svg.gameArt{width:19px;height:19px}
 .exampleBody b{font-size:17px;color:var(--gold)}
-.storySlide .exampleBody p,.storySlide .refreshNote{font-size:13.5px;line-height:1.42}
-.storySlide .refreshNote{margin-top:12px;color:#aec7c1}
+.storySlide .exampleBody p{font-size:13.5px;line-height:1.42}
 .storyNav{display:grid;align-items:center;grid-template-columns:1fr auto 1fr;gap:5px;border-top:1px solid var(--line);padding-top:10px;margin-top:8px}
 .storyNav button{padding:4px 9px;min-height:44px;font-size:15px}
 .storyNav .storyPrev{justify-self:start}
@@ -2004,7 +2002,7 @@ dialog#guide[open] {display:flex}
 .storyNav .storyDot{display:grid;place-items:center;background:none;border:0;width:25px;min-width:0;padding:0}
 .storyDot::before{content:"";width:8px;height:8px;border-radius:20px;background:#50716b}
 .storyDot.active::before{width:21px;background:var(--gold)}
-.inviteLesson.lastStep .skipGuide{visibility:hidden}
+.inviteLesson.lastStep .skipGuide button:first-child{display:none}
 #ruleBook{overflow-y:auto;overscroll-behavior:contain;margin-right:-10px;padding-right:14px;scrollbar-width:thin}
 #ruleBook details{margin:0;background:none;border:0;border-bottom:1px solid var(--line);padding:0;border-radius:0}
 #ruleBook summary{display:flex;justify-content:space-between;align-items:center;padding:15px 0;font-weight:600;color:var(--gold);list-style:none}
@@ -3048,7 +3046,7 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 #lesson:not([hidden]) {display:block;overflow-y:auto}
 .storyNav {grid-template-columns:auto 1fr auto}
 .storyDots {justify-content:center;flex-wrap:wrap}
-.storySlide p,.storySlide .exampleBody p,.storySlide .refreshNote,.pointList {font-size:1rem}
+.storySlide p,.storySlide .exampleBody p,.pointList {font-size:1rem}
 .storyNav button,.storySlide h3 {font-size:1rem}
 :focus-visible {outline:3px solid #f2ce84;outline-offset:2px}
 
@@ -3058,11 +3056,10 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .storyDeck .storySlide {padding:4px 4px 6px}
 .storyDeck .storySlide h2 {font-size:1.35rem;margin-bottom:10px;line-height:1.2}
 .storyDeck .storySlide p,.storyDeck .pointList {font-size:.94rem;line-height:1.4}
-.storyDeck .storySlide .lockLine {font-size:.875rem;color:var(--gold);margin:0 0 12px;padding-bottom:9px}
 .storyDeck .storySlide h3 {font-size:1rem;margin:12px 0 4px}
 .storyDeck .compactPoints div {padding:5px 0}
 .storyDeck .compactPoints small {font-size:.8rem;line-height:1.3}
-.storyDeck .storySlide .guideHint,.storyDeck .guideHint p,.storyDeck .storySlide .refreshNote {font-size:.875rem;margin-top:9px;line-height:1.35}
+.storyDeck .storySlide .guideHint,.storyDeck .guideHint p {font-size:.875rem;margin-top:9px;line-height:1.35}
 .storyDeck .guideHint {padding:9px 11px}
 .storyDeck .guideHint p:first-child {margin:0}
 .storyDeck .finalCard h3 {margin:0 0 4px}
@@ -3074,7 +3071,6 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .storyDeck .chipDesc,.storyDeck .gameDesc {padding:9px 11px}
 .storyDeck .exampleBody {gap:4px}
 .storyDeck .exampleBody p {font-size:.9rem;line-height:1.35}
-.storyDeck .exampleBody .lieDemo {margin:2px 0 0;color:#e3d5b5;font-size:.85rem}
 .storyDeck .storyNav {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;flex:none;padding:4px 0 0}
 .storyDeck .storyNav button {font-size:.92rem}
 .storyDeck .storyNav .storyDot {width:24px;min-width:24px}
@@ -3104,4 +3100,21 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
  .storyDeck .chipPreview button {padding-block:5px}
  .castleSteps li {margin:8px 0}
 }
-.storyDeck .lieDemo span {display:inline-block;background:#28704d;color:white;border:1px solid #85d7a8;border-radius:4px;font-weight:700;text-align:center;width:1.45em}
+.storyDeck .lockLine{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font:500 .875rem/1.35 Figtree,sans-serif;color:#d0dcd8;background:#1c3632;padding:10px 12px;border-radius:7px;margin-bottom:12px}
+.lockLine b{color:var(--gold);font-size:1rem}
+.inviteLesson .storyDeck .storyIntro h2{justify-content:center;margin:12px 0}
+.inviteLesson .lockLine{justify-content:center;background:none;padding:0 0 9px}
+.inviteLesson .lockLine b{font-size:inherit}
+.inviteLesson .lockLine:before,.inviteLesson .lockLine:after{content:"";height:1px;background:#786a4f;flex:1}
+.skipGuide{display:flex;align-items:center;justify-content:center;gap:12px;border-top:1px solid var(--line);margin-top:6px}
+.inviteLesson .skipGuide button{width:auto;flex:none}
+.skipGuide button:last-child{color:#c7d5cd;text-decoration:underline}
+.chipLimits{display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:.84rem;line-height:1.35;text-align:center;margin-top:10px;color:#d6e3dd}
+.chipLimits div{background:#1e3733;border-radius:7px;padding:7px 3px}
+.chipLimits b{display:block;font-weight:600;color:var(--gold)}
+@media(max-height:670px){
+ .inviteLesson .storyDeck .storyIntro h2{margin:0 0 6px}
+ .inviteLesson .lockLine{margin-bottom:6px;padding-bottom:0}
+}
+.chipLimits div:last-child{grid-column:1/-1;background:none;padding:6px 0 1px;color:var(--gold)}
+.storyDeck .chipDesc .exampleBody[aria-hidden=true]{display:none}

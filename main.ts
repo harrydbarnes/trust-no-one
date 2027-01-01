@@ -1,4 +1,4 @@
-import { guideDeck, fullRules } from "./guide";
+import { guideDeadline, guideDeck, fullRules } from "./guide";
 import {
   buildRecapCard,
   download,
@@ -682,8 +682,8 @@ function join() {
     return hero(esc(inviteInfo.leagueName), "How to play", true) +
       `<div class="join inviteLesson">${panel(
         lesson(true) +
-        '<div class="skipGuide">' + btn("flow:invite3", "Take my seat →", "quiet") + '</div>' +
-        btn("signInDirect", "Already playing? Sign in", "quiet")
+        '<div class="skipGuide">' + btn("flow:invite3", "Take my seat", "quiet") +
+        btn("signInDirect", "Sign in", "quiet") + '</div>'
       )}</div>`;
   }
 
@@ -5484,8 +5484,8 @@ async function start() {
       guestDates=dates;
       if(!s.id){
         const next=guideEpisode();
-        if(next)document.querySelectorAll(".guestLock").forEach(el=>{
-          el.textContent="Episode "+next.id+" picks lock "+fmtLockTime(lock(next));
+        if(next)document.querySelectorAll(".storyDeck .lockLine").forEach(el=>{
+          el.innerHTML=guideDeadline(next,esc(fmtLockTime(lock(next))),!!el.closest('[data-story="invite"]'));
         });
       }
     }).catch(()=>{ /* Picks always shows the signed-in schedule. */ });

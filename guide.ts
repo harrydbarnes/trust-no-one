@@ -97,7 +97,7 @@ const gamePreviews = [
     "Traitor Tile",
     "The library",
     "8 tries · up to 10 game pts",
-    "Guess a 5-letter castle word. One tile lies on each wrong guess. Fewer tries earn more points.",
+    "Guess the five-letter castle word in eight tries. On every wrong guess, four tiles tell the truth and one shows a false colour. Even a green tile could be wrong.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [
@@ -131,7 +131,7 @@ function chipExample(i: number, preview = false) {
 }
 function gameExample(i: number) {
   const [name, room, score, desc, path] = gamePreviews[i];
-  return `<div class="exampleBody" aria-hidden="${i !== 0}"><div class="exampleHead"><strong>${gameIcon(path)}${name}</strong><span class="roomTag">${room}</span></div><b>${score}</b><p>${desc}</p>${i===0?'<p class="lieDemo">A green <span>T</span> says “right spot”. But CROWN has no T. The colour is false.</p>':""}</div>`;
+  return `<div class="exampleBody" aria-hidden="${i !== 0}"><div class="exampleHead"><strong>${gameIcon(path)}${name}</strong><span class="roomTag">${room}</span></div><b>${score}</b><p>${desc}</p></div>`;
 }
 const refresh = (eps: number[]) => {
   const label = formatRefreshEps(eps);
@@ -139,6 +139,15 @@ const refresh = (eps: number[]) => {
     ? `Standard chips refresh in ${label}, and the series admin may occasionally add another refresh.`
     : "Standard chips don’t refresh automatically, though the series admin may add a refresh.";
 };
+export function guideDeadline(ep: Episode | undefined, deadline: string, invite: boolean) {
+  if (!ep) return "Check Picks after joining for the latest deadline.";
+  const label = ep.final ? "Final" : "Episode " + Number(ep.id);
+  const [time, date] = deadline.split(" on ");
+  return invite
+    ? `<b>${label} closes ${date} · ${time}</b>`
+    : `<span>${label} · Save by</span><b>${time}, ${date}</b>`;
+}
+
 export function guideDeck(
   ep: Episode | undefined,
   deadline: string,
@@ -164,8 +173,8 @@ export function guideDeck(
   return `<div class="storyDeck" data-story="${invite ? "invite" : "guide"}">
  <div class="storyTrack" role="region" aria-label="How to play" aria-roledescription="carousel">
  <article class="storySlide storyIntro">
- <h2>${icon("quill")}${guest ? "Think you can read the castle?" : first ? "Make your predictions" : ep?.final ? "Play the Final" : ep ? "Make your picks" : "Catch up first"}</h2>
- ${ep ? `<p class="lockLine guestLock">${ep.final ? "Final" : "Episode " + Number(ep.id)} picks lock ${deadline}</p>` : guest ? '<p class="lockLine guestLock">Check Picks after joining for the latest deadline.</p>' : ""}
+ <h2>${guest ? "Trust your instincts" : icon("quill") + (first ? "Make your predictions" : ep?.final ? "Play the Final" : ep ? "Make your picks" : "Catch up first")}</h2>
+ ${ep || guest ? `<div class="lockLine">${guideDeadline(ep, deadline, invite)}</div>` : ""}
  ${guest ? `<ul class="castleSteps">
  <li><span aria-hidden="true">🕯️</span><div><strong>Read the room</strong>Predict who gets banished or murdered. Outguess your friends to win the league.</div></li>
  <li><span aria-hidden="true">✉️</span><div><strong>Keep the secret</strong>Save your picks before the deadline. Watch when you like, then break the seal for results.</div></li>
@@ -193,7 +202,11 @@ export function guideDeck(
  <p>Choose one chip or save it. Tap to preview.</p>
  <div class="chipPreview" role="group" aria-label="Preview chips">${chipCards.map((c, i) => `<button type="button" aria-pressed="${i === 0}">${icon(c.symbol)}<span>${c.name}</span></button>`).join("")}</div>
  <div class="chipDesc" aria-live="polite" aria-atomic="true">${chipCards.map((_, i) => chipExample(i, true)).join("")}</div>
- <p class="refreshNote">${formatRefreshEps(eps) ? "Standard chips refresh in " + formatRefreshEps(eps) + "." : "No automatic refresh."} Chalice and Safe Passage are once per series. No chips or protection in the Final.</p>
+ <div class="chipLimits">
+ <div><b>Standard chips</b>${formatRefreshEps(eps) ? "Refresh in " + formatRefreshEps(eps) : "No automatic refresh"}</div>
+ <div><b>Chalice &amp; Safe Passage</b>Once per series</div>
+ <div>No chips or Safe Passage in the Final.</div>
+ </div>
  </article>
  <article class="storySlide storyGames">
  <h2>${icon("games")}Daily Castle Trials</h2>

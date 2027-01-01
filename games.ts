@@ -55,7 +55,7 @@ export function streak(d: string, rows: { date: string; game: string }[]) {
 const meta: Record<string, string[]> = {
   TraitorTile: [
     "The library",
-    "Guess the castle word. One tile lies per wrong guess.",
+    "Guess the castle word. One false colour per wrong guess.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   Breakfast: [
@@ -81,7 +81,7 @@ const art = (k: string) =>
 const levels = ["Open", "Guarded", "Secret", "Cryptic"];
 const explain: Record<string, string> = {
   TraitorTile:
-    '<p>Guess the five-letter castle word in eight tries. On every wrong guess exactly one tile lies. The winning row is truthful. Press Enter to guess. Keys show letters tried.</p><div class="example"><span class="letter exact">C</span><span class="letter near">R</span><span class="letter exact">O</span><span class="letter">W</span><span class="letter">N</span></div><p>Green means right place, a gold ring means elsewhere and a line means absent or no copies left. If the word is CHIRP, the green O in CROWN is lying. It should be underlined.</p><details><summary>Scoring</summary><p>Solve in one or two tries for 10 points. Each extra try costs one point, down to 4 on try eight. Unsolved scores 0.</p>',
+    '<p>Guess the five-letter castle word in eight tries. Press Enter to guess. Keys show which letters you’ve tried.</p><p><strong>Trust no colour completely</strong></p><p>On every wrong guess, four tiles tell the truth and one shows a false colour. It can be a different tile each time. A winning row always tells the truth.</p><p>Green means right place, a gold ring means elsewhere and a line means absent or no copies left.</p><details><summary>See an example</summary><p>You guess CRANE. Only C is green. The other four letters are underlined.</p><p><strong>CLOUD</strong> cannot be the answer. All five clues would be true.</p><p><strong>CLOAK</strong> could fit. A should have a gold ring because it belongs elsewhere. That gives you exactly one false clue.</p><p>Check each possible answer against every earlier row. Each row must have exactly one false clue.</p></details><details><summary>Scoring</summary><p>Solve in one or two tries for 10 points. Each extra try costs one point, down to 4 on try eight. Unsolved scores 0.</p>',
   Breakfast:
     '<div class="example">♜ &nbsp; PAWN · KING · ROOK · BISHOP</div>These are chess pieces. Tap four place cards and seat them together. Selected words turn gold. Each word belongs to one table.<details><summary>Scoring</summary><p>Earn 2 points per table. Finish all four for 2 extra with no mistakes or 1 extra with one. Four mistakes end the game. Keep your earned points.</p>',
   Spot: '<div class="example">“Both are on the same side.”</div>If the speaker is Faithful, the pair share a role. If the speaker is a Traitor, their roles differ. Faithful always tell the truth. Traitors always lie. Tap to mark each suspect, then accuse them together. Marking Faithful is optional. “If A, then B” is false only when A is true and B is false.<details><summary>Scoring</summary><p>Score 10 first time, 5 second time or zero after two misses.</p>',
@@ -609,7 +609,7 @@ export function games(
     html +=
       "<p>" +
       remaining(8 - x.guesses.length, "try") +
-      " · One tile lies per wrong guess.</p>" +
+      " · One false colour per wrong guess.</p>" +
       '<div class="guesses">' +
       x.guesses.map((w: string, i: number) => hints(w, i)).join("") +
       "</div>" +
