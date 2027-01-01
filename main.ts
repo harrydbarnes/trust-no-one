@@ -2688,7 +2688,7 @@ function invite() {
       btn("saveInvite", "Save card") +
       "</div></div>" +
       '<div class="invitePreview">' +
-      '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg?v=3" alt="Gerald the owl watches over a sealed letter above a misty loch.">' +
+      '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg?v=4" alt="Gerald the owl watches over a sealed letter above a misty loch.">' +
       '<div class="invitePreviewMsg">' +
       formattedMsg +
       "</div>" +
