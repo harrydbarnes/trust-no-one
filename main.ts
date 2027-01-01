@@ -6761,7 +6761,11 @@ function openAvatarDialog() {
       `<div class="avatarPhotoBox">` +
       (!s.avatarPhotoLocked
         ? `<input type="file" id="avatarFile" accept="image/*" hidden>` +
-          `<button type="button" class="quiet" data-av="pickPhoto">${pendingPhoto ? "Retake / choose another photo" : "Upload or take photo"}</button>` +
+          `<input type="file" id="avatarCamera" accept="image/*" capture="user" hidden>` +
+          `<div class="avatarPhotoActions">` +
+          `<button type="button" class="avatarPillBtn" data-av="pickPhoto">${pendingPhoto ? "Choose another" : "Upload photo"}</button>` +
+          `<button type="button" class="avatarPillBtn" data-av="takePhoto">${pendingPhoto ? "Retake photo" : "Take photo"}</button>` +
+          `</div>` +
           `<p class="avatarPhotoNote">Photos can be saved once (you can retake before saving). Crests can be changed anytime.</p>`
         : `<p class="avatarPhotoNote">Photo already saved (one-time upload). You can still switch crests anytime.</p>`) +
       `</div>` +
@@ -6789,8 +6793,10 @@ function openAvatarDialog() {
       paintDialog();
       return;
     }
-    if (act === "pickPhoto") {
-      const inp = d.querySelector("#avatarFile") as HTMLInputElement | null;
+    if (act === "pickPhoto" || act === "takePhoto") {
+      const inp = d.querySelector(
+        act === "takePhoto" ? "#avatarCamera" : "#avatarFile",
+      ) as HTMLInputElement | null;
       if (!inp) return;
       inp.onchange = async () => {
         const f = inp.files?.[0];
