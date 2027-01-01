@@ -2852,13 +2852,12 @@ function monitorPanel() {
     .map((ep) => ({ ep, sl: readShortlist(feed!, ep.id, s.cast) }))
     .filter((x): x is { ep: Episode; sl: NonNullable<ReturnType<typeof readShortlist>> } => !!x.sl);
   return (
-    '<h3>Broadcast checks</h3><p>UK times · New 8pm dates sync automatically. Check changes, uncertain finales and departures below.</p><small><a href="https://www.tvmaze.com/seasons/191161/the-traitors-season-5" target="_blank" rel="noreferrer">TVmaze</a> · ' +
-    esc(stamp(feed.scheduleAt)) +
-    " · Wikipedia · " +
-    esc(stamp(feed.resultsAt)) +
-    " · Radio Times " +
-    esc(stamp(feed.newsAt)) +
-    "</small>" +
+    '<h3>Broadcast checks</h3><p>UK times · New 8pm dates sync automatically. Check changes, uncertain finales and departures below.</p>' +
+    '<div class="monitorSources">' +
+    `<div><a href="https://www.tvmaze.com/seasons/191161/the-traitors-season-5" target="_blank" rel="noreferrer">TVmaze</a><span>${esc(stamp(feed.scheduleAt))}</span></div>` +
+    `<div><span>Wikipedia</span><span>${esc(stamp(feed.resultsAt))}</span></div>` +
+    `<div><span>Radio Times</span><span>${esc(stamp(feed.newsAt))}</span></div>` +
+    "</div>" +
     (feed.scheduleAt !== feed.checked || feed.resultsAt !== feed.checked
       ? "<p>One or more sources could not be refreshed. Check manually before confirming.</p>"
       : "") +
@@ -4788,7 +4787,18 @@ async function action(a: string) {
     editing = false;
     return refresh();
   }
-  if (cmd === "monitor") return monitor(true);
+  if (cmd === "monitor") {
+    const btnEl = app.querySelector<HTMLButtonElement>('[data-act="monitor"]');
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span class="btnSpin" aria-hidden="true"></span>Checking…';
+    }
+    const t0 = Date.now();
+    await monitor(true);
+    const dt = Date.now() - t0;
+    if (dt < 480) await new Promise((r) => setTimeout(r, 480 - dt));
+    return;
+  }
   if (cmd === "applyShortlist" && (s.isSeriesAdmin || demo) && feed) {
     const idx = +v - 1;
     const ep = s.eps[idx];
@@ -5524,11 +5534,11 @@ async function form(f: HTMLFormElement) {
         ...f.querySelectorAll<HTMLInputElement>('input[name="twist"]:checked'),
       ].map((el) => el.value),
       r: Result = {
-        ban: split(d.ban),
-        kill: split(d.kill),
-        offer: split(d.offer),
+        ban: split(d.ban || ""),
+        kill: split(d.kill || ""),
+        offer: split(d.offer || ""),
         shield: split(d.shield || ""),
-        departed: split(d.departed),
+        departed: split(d.departed || ""),
         returned: split(d.returned || ""),
         original: split(d.original || ""),
         removed: +d.removed || 0,
@@ -5675,6 +5685,10 @@ app.addEventListener("submit", (ev) => {
   run(() => form(f));
 });
 app.addEventListener("click", (ev) => {
+  if (suppressNextCastClick) {
+    suppressNextCastClick = false;
+    return;
+  }
   const cp = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-chip-pick]");
   if (cp && !cp.disabled) {
     const val = cp.dataset.chipPick!;
@@ -5789,7 +5803,13 @@ app.addEventListener("pointerdown", (ev) => {
   const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
   if (!tile) return;
   const img = tile.querySelector<HTMLImageElement>(".castPhoto");
-  const name = tile.dataset.origPick || tile.dataset.offerPick || "";
+  const name =
+    tile.dataset.origPick ||
+    tile.dataset.offerPick ||
+    tile.dataset.pickName ||
+    tile.dataset.singleName ||
+    tile.querySelector("span")?.textContent?.trim() ||
+    "";
   if (!img || !name) return;
   clearTimeout(portraitHoldTimer);
   portraitHold = { x: ev.clientX, y: ev.clientY, name, src: img.src, fired: false };
@@ -5818,14 +5838,26 @@ app.addEventListener("contextmenu", (ev) => {
   if (!tile) return;
   ev.preventDefault();
   const img = tile.querySelector<HTMLImageElement>(".castPhoto");
-  const name = tile.dataset.origPick || tile.dataset.offerPick || "";
+  const name =
+    tile.dataset.origPick ||
+    tile.dataset.offerPick ||
+    tile.dataset.pickName ||
+    tile.dataset.singleName ||
+    tile.querySelector("span")?.textContent?.trim() ||
+    "";
   if (img && name) firePortraitZoom(name, img.src);
 });
 app.addEventListener("dblclick", (ev) => {
   const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
   if (!tile) return;
   const img = tile.querySelector<HTMLImageElement>(".castPhoto");
-  const name = tile.dataset.origPick || tile.dataset.offerPick || "";
+  const name =
+    tile.dataset.origPick ||
+    tile.dataset.offerPick ||
+    tile.dataset.pickName ||
+    tile.dataset.singleName ||
+    tile.querySelector("span")?.textContent?.trim() ||
+    "";
   if (!img || !name) return;
   openPortraitZoom(name, img.src);
 });
