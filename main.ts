@@ -1159,7 +1159,7 @@ function summary(e: Episode, p: PickRow) {
             );
           })()
         : "") +
-      `<div class="row">${btn("editPicks", "Edit predictions", "primary")}${s.code ? btn("share", "Invite friends", "quiet") : ""}</div>`,
+      `<div class="row">${btn("editPicks", "Edit predictions", "primary")}</div>`,
   );
 }
 
