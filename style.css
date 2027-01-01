@@ -3976,3 +3976,13 @@ main nav.primaryNav .navIndicator {
   line-height: 1.45;
   color: #e4e0d5;
 }
+
+@media (max-width: 799px) {
+  #castle iframe {
+    height: 78vh;
+    height: 78dvh;
+  }
+  #castle + .join {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+}

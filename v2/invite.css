@@ -14,7 +14,7 @@ small{letter-spacing:.29em;font-size:11px;color:#d0b27c}
 h1{font:500 clamp(25px,5vh,44px)/1.15 'Bodoni Moda',Georgia;margin:12px auto;max-width:92%;overflow-wrap:anywhere}
 i{font-size:17px}
 footer{bottom:12%;color:#baa98e;font-size:13px}
-#open,#enter,#back{display:block;margin:10px auto 13px;padding:13px 32px;background:#20140cdc;color:#ffe9bf;border:1px solid #bfa170;box-shadow:inset 0 0 0 3px #211308, inset 0 0 0 4px #92734670;font:19px Georgia}
+#open,#enter,#back{display:block;margin:10px auto 13px;padding:15px 38px;background:#20140cdc;color:#ffe9bf;border:1px solid #bfa170;box-shadow:inset 0 0 0 3px #211308, inset 0 0 0 4px #92734670;font:21px Georgia}
 #skip{position:fixed;z-index:4;bottom:2%;left:50%;transform:translateX(-50%);white-space:nowrap;color:#bcbab3}
 [data-mode=playing] #skip{top:1%;bottom:auto;left:auto;right:10px;transform:none;text-shadow:0 1px 4px black}
 #finish{bottom:5%;z-index:3}
@@ -44,11 +44,16 @@ header{top:3%}footer{bottom:8%;background:linear-gradient(transparent,#0006)}
 @media(prefers-reduced-motion:reduce){#card:after{animation:none}}
 #entry{background:linear-gradient(#050b0d,#030c124d 18%,#627e8824 48%,#03090d 92%)}
 #ledge{mask-image:linear-gradient(black 68%,transparent 100%);-webkit-mask-image:linear-gradient(black 68%,transparent 100%)}
-#entry footer{bottom:9%}
+#entry footer{bottom:13%}
 #entry{z-index:2}
 body[data-mode=sealed] #skip{bottom:max(1%,calc(50% - 88vw))}
 
 #curtain{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(#19303a,#04090d);color:#dec699;letter-spacing:.23em;text-transform:uppercase;font-size:12px;z-index:12;transition:opacity .45s;pointer-events:none}
+.curtainBox{display:flex;flex-direction:column;align-items:center;gap:14px}
+.curtainSpinner{width:30px;height:30px;border-radius:50%;border:2px solid rgba(222,198,153,.22);border-top-color:#dec699;animation:curtainSpin .9s linear infinite}
+.curtainSub{letter-spacing:.12em;font-size:10px;color:#9eb5bc;text-transform:none}
+@keyframes curtainSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.curtainSpinner{animation:none}}
 body:not(.loading) #curtain{opacity:0;visibility:hidden;transition:opacity .45s,visibility 0s .45s}
 .loading #entry,.loading #skip{visibility:hidden}
 #confirm{max-width:min(80vw,330px);background:#101c20;color:#f7e6c5;border:1px solid #aa8650;padding:24px}

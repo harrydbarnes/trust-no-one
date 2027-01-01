@@ -236,12 +236,21 @@ function show(time){
  const lateLift=1+.28*ease(39.5,43.5,t)*ease(64.5,61.5,t)
  score.volume=Math.min(1,.82*lateLift*accent*ease(74,70,t)*voiceDuck(t))
 }
+let lastSync=0
 function tick(){
  if(!running)return
- const next=(performance.now()-epoch)/1000
- for(const audio of [score,voice]){
-  if(audio===voice&&voiceFailed)continue
-  if(audio.src&&!audio.paused&&Number.isFinite(audio.duration)&&next<audio.duration&&Math.abs(audio.currentTime-next)>.12)audio.currentTime=next
+ const now=performance.now()
+ const next=(now-epoch)/1000
+ if(now-lastSync>2000){
+  let synced=false
+  for(const audio of [score,voice]){
+   if(audio===voice&&voiceFailed)continue
+   if(audio.src&&!audio.paused&&audio.readyState>=3&&audio.currentTime>0&&Number.isFinite(audio.duration)&&next<audio.duration&&Math.abs(audio.currentTime-next)>.45){
+    audio.currentTime=next
+    synced=true
+   }
+  }
+  if(synced)lastSync=now
  }
  show(next)
  if(t>=duration)pause()
