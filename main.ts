@@ -3461,9 +3461,25 @@ function draw() {
       },
       (submitted, players) => {
         markSynced();
+        const prevPlayers = new Set(s.players);
+        const joined = players.filter((p) => !prevPlayers.has(p));
         if (players.slice().sort().join() !== s.players.slice().sort().join()) {
+          if (s.admin && joined.length) {
+            toast(
+              joined.length === 1
+                ? `${cap(joined[0])} joined ${s.leagueName || "the league"}.`
+                : `${joined.length} new players joined ${s.leagueName || "the league"}.`,
+            );
+          }
           if (page === "Admin" && adminTab === "League" && !busy) run(refresh);
           return;
+        }
+        const newlySubmitted = players.filter(
+          (i) => i !== s.id && submitted[i] && (s.submitted[i] || "") !== submitted[i],
+        );
+        if (s.admin && newlySubmitted.length) {
+          const p = newlySubmitted[0];
+          toast(`${cap(p)} submitted Episode ${submitted[p]} picks.`);
         }
         const changed = players.some(
           (i) => (s.submitted[i] || "") !== submitted[i],
@@ -5850,10 +5866,10 @@ setInterval(() => {
       note.id = "roundUpdate";
       note.setAttribute("role", "status");
       note.innerHTML =
-        "League updated. Your draft is safe. " +
+        "Episode or cast details updated. Your draft is safe. " +
         btn("checkRound", "Review changes", "quiet");
       app.querySelector(".savebar")?.before(note);
-      toast("League updated. Review changes before saving.");
+      toast("Episode or cast details updated. Check your picks before saving.");
     }
     if (
       pending &&
