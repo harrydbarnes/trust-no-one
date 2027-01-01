@@ -187,11 +187,12 @@ export function showTutorial(
       <button class="quiet" aria-label="Close tutorial" data-close>×</button></header>
     <div class="demoScroll">
       <div role="status" aria-atomic="true"><strong></strong><p></p></div>
+      <div class="demoProgress" aria-hidden="true">${steps.map(() => "<span><i></i></span>").join("")}</div>
       <div class="demoStage" aria-hidden="true"></div>
       <div class="demoTools">
-        <button class="quiet" data-replay>Replay</button>
+        <button class="quiet" data-replay>Replay example</button>
         <button class="quiet" data-pause>Pause</button>
-        <button data-next>Next</button>
+        <button data-next>Next step</button>
       </div>
       <details><summary>How to play</summary><p>${tips}</p></details>
       <details><summary>Scoring</summary><p>${score}</p></details>
@@ -201,39 +202,67 @@ export function showTutorial(
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   let step = 0;
   let playing = !reduce.matches;
-  let timer: number | undefined;
+  const bars = modal.querySelectorAll<HTMLElement>(".demoProgress i");
+  const duration = 4600;
+  let elapsed = 0;
+  let frame = 0;
+  const last = () => step === steps.length - 1;
   function schedule() {
-    clearTimeout(timer);
-    const last = step === steps.length - 1;
-    if (last && modal.querySelector(".demoTools :focus"))
-      get(".primary").focus();
-    get("[data-pause]").hidden = last || reduce.matches;
+    cancelAnimationFrame(frame);
+    const manual = reduce.matches;
+    const autoplay = !manual && playing && !last();
+    get("[data-replay]").hidden = !last();
+    get("[data-pause]").hidden = last() || manual;
     get("[data-pause]").textContent = playing ? "Pause" : "Play";
-    get("[data-next]").hidden = last;
-
-    if (playing && !last && !document.hidden) {
-      timer = window.setTimeout(() => {
+    get("[data-next]").hidden = last();
+    get(".demoStage").classList.toggle("canPause", !manual && !last());
+    get(".demoStage").classList.toggle(
+      "paused",
+      !playing && !last() && !manual,
+    );
+    if (!autoplay || document.hidden) return;
+    let previous = performance.now();
+    function advance(now: number) {
+      elapsed += Math.max(0, now - previous);
+      previous = now;
+      bars[step].style.transform = `scaleX(${elapsed / duration})`;
+      if (elapsed >= duration) {
         step++;
         paint();
-      }, 4600);
+      } else frame = requestAnimationFrame(advance);
     }
+    frame = requestAnimationFrame(advance);
   }
   function paint() {
+    elapsed = 0;
+    const focused = modal.querySelector(".demoTools :focus");
+    bars.forEach((bar, i) => {
+      const filled = i < step || (i === step && (last() || reduce.matches));
+      bar.style.transform = filled ? "scaleX(1)" : "scaleX(0)";
+    });
     get("strong").textContent = `Example · ${step + 1} of ${steps.length}`;
     get("p").textContent = steps[step];
     get(".demoStage").innerHTML = draw(step);
+    get(".primary").textContent =
+      action === "Start trial" && !last() ? "Skip example and play" : action;
     schedule();
+    if (focused && (focused as HTMLElement).hidden)
+      get(last() ? "[data-replay]" : "[data-next]").focus({
+        preventScroll: true,
+      });
   }
   function pause() {
     playing = false;
     schedule();
   }
-  get("[data-pause]").onclick = () => {
+  function toggle() {
+    if (reduce.matches || last()) return;
     playing = !playing;
     schedule();
-  };
+  }
+  get("[data-pause]").onclick = toggle;
+  get(".demoStage").onclick = toggle;
   get("[data-next]").onclick = () => {
-    playing = false;
     step++;
     paint();
   };
@@ -242,12 +271,26 @@ export function showTutorial(
     playing = !reduce.matches;
     paint();
   };
-  modal.querySelectorAll("details").forEach(
-    (d) =>
-      (d.ontoggle = () => {
-        if (d.open) pause();
-      }),
-  );
+  modal.querySelectorAll("details").forEach((d) => {
+    d.ontoggle = () => {
+      if (!d.open) return;
+      pause();
+      const text = d.querySelector("p")!;
+      if (!reduce.matches && text.animate) {
+        text.animate(
+          [
+            { opacity: 0, transform: "translateY(-5px)" },
+            { opacity: 1, transform: "none" },
+          ],
+          { duration: 220, easing: "ease-out" },
+        );
+      }
+      d.scrollIntoView({
+        block: "nearest",
+        behavior: reduce.matches ? "auto" : "smooth",
+      });
+    };
+  });
   modal
     .querySelectorAll("button[data-close]")
     .forEach((b) => b.addEventListener("click", () => modal.close()));
@@ -272,7 +315,7 @@ export function showTutorial(
   document.addEventListener("visibilitychange", schedule);
   reduce.addEventListener("change", pause);
   modal.onclose = () => {
-    clearTimeout(timer);
+    cancelAnimationFrame(frame);
     document.removeEventListener("visibilitychange", schedule);
     reduce.removeEventListener("change", pause);
     modal.remove();

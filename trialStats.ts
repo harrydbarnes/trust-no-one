@@ -104,10 +104,18 @@ export function trophies(
   today: string,
   end: string,
   badge: (s: string) => string,
+  viewer?: string,
+  seenCount = 0,
 ) {
   const past = rows.filter(
     (r) => r.date >= first && r.date <= end && (r.date < today || end <= today),
   );
+  if (!past.length) return "";
+  const earned: string[] = [];
+  let collecting = true;
+  const note = (title: string, ids: string[]) => {
+    if (collecting && viewer && ids.includes(viewer)) earned.push(title);
+  };
   const dates = unique(past.map((r) => r.date))
     .sort()
     .reverse();
@@ -118,6 +126,10 @@ export function trophies(
   const people = (ids: string[]) => ids.map(badge).join(" · ");
   const award = (title: string, rr: Row[], value = sum) => {
     const top = winners(rr, value);
+    note(
+      title,
+      top.map((r) => r.id),
+    );
     return top.length
       ? "<p><strong>" +
           title +
@@ -128,10 +140,12 @@ export function trophies(
           "</p>"
       : "";
   };
-  const line = (t: string, ids: string[]) =>
-    ids.length
+  const line = (t: string, ids: string[]) => {
+    note(t, ids);
+    return ids.length
       ? "<p><strong>" + t + "</strong><br>" + people(ids) + "</p>"
       : "";
+  };
   const yesterday = past.filter((r) => r.date === shift(today, -1));
   const dayCards = dates
     .map((d) => {
@@ -221,33 +235,48 @@ export function trophies(
         )
       : "";
   };
+  collecting = false;
+  const yesterdayCard = yesterday.length
+    ? '<section class="panel">' +
+      award("Yesterday’s Lord of the Castle", yesterday) +
+      "</section>"
+    : "";
+  collecting = end <= today;
+  const seriesCards =
+    "<h3>" +
+    (end <= today ? "Series awards" : "Series so far") +
+    "</h3>" +
+    award("Games Champion", past, series) +
+    record("Daily wins", (r) => daily.get(r[0].id) || 0) +
+    record("Weekly wins", (r) => weeks.get(r[0].id) || 0) +
+    record("Perfect scores", (r) => r.filter((x) => x.points === 10).length) +
+    record("Longest streak in days", streak) +
+    "<details><summary>Individual game leaders</summary>" +
+    gameAwards(past, series) +
+    "</details><h3>Weekly awards</h3>" +
+    (weeklyCards || "<p>Available after the first week.</p>") +
+    "<h3>Daily awards</h3>" +
+    dayCards;
+  if (viewer && !earned.length) return yesterdayCard;
+  const count = earned.length - seenCount;
+  const prompt =
+    count > 0
+      ? `<strong role="status">You’ve won ${count === 1 ? "a new trophy" : count + " new trophies"}!</strong>`
+      : "";
   return (
-    (yesterday.length
-      ? '<section class="panel">' +
-        award("Yesterday’s Lord of the Castle", yesterday) +
-        "</section>"
-      : "") +
-    '<details class="panel honours"><summary>Trophy cabinet</summary><p>Ties share awards. Times never affect scores.</p>' +
-    (past.length
-      ? "<h3>" +
-        (end <= today ? "Series awards" : "Series so far") +
-        "</h3>" +
-        award("Games Champion", past, series) +
-        record("Daily wins", (r) => daily.get(r[0].id) || 0) +
-        record("Weekly wins", (r) => weeks.get(r[0].id) || 0) +
-        record(
-          "Perfect scores",
-          (r) => r.filter((x) => x.points === 10).length,
-        ) +
-        record("Longest streak in days", streak) +
-        "<details><summary>Individual game leaders</summary>" +
-        gameAwards(past, series) +
-        "</details><h3>Weekly awards</h3>" +
-        (weeklyCards || "<p>Available after the first week.</p>") +
-        "<h3>Daily awards</h3>" +
-        dayCards
-      : "<p>First awards after the first scoring day closes.</p>") +
-    "</details>"
+    yesterdayCard +
+    `<details class="panel honours cabinet" data-earned="${earned.length}"><summary>Trophy cabinet ${prompt}</summary>
+      ${
+        earned.length
+          ? `<h3>Your trophies</h3>${unique(earned)
+              .map(
+                (title) =>
+                  `<p>${title} × ${earned.filter((item) => item === title).length}</p>`,
+              )
+              .join("")}`
+          : ""
+      }
+      <p>Ties share awards. Times never affect scores.</p>${seriesCards}</details>`
   );
 }
 export const clockText = (s: number) =>

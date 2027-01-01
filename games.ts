@@ -259,85 +259,44 @@ function hub(
         "</div>" +
         "</section>"
       : "";
-  return (
-    recent +
-    '<section class="trialHead"><div class="eyebrow">' +
-    new Date(date).toLocaleDateString("en-GB", {
-      weekday: "long",
-      day: "numeric",
-      month: "short",
-      timeZone: "Europe/London",
-    }) +
-    (date < "2027-01-01" ? " · Practice only" : " · Best five days count") +
-    "</div><h1>" +
-    (total === 40
-      ? "Perfect day ✦"
-      : done.length === 4
-        ? "All four sealed"
-        : "The castle trials") +
-    "</h1><strong>" +
-    done.length +
-    "/4 sealed · " +
-    total +
-    "/40 pts · " +
-    history.current +
-    " day streak</strong><p>" +
-    (done.length
-      ? "Streak secured."
-      : "Finish one to start or keep your streak.") +
-    " New trials at midnight UK.</p>" +
-    (ongoing.length && !recent
-      ? button(ongoing[0], "Continue · " + labels[ongoing[0]], "primary")
-      : "") +
-    (done.length
-      ? '<div class="dailyActions"><button data-act="dailyShare" class="primary">Share results</button> <button data-act="dailyCard">Save card</button></div>'
-      : "") +
-    '</section><div class="rooms">' +
-    keys
-      .sort((a, b) => Number(!!saved(a)) - Number(!!saved(b)))
-      .map((k) => {
-        const [room, desc] = meta[k],
-          z = notes(k),
-          stats = trialStats(rows, k, id, date);
-        return (
-          '<section class="room ' +
-          k +
-          (saved(k) ? " completed" : " playable") +
-          '"><div class="row"><div><small class="eyebrow">' +
-          room +
-          "</small><h3>" +
-          labels[k] +
-          "</h3></div>" +
-          art(k) +
-          "</div>" +
-          (saved(k)
-            ? comparison(k) +
-              "<details><summary>Review solution</summary>" +
-              answer(k) +
-              "</details>"
-            : "<p>" +
-              desc +
-              "</p><small>" +
-              (progress(k, z) || "Up to 10 pts") +
-              " · " +
-              stats.others +
-              " finished" +
-              (stats.best === null ? "" : " · Best " + stats.best + "/10") +
-              "</small>" +
-              button(k, z ? "Resume" : "Play", "primary")) +
-          "</section>"
-        );
-      })
-      .join("") +
-    '</div><div class="streak trialRecord"><div><strong>' +
-    history.best +
-    "</strong>Best streak</div><div><strong>" +
-    history.full +
-    "</strong>Full days</div></div>" +
-    '<details class="panel honours"><summary>My fastest solves</summary><small>Personal records on this device. Time never affects points.</small>'+
-    keys.map(k=>{const t=Math.min(...Object.values(times(k)).filter(n=>n>0));return '<p>'+labels[k]+' · '+(isFinite(t)?clockText(t):'–')+'</p>'}).join('')+'</details>'+
-    trials(rows, id, now, closed)
-  );
+  const records = keys.map(k => {
+    const best = Math.min(...Object.values(times(k)).filter(n => n > 0));
+    return isFinite(best) ? `<div class="row"><span>${labels[k]}</span><strong>${clockText(best)}</strong></div>` : "";
+  }).join("");
+  const stats = history.best || records ? `
+    <details class="panel honours myTrials">
+      <summary>My stats</summary>
+      <div class="streak"><div><strong>${history.best}</strong>Best streak</div>
+        <div><strong>${history.full}</strong>Full days</div></div>
+      ${records ? `<h3>My fastest solves</h3>${records}<small>On this device only. Time never affects points.</small>` : ""}
+    </details>` : "";
+  const grid = keys.map(k => {
+    const result = saved(k);
+    const card = art(k) + "<strong>" + labels[k] + "</strong>";
+    if (result) return `<details class="sealedTrial">
+      <summary class="trialChoice">${card}<small>${result.points}/10 · Review</small></summary>
+      ${comparison(k)}${answer(k)}
+    </details>`;
+    const state = notes(k);
+    const caption = state ? (state.points != null ? "Save result" : "Resume · " + progress(k, state)) : "Play";
+    return button(k, card + "<small>" + caption + "</small>", "trialChoice");
+  }).join("");
+  const stamp = new Date(date).toLocaleDateString("en-GB", {
+    weekday: "long", day: "numeric", month: "short", timeZone: "Europe/London",
+  });
+  const status = total === 40 ? "Perfect day ✦" : done.length === 4 ? "All four sealed" : done.length + "/4 sealed";
+  return recent + `
+    <section class="trialHead">
+      <div class="eyebrow">${stamp}${date < "2027-01-01" ? " · Practice only" : ""}</div>
+      <h1>Daily Castle Trials</h1>
+      <strong>${status} · ${total}/40 pts${history.current ? " · " + history.current + " day streak" : ""}</strong>
+      <p>New trials in <span id="midnight"></span> · Midnight UK</p>
+    </section>
+    <div class="trialChoices">${grid}</div>
+    ${done.length ? '<div class="dailyActions"><button data-act="dailyShare" class="primary">Share results</button> <button data-act="dailyCard">Save card</button></div>' : ""}
+    ${trials(rows, id, now, closed)}
+    ${stats}`;
+
 }
 const labels: Record<string, string> = trialNames;
 let date = "",

@@ -29,61 +29,31 @@ export function ask(message: string): Promise<boolean> {
   });
 }
 export function trials(rows: any[], id: string, now: number, closed: boolean) {
-  const today = day(now),
-    start = week(today),
-    yesterday = day(now - 86400000);
-  const periods: Record<string, Record<string, number>> = {};
-  const daily = new Map<string, Record<string, number>>();
-  const mine: Record<string, number> = {};
-  for (const g of rows) {
-    if (g.date > today) continue;
-    if (g.id === id) mine[g.date] = (mine[g.date] || 0) + g.points;
-    for (const period of [
-      "day" + g.date,
-      ...(g.date >= opening ? [week(g.date)] : []),
-    ]) {
-      const board = (periods[period] ??= Object.create(null));
-      if (period.startsWith("day")) board[g.id] = (board[g.id] || 0) + g.points;
-      else {
-        const key = period + ":" + g.id,
-          days = daily.get(key) || {};
-        days[g.date] = (days[g.date] || 0) + g.points;
-        daily.set(key, days);
-        board[g.id] = bestDays(days);
-      }
-    }
+  const today = day(now);
+  const start = week(today);
+  if (closed || today < opening) return "";
+  const totals = new Map<string, Record<string, number>>();
+  for (const row of rows) {
+    if (row.date < opening || row.date < start || row.date > today) continue;
+    const days = totals.get(row.id) || {};
+    days[row.date] = (days[row.date] || 0) + row.points;
+    totals.set(row.id, days);
   }
-  const leaders = (key: string, label: string) => {
-    const board = periods[key] || {},
-      best = Math.max(0, ...Object.values<number>(board));
-    const winners = Object.keys(board).filter(
-      (k) => board[k] === best && /^[a-z0-9_-]+$/i.test(k),
-    );
-    return best && winners.length
-      ? "<p>" + label + " · " + winners.join(", ") + " (" + best + ")</p>"
-      : "";
-  };
-  const board = periods[start] || {},
-    values = Object.values<number>(board),
-    points = board[id] || 0;
-  const gap = Math.max(0, ...values) - points;
-  const prior = week(day(Date.parse(start) - 86400000));
-  return (
-    '<section class="panel trials"><strong>' +
-    (today < opening || closed
-      ? "Practice · Games Champion trophy"
-      : "This week · #" +
-        (1 + values.filter((v) => v > points).length) +
-        (gap ? " · " + gap + " behind" : " · " + points + " game points")) +
-    "</strong>" +
-    "<p>Best day · " +
-    Math.max(0, ...Object.values(mine)) +
-    '/40 · New games in <span id="midnight"></span></p>' +
-    leaders("day" + yesterday, "Yesterday’s winners") +
-    leaders(prior, "Last week’s leaders") +
-    "<p>Best five days count each week, or all days in a shorter week. Daily games compete for the separate Games Champion trophy and do not affect league standings.</p>" +
-    "</section>"
-  );
+  const mine = totals.get(id);
+  if (!mine) return "";
+  const scores = Array.from(totals.values(), days => bestDays(days));
+  const points = bestDays(mine);
+  const rank = 1 + scores.filter(score => score > points).length;
+  return `<section class="panel trialWeek">
+    <h2>This week</h2>
+    <div class="streak">
+      <div><strong>#${rank}</strong>League rank</div>
+      <div><strong>${points}</strong>Game points</div>
+      <div><strong>${Math.max(...Object.values(mine))}/40</strong>Best day</div>
+    </div>
+    <p><strong>Games Champion</strong> · Your best five days each week count towards this separate trophy.</p>
+  </section>`;
+
 }
 export async function saveCard(
   title: string,

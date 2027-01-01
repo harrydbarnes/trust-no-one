@@ -1191,3 +1191,39 @@ test("each trial tutorial runs once, can reopen and never plays a move", async (
     else delete globalThis.localStorage;
   }
 });
+
+import { leagueAwards } from "./engine.ts";
+import { trials } from "./experience.ts";
+
+test("award holders reflect early picks and active late joiners only", () => {
+  const players = ["a", "b"];
+  const weekTwo = leagueAwards(players, players, { "1": { old: {} }, "4": { a: {} } });
+  assert.ok(!("Master Detective" in weekTwo));
+  assert.ok(!("Fashionably Late" in weekTwo));
+  assert.ok(!("Fashionably Late" in leagueAwards(players, ["old"], {})));
+  for (const episode of ["1", "2"]) {
+    const mixed = leagueAwards(players, ["b", "old"], { [episode]: { a: {} } });
+    assert.equal(mixed["Master Detective"], "pre");
+    assert.equal(mixed["Fashionably Late"], "avg");
+  }
+});
+
+test("weekly stats wait for a personal score and use the best five days", () => {
+  const now = Date.parse("2027-01-10T12:00Z");
+  const rows = [4,5,6,7,8,9].map(n => ({id:"a", game:"Spot", date:"2027-01-0"+n, points:n}));
+  assert.equal(trials(rows, "b", now, false), "");
+  assert.equal(trials(rows, "a", now + 86400000, false), "");
+  assert.match(trials(rows, "a", now, false), /35<\/strong>Game points/);
+  assert.match(trials(rows, "a", now, false), /9\/40/);
+});
+
+test("personal cabinets appear after a closed award and acknowledge ties once", () => {
+  const rows = ["a","b","c"].map(id=>({id, date:"2027-01-05", game:"Spot", points:id==="c"?4:8}));
+  const view = (id, date, seen=0) => trophies(rows,date,"2027-01-25",name=>name,id,seen);
+  assert.equal(view("a","2027-01-05"), "");
+  assert.doesNotMatch(view("c","2027-01-06"), /Trophy cabinet/);
+  for (const id of ["a","b"]) {
+    assert.match(view(id,"2027-01-06"), /won a new trophy/);
+    assert.doesNotMatch(view(id,"2027-01-06",1), /won a new trophy/);
+  }
+});

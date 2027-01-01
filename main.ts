@@ -1929,6 +1929,14 @@ async function loadReport(){
 }
 const gamePeriods = {daily:"Today", weekly:"This week", games:"This series"};
 let gamePeriod: keyof typeof gamePeriods = "daily";
+const trophyKey = () => JSON.stringify(["trialTrophies", demo, s.leagueId, s.id]);
+app.addEventListener("toggle", event => {
+  const cabinet = event.target;
+  if (cabinet instanceof HTMLDetailsElement && cabinet.open && cabinet.matches(".cabinet")) {
+    lsSet(trophyKey(), cabinet.dataset.earned || "0");
+    cabinet.querySelector("summary strong")?.remove();
+  }
+}, true);
 function gameRankings() {
   const d = day(now());
   const scoring = d >= "2027-01-01";
@@ -1940,7 +1948,7 @@ function gameRankings() {
     (field === "daily" || g.date >= "2027-01-01") && s.players.includes(g.id));
   const tabs = scoring ? `<div class="gamePeriods" role="group" aria-label="League standings">${Object.entries(gamePeriods).map(([key,label]) =>
     `<button data-act="period:${key}" aria-pressed="${key===field}">${label}</button>`).join("")}</div>` : "";
-  return `<section id="gameRanks">${tabs}<section class="panel"><h2>${gamePeriods[field]}</h2>${hasResults?standings(rows,field,d,badge):"<p>No scores yet for this period.</p>"}</section>${scoring?trophies(rows,d,end,badge):""}</section>`;
+  return `<section id="gameRanks">${tabs}<section class="panel"><h2>${gamePeriods[field]}</h2>${hasResults?standings(rows,field,d,badge):"<p>No scores yet for this period.</p>"}</section>${scoring?trophies(rows,d,end,badge,s.id, Number(lsGet(trophyKey()))):""}</section>`;
 }
 function ranking(field: string, title: string, extraHead = "") {
   let all = scores();
@@ -2607,18 +2615,26 @@ function getRecoveryCode(leagueId: string, id: string) {
 }
 function invite() {
   preloadInviteImage();
+  const formattedMsg = esc(message()).replace(/\*([^*]+)\*/g, "<strong>$1</strong>");
   return panel(
-    '<h2>Invite friends to predict</h2><div class="chips">' +
-      btn("share", "Share", "primary") +
+    '<h2>Invite friends to predict</h2>' +
+      '<div class="inviteActions">' +
+      btn("share", "Share invitation", "primary") +
+      '<div class="actionPair">' +
       btn("copy", "Copy invite link") +
-      btn("saveInvite", "Save card", "quiet") +
-      btn("previewInvite", "Preview invite", "quiet") +
-      '</div><div class="grid"><img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg" alt="An owl watches over a sealed letter above a misty loch."><div><p>' +
-      esc(message()) +
-      "</p>" +
-      input("url", "Private invitation", url(), "readonly") +
-      "<p><small>Share sends the invitation and link. The personalised card includes your name and league. Send the link alongside it.</small></p>" +
-      "</div></div>",
+      btn("saveInvite", "Save card") +
+      "</div></div>" +
+      '<div class="invitePreview">' +
+      '<img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg" alt="An owl watches over a sealed letter above a misty loch.">' +
+      '<div class="invitePreviewMsg">' +
+      formattedMsg +
+      "</div>" +
+      btn("previewInvite", "▷ Preview invite experience", "previewBtn") +
+      "</div>" +
+      '<p class="inviteFoot"><small>Share sends the message and link together. Save card exports an image to send alongside it.</small></p>' +
+      '<details class="linkReveal"><summary>Show raw invite link</summary>' +
+      input("url", "Private invitation link", url(), "readonly") +
+      "</details>",
   );
 }
 const url = () => location.origin + location.pathname + "?series=5#" + s.code;
@@ -2748,12 +2764,14 @@ function admin() {
   );
   const checklistDone = hasSchedule && hasCast && hasFirstPicks && !!s.code;
 
+  const chk = (ok: boolean) =>
+    `<span class="goldCheck${ok ? " checked" : ""}" aria-hidden="true">${ok ? "✓" : ""}</span>`;
   const checklistBody = `<div class="checklist">
-          <div class="checkItem done">✅ League created · <strong>${esc(s.leagueName)}</strong></div>
-          <div class="checkItem ${hasSchedule ? "done" : ""}">${hasSchedule ? "✅ Episode schedule available" : "⏳ Awaiting episode schedule" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Episodes", "Install dates →", "quiet") : "")}</div>
-          <div class="checkItem ${s.code ? "done" : ""}">${s.code ? "✅" : "⏳"} Invitation ready</div>
-          <div class="checkItem ${hasCast ? "done" : ""}">${hasCast ? "✅ Cast announced" : "⏳ Awaiting cast announcement" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Advanced", "Enter cast →", "quiet") : "")}</div>
-          <div class="checkItem ${hasFirstPicks ? "done" : ""}">${hasFirstPicks ? "✅ First predictions submitted" : "☐ Make your first predictions" + " " + btn("Picks", "Make picks →", "quiet")}</div>
+          <div class="checkItem done">${chk(true)}<span>League created · <strong>${esc(s.leagueName)}</strong></span></div>
+          <div class="checkItem ${hasSchedule ? "done" : ""}">${chk(hasSchedule)}<span>${hasSchedule ? "Episode schedule available" : "Awaiting episode schedule" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Episodes", "Install dates →", "quiet") : "")}</span></div>
+          <div class="checkItem ${s.code ? "done" : ""}">${chk(!!s.code)}<span>Invitation ready</span></div>
+          <div class="checkItem ${hasCast ? "done" : ""}">${chk(hasCast)}<span>${hasCast ? "Cast announced" : "Awaiting cast announcement" + (s.isSeriesAdmin || demo ? " " + btn("adminTab:Advanced", "Enter cast →", "quiet") : "")}</span></div>
+          <div class="checkItem ${hasFirstPicks ? "done" : ""}">${chk(hasFirstPicks)}<span>${hasFirstPicks ? "First predictions submitted" : "Make your first predictions" + " " + btn("Picks", "Make picks →", "quiet")}</span></div>
         </div>`;
   const checklist = checklistDone
     ? `<details class="checklistDone"><summary>Host setup complete ✓</summary>${checklistBody}</details>`
@@ -2812,7 +2830,8 @@ function admin() {
         `<h2>${esc(s.leagueName)}</h2>
         <small>Roster synced · <span id="syncTime">${synced || "Connecting…"}</span></small>
         <p>${s.players.length} member${s.players.length === 1 ? "" : "s"}${nextEp ? ` · <strong>${submittedCount} of ${s.players.length}</strong> submitted for Episode ${nextEp.id}` : ""}</p>
-        <div class="chips">${btn("share", "Share invitation", "primary")}${btn("copy", "Copy invite link")}${btn("remind", "Copy reminder for pending players", "quiet")}</div>` +
+        <div class="inviteActions">${btn("share", "Share invitation", "primary")}<div class="actionPair">${btn("copy", "Copy invite link")}${btn("remind", "Copy reminder")}</div></div>
+        <div class="eyebrow memberHead">Members</div><div class="memberList">` +
           s.players
             .map((i) => {
               const ready = nextEp
@@ -2837,7 +2856,8 @@ function admin() {
                 "</span></div>"
               );
             })
-            .join(""),
+            .join("") +
+          "</div>",
       ) +
       honourPanel +
       approvalsPanel;
@@ -3109,7 +3129,7 @@ function admin() {
   return (
     hero(
       s.isSeriesAdmin ? "Series Administrator · League Host" : "League Host",
-      "Castle keeper",
+      "Castle Keeper",
       true,
     ) +
     checklist +
@@ -4440,7 +4460,7 @@ async function action(a: string) {
     trialEvent("Hub","share");
     const date = day(now());
     if (cmd === "dailyCard")
-      return saveCard("The Castle Trials", rooms!.shareLines(s.games, s.id, date), "daily-trials");
+      return saveCard("Daily Castle Trials", rooms!.shareLines(s.games, s.id, date), "daily-trials");
     const text = rooms!.dailyText(s.games, s.id, date);
     if (navigator.share)
       try {
@@ -6408,8 +6428,16 @@ document.addEventListener("visibilitychange", async () => {
       await fetch("./index.html", { cache: "no-store" })
     ).text();
     const match = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/);
-    if (match && match[1] !== loadedScript)
-      toast("New version available · Refresh the page to update.");
+    if (match && match[1] !== loadedScript) {
+      const header = document.querySelector("body > header")!;
+      if (!header.classList.contains("updateReady")) {
+        header.classList.add("updateReady");
+        const notice = document.createElement("div");
+        notice.setAttribute("role", "status");
+        notice.textContent = "New version available · Refresh to update";
+        header.append(notice);
+      }
+    }
   } catch {}
 });
 

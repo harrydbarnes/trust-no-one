@@ -365,11 +365,12 @@ img {
 }
 .invite-card {
   display: block;
+  width: 100%;
   height: auto;
+  max-height: 220px;
   min-width: 0;
-  object-fit: contain;
-  align-self: start;
-  border-radius: 0;
+  object-fit: cover;
+  border-radius: 10px;
 }
 .tiles {
   display: grid;
@@ -543,8 +544,7 @@ input[name="pin"] {
   }
 }
 .trail,
-.hall,
-.room {
+.hall {
   border-radius: 16px;
   border: 1px solid var(--line);
   padding: 20px;
@@ -578,29 +578,6 @@ input[name="pin"] {
   font-size: 15px;
   margin-bottom: 0;
 }
-.rooms {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.room {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 18px;
-}
-.room h3 {
-  margin: 8px 0;
-  font-size: 22px;
-}
-.room p {
-  flex: 1;
-  font-size: 16px;
-}
-.room .primary {
-  margin: 0;
-}
 .complete {
   background: #111f1e;
 }
@@ -621,28 +598,6 @@ input[name="pin"] {
   text-align: center;
   letter-spacing: 0.18em;
   font-size: 20px;
-}
-@media (max-width: 570px) {
-  .rooms {
-    grid-template-columns: 1fr;
-  }
-  .room {
-    padding: 14px 18px;
-  }
-  .room .row {
-    margin: 0;
-  }
-  .room h3 {
-    margin: 2px 0;
-  }
-  .room p {
-    margin: 4px 0 10px;
-  }
-  .room .primary {
-    width: auto;
-    align-self: flex-start;
-    padding: 8px 24px;
-  }
 }
 .summons {
   min-height: clamp(470px, 76vh, 790px);
@@ -929,7 +884,7 @@ main nav.primaryNav {
       transform: translateY(-100%);
     }
   }
-  header.is-hidden:not(:focus-within) {
+  header.is-hidden:not(:focus-within):not(.updateReady) {
     transform: translateY(-100%);
   }
   header:focus-within {
@@ -962,9 +917,8 @@ main nav.primaryNav {
     bottom: calc(var(--nav-h, calc(74px + env(safe-area-inset-bottom, 0px))) + 86px);
   }
   .invite-card {
-    max-height: 150px;
-    width: auto;
-    max-width: 100%;
+    max-height: 200px;
+    width: 100%;
     margin: 0 auto;
   }
   .steps button {
@@ -1602,20 +1556,110 @@ dialog::backdrop {
   margin-top: 8px;
 }
 .checkItem {
-  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
   color: #a9bdb8;
+  line-height: 1.35;
 }
 .checkItem.done {
   color: #ece7dc;
 }
+.goldCheck {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1.5px solid #55716c;
+  background: transparent;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.goldCheck.checked {
+  border-color: var(--gold);
+  background: rgba(217, 197, 156, 0.16);
+}
 .adminTabs {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
   margin: 14px 0;
 }
 .adminTabs button {
-  flex: 1 1 110px;
+  min-width: 0;
+  padding: 8px 4px;
+  font-size: clamp(12px, 3.2vw, 14px);
+  white-space: nowrap;
+}
+.inviteActions {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.inviteActions .actionPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.inviteActions button {
+  margin: 0;
+  width: 100%;
+}
+.invitePreview {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #10201f;
+  border: 1px solid rgba(217, 197, 156, 0.18);
+  margin-bottom: 12px;
+}
+.invitePreviewMsg {
+  white-space: pre-line;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #dce5e2;
+  padding: 2px 2px 4px;
+}
+.invitePreviewMsg strong {
+  color: var(--gold);
+}
+.previewBtn {
+  width: 100%;
+  margin: 0;
+  background: #172e2b;
+  border-color: rgba(217, 197, 156, 0.4);
+  color: var(--gold);
+}
+.inviteFoot {
+  margin: 0 0 10px;
+  color: #9eb3ad;
+  line-height: 1.4;
+}
+.linkReveal {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.linkReveal summary {
+  font-size: 0.85rem;
+  color: var(--gold);
+  cursor: pointer;
+  padding: 4px 0;
+}
+.memberHead {
+  margin: 14px 0 6px;
+}
+.memberList {
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: rgba(15, 29, 28, 0.55);
+  border: 1px solid rgba(217, 197, 156, 0.12);
 }
 .statusPill {
   display: inline-block;
@@ -1817,30 +1861,10 @@ dialog::backdrop {
   font-size: clamp(1.7rem, 6vw, 2.6rem);
   margin: 0.25rem 0;
 }
-.trialHead p,
-.room small {
+.trialHead p {
   font-size: 0.89rem;
   color: #c0d2cd;
   margin: 0.3rem 0;
-}
-.room small {
-  display: block;
-  margin-bottom: 8px;
-}
-.room .eyebrow {
-  font-size: 0.74rem;
-}
-.room .row {
-  flex-wrap: nowrap;
-}
-.room.Spot {
-  background: linear-gradient(120deg, #382428, #201b21);
-}
-.room.Breakfast {
-  background: linear-gradient(120deg, #383123, #231f1c);
-}
-.room.TraitorTile {
-  background: linear-gradient(120deg, #243440, #141f2c);
 }
 .engraving {
   width: 48px;
@@ -1948,9 +1972,6 @@ dialog::backdrop {
 
 .trialRecord {
   grid-template-columns: 1fr 1fr;
-}
-.room details {
-  overflow-wrap: anywhere;
 }
 .finish button {
   margin: 4px;
@@ -3152,23 +3173,24 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 
 /* Daily games */
 .playingTrial footer, .playingTrial .accountDrawer { display:none; }
-.rooms .room.playable {
-  position:relative;
-  display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
-  gap:4px 12px;
-  align-items:center;
-  padding:12px 14px;
-}
-.rooms .playable .row { display:flex; justify-content:start; gap:8px; }
-.rooms .playable .engraving { width:30px; height:30px; order:-1; }
-.rooms .playable h3 { font-size:20px; margin:0; }
-.rooms .playable .eyebrow { display:none; }
-.rooms .playable p, .rooms .playable > small { grid-column:1; font-size:14px; margin:0; line-height:1.3; }
-.rooms .playable > small { color:#c5d5d0; font-size:12px; }
-.rooms .playable .primary { grid-column:2; grid-row:1/4; padding:8px 12px; width:auto; position:static; }
-.rooms .playable .primary::after { content:""; position:absolute; inset:0; }
-.rooms .playable:focus-within { outline:2px solid var(--gold); }
+.trialHead {text-align:center;border:0;margin:8px 0}
+.trialChoices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 auto 16px;max-width:660px}
+.trialChoice {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;text-align:center;width:100%;height:100%;min-height:112px;min-width:0;margin:0;padding:12px 5px;border:1px solid var(--line);border-radius:12px;background:#102421;color:#ece7dc;font-size:clamp(.92rem,3.6vw,1.1rem);cursor:pointer}
+.trialChoice .engraving {width:34px;height:34px}
+.trialChoice strong {font-weight:650;color:#ece7dc}
+.trialChoice small {color:var(--gold);font-size:.85rem}
+.trialChoice:hover,.trialChoice:focus-visible {border-color:var(--gold);background:#1a3530}
+.trialChoices .sealedTrial {margin:0;padding:0;border:none;min-width:0}
+.sealedTrial[open] {grid-column:1/-1;overflow-wrap:anywhere}
+.sealedTrial[open] summary {height:auto;margin-bottom:10px}
+.sealedTrial summary::-webkit-details-marker {display:none}
+.trialWeek h2 {margin:0;text-align:center}
+.trialWeek p {margin:0;background:#1c3532;padding:10px;border-radius:9px;font-size:.92rem}
+.trialWeek p strong,.cabinet summary strong {color:var(--gold)}
+.cabinet summary strong {display:block;margin:6px 0;font-size:.95rem}
+.myTrials .row {padding:6px 0}
+body > header.updateReady {position:sticky;transform:none;flex-wrap:wrap;row-gap:2px}
+.updateReady > [role=status] {width:100%;text-align:center;font:600 .875rem/1.4 Figtree,sans-serif;color:var(--gold)}
 .gamePeriods { display:flex; gap:4px; margin:16px 0 8px; }
 .gamePeriods button { flex:1; padding:6px 2px; }
 .gamePeriods [aria-pressed=true] { background:var(--gold); color:#102421; }
@@ -3178,9 +3200,6 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .wordSlots i { display:grid; place-items:center; width:34px; height:36px; border:1px solid #91ab9f; border-radius:5px; background:#0b1918; font:bold 20px var(--title); text-transform:uppercase; }
 #puzzle:focus-within .wordSlots i { border-color:var(--gold); }
 @media(max-width:600px) {
-  .rooms {gap:7px;}
-  .rooms .room.playable {padding:9px 11px;}
-  .rooms .room.playable h3 {font-size:18px;}
   .trialHead h1 {font-size:26px;}
   .trialHead p {font-size:14px;}
 }
@@ -3305,8 +3324,15 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .demoScroll {overflow:auto;min-height:0;overscroll-behavior:contain}
 .demoScroll strong,.demoStage small {color:var(--gold);font-size:.875rem}
 .demoScroll p {font-size:1rem;line-height:1.4;margin:5px 0 10px}
-.demoScroll [role=status] {min-height:7.8rem}
-.demoScroll details {padding:0;margin:0;border:0;border-top:1px solid var(--line);background:none}
+.demoScroll [role=status] {min-height:6.4rem}
+.demoScroll details {padding:0;margin:0;border:0;background:none}
+.demoProgress {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px;margin:0 0 6px}
+.demoProgress i {display:block;height:4px;background:var(--gold);border-radius:4px;transform-origin:left}
+.demoProgress span {background:#38514c;border-radius:4px;overflow:hidden}
+.demoStage.canPause {cursor:pointer}
+.demoStage.paused .demoPop {animation:none}
+.demoTools button[hidden] {display:none}
+.demoTools button {font-size:.92rem}
 .demoScroll summary {font-weight:600;color:var(--gold);padding:11px 2px;cursor:pointer}
 .demoTools {margin:5px 0}
 .demoTools button {flex:1}
@@ -3350,4 +3376,11 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
  #guide .storyGames .gamePreview button {padding-block:2px}
  #guide .storyGames .exampleBody p {font-size:.875rem;line-height:1.25}
  #guide .storyGames .guideHint {font-size:.8125rem;line-height:1.25}
+}
+
+@media(max-height:610px) {
+ .trialHead {margin:0;padding:4px 0}
+ .trialChoices {gap:6px}
+ .trialChoice {min-height:88px;padding:6px 3px;gap:3px}
+ .trialChoice .engraving {width:26px;height:26px}
 }
