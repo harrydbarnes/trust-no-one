@@ -643,10 +643,15 @@ function join() {
         ? `<p>Episode ${esc(upcoming.id)} locks in <strong>${formatLockCountdown(lock(upcoming))}</strong>.</p>`
         : "";
     if (isHostFlow) preloadInviteImage();
+    const avatarPrompt = `<div class="avatarPromptCard">
+        <div class="avatarPromptLeft">${avatarBadgeHtml(s.id, s.avatars?.[s.id])}<div><strong>Your look in the league</strong><small>Optional · pick a crest or photo</small></div></div>
+        ${btn("editAvatar", "Choose", "quiet avatarPromptBtn")}
+      </div>`;
     return (
       hero(esc(justJoined.leagueName), "You’re in!", true) +
       `<div class="join">${panel(
         recoveryBox + guidance + btn("enterGame", nextAction, "primary") +
+        avatarPrompt +
         (isHostFlow ? `<div class="stack">${btn("share", "Share invitation")}${btn("copy", "Copy invite link", "quiet")}</div>` : "")
       )}</div>`
     );
@@ -6780,6 +6785,7 @@ function openAvatarDialog() {
     }
   }
   let pendingPhoto = "";
+  let confirmingPhoto = false;
   const d = document.createElement("dialog");
   d.id = "avatarDialog";
   d.className = "avatarDialog";
@@ -6787,6 +6793,15 @@ function openAvatarDialog() {
   d.setAttribute("aria-label", "Choose your avatar");
 
   const paintDialog = () => {
+    if (confirmingPhoto) {
+      d.innerHTML =
+        `<div class="dialogHead"><h3>Save this photo permanently?</h3><button type="button" class="quiet" data-av="cancelConfirm">Back</button></div>` +
+        `<div class="avatarPreviewWrap avatarConfirmPreview">${avatarBadgeHtml(s.id, draftVal)}<small>${esc(cap(s.id))}</small></div>` +
+        `<p class="avatarConfirmText">You can only save a photo <strong>once</strong>. After saving, you won’t be able to upload or take a different photo later.</p>` +
+        `<p class="avatarPhotoNote avatarConfirmSub">You can still switch to any Traitors crest or colour anytime.</p>` +
+        `<div class="avatarFooter"><button type="button" class="quiet" data-av="cancelConfirm">Go back</button><button type="button" class="primary" data-av="confirmSave">Yes, save photo</button></div>`;
+      return;
+    }
     const isPhoto = draftVal.startsWith("data:image/");
     d.innerHTML =
       `<div class="dialogHead"><h3>Choose your avatar</h3><button type="button" class="quiet" data-av="close">Close</button></div>` +
@@ -6827,6 +6842,11 @@ function openAvatarDialog() {
     if (!t) return;
     const act = t.dataset.av || "";
     if (act === "close") return d.close();
+    if (act === "cancelConfirm") {
+      confirmingPhoto = false;
+      paintDialog();
+      return;
+    }
     if (act.startsWith("crest:")) {
       selectedCrest = act.slice(6);
       draftVal = selectedCrest ? `crest:${selectedCrest}:${selectedTint}` : "";
@@ -6859,10 +6879,15 @@ function openAvatarDialog() {
       inp.click();
       return;
     }
-    if (act === "save") {
+    if (act === "save" || act === "confirmSave") {
       const isNewPhoto = draftVal.startsWith("data:image/") && draftVal !== current;
       if (isNewPhoto && s.avatarPhotoLocked) {
         return toast("Photo can only be uploaded once.");
+      }
+      if (isNewPhoto && act === "save") {
+        confirmingPhoto = true;
+        paintDialog();
+        return;
       }
       const saveBtn = t as HTMLButtonElement;
       saveBtn.disabled = true;
@@ -6878,7 +6903,7 @@ function openAvatarDialog() {
         toast(isNewPhoto ? "Photo avatar saved." : "Avatar updated.");
       } catch (err: any) {
         saveBtn.disabled = false;
-        saveBtn.textContent = "Save avatar";
+        saveBtn.textContent = isNewPhoto ? "Yes, save photo" : "Save avatar";
         toast(err?.message || "Could not save avatar.");
       }
     }
