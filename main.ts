@@ -1872,16 +1872,17 @@ function seal() {
   const exits = r ? [...r.ban, ...r.kill, ...r.departed] : [];
   const hasChallenge = r ? exits.length > 0 : !!cloud?.challenge();
   const sinceLock = now() - lock(curEp);
+  const airing = !hasChallenge && !demo && sinceLock < 3600000;
   const sealTitle = hasChallenge
     ? `Episode ${curEp.id} results are in`
-    : sinceLock < 5400000
+    : airing
       ? `Episode ${curEp.id} is airing now`
       : `Episode ${curEp.id} results pending`;
   const sealSub = hasChallenge
-    ? "Break the seal after watching to see your score and unlock the next episode. Daily games are spoiler-free."
-    : sinceLock < 5400000
-      ? "Enjoy the episode! Break the seal once you’ve finished watching. Daily games are spoiler-free."
-      : `Waiting for the game admin to publish Episode ${curEp.id}’s official results. Break the seal once you’ve watched to unlock the next round. Daily games are spoiler-free.`;
+    ? "Hold below once you’ve finished watching to see your score and unlock the next episode. Daily games are spoiler-free."
+    : airing
+      ? "Enjoy the episode! You can unlock results and the next round once it finishes. Daily games are spoiler-free."
+      : `The game is currently updating with Episode ${curEp.id}’s official results. Already watched? Unlock now to start your next episode’s picks while you wait. Daily games are spoiler-free.`;
   const hint =
     demo && exits.length
       ? '<p class="rehearsalHint">Rehearsal hint: ' +
@@ -1916,7 +1917,7 @@ function seal() {
   return (
     '<div class="sealed">' +
     panel(`<div class="envelope"><div class="seal">♜</div></div><h1>${esc(sealTitle)}</h1><p>${sealSub}</p>${chipTease}${hint}
- ${hasChallenge && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left (first name works)", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}${catchUpOffer}`) +
+ ${airing ? "" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}${catchUpOffer}`) +
     (canRevealAll() ? btn("catchup", "I’m fully caught up") : "") +
     (closedGames() ? "" : btn("Games", "Play daily games")) +
     "</div>"
