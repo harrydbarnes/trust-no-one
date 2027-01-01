@@ -3277,6 +3277,18 @@ async function wiki(results: boolean) {
 }
 let signedOut = false;
 let lastPage = "";
+function fitTileBoard() {
+  const board = app.querySelector<HTMLElement>(".trialTraitorTile");
+  if (!board) return;
+  const nav = app.querySelector<HTMLElement>("nav.primaryNav");
+  const bottom = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0;
+  const top = board.getBoundingClientRect().top + scrollY;
+  board.style.setProperty("--tile-inset", (top + bottom + 8) + "px");
+  const rows = board.querySelector<HTMLElement>(".guesses")!;
+  rows.scrollTop = rows.scrollHeight;
+}
+window.addEventListener("resize", fitTileBoard);
+
 function render() {
   // Retired practice results may still arrive from storage or other leagues.
   s.games = (s.games || []).filter(g =>
@@ -3304,6 +3316,7 @@ function render() {
       const h = pNav.offsetHeight;
       if (h > 0)
         document.documentElement.style.setProperty("--nav-h", h + "px");
+      fitTileBoard();
     });
   }
   if (page === "League" && !sealed()) wireChart();
@@ -4603,7 +4616,7 @@ async function action(a: string) {
     const text = rooms!.dailyText(s.games, s.id, date);
     if (navigator.share)
       try {
-        await navigator.share({ text });
+        await navigator.share({ title: "Daily Castle Trials", text });
         return;
       } catch (err: any) {
         if (err.name === "AbortError") return;

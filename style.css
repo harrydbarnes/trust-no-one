@@ -3575,24 +3575,16 @@ main nav.primaryNav .navIndicator {
   scrollbar-width:thin;
 }
 .trialTraitorTile .guesses .letter {
-  font-size:clamp(17px,2.6vh,23px);
-  line-height:1.2;
   width:clamp(34px,5.6vh,48px);
-  padding-block:clamp(2px,.75vh,8px);
-  margin-block:2px;
-}
-.trialTraitorTile .letterKeys {width:100%;max-width:580px;margin:0 auto}
-.trialTraitorTile #puzzle {margin:8px 0}
-@media(max-height:650px) {
-  .trialTraitorTile .guesses .letter {padding-block:2px;margin-block:1px}
-  .trialTraitorTile #puzzle {margin:4px 0}
-}
-.trialTraitorTile .guesses .letter {
-  box-sizing:border-box;
   font-size:clamp(17px,2.25vh,22px);
   line-height:1.1;
   padding-block:clamp(1px,calc(4vh - 28px),7px);
   margin-block:1px;
+}
+.trialTraitorTile .letterKeys {width:100%;max-width:580px;margin:0 auto}
+.trialTraitorTile #puzzle {margin:8px 0}
+@media(max-height:650px) {
+  .trialTraitorTile #puzzle {margin:4px 0}
 }
 @media(max-height:700px) {
   .trialTraitorTile {min-height:400px;padding-block:6px}

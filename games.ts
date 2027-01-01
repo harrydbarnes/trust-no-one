@@ -161,12 +161,14 @@ export function squares(points?: number) {
 }
 const publicSite = "https://harrydbarnes.github.io/trust-no-one/";
 export function dailyText(rows: any[], user: string, d: string) {
+  const result = dailyResult(rows, user, d);
   return [
-    "🏰 Trust No One · Castle Trials",
-    ...shareLines(rows, user, d, true),
-    "Reckon you can beat me?",
-    publicSite,
-  ].join("\n");
+    `🏰 Daily Castle Trials · ${result.date}`,
+    `${result.total}/40 · #${result.rank} today · ${result.streak}-day streak`,
+    ...result.games.map(({ name, points }) =>
+      `${name} · ${points ?? "–"}/10\n${squares(points)}`),
+    "Reckon you can beat me?\n" + publicSite + "trials/",
+  ].join("\n\n");
 }
 export function shareLines(
   rows: any[],
@@ -630,7 +632,7 @@ export function games(
       "<p>" +
       remaining(8 - x.guesses.length, "try") +
       " · One false colour per wrong guess.</p>" +
-      '<div class="guesses">' +
+      '<div class="guesses" tabindex="0" role="region" aria-label="Previous guesses">' +
       x.guesses.map((w: string, i: number) => hints(w, i)).join("") +
       "</div>" +
       '<form id="puzzle"><input aria-label="Your word" readonly inputmode="none" name="word" maxlength="5" autocomplete="off"><div aria-hidden="true" class="wordSlots"><i></i><i></i><i></i><i></i><i></i></div></form>' +

@@ -1031,10 +1031,10 @@ test("daily text distinguishes missing scores from zero without sharing invites 
     {date, game: "TraitorTile", id: "a", points: 7, code: "SECRET", answer: "cloak"},
     {date, game: "Spot", id: "a", points: 0},
   ], "a", date);
-  assert.ok(text.includes("Traitor Tile · 🟩🟩🟩🟨⬛ 7/10"));
-  assert.ok(text.includes("Breakfast Tables · ⬜⬜⬜⬜⬜ –/10"));
-  assert.ok(text.includes("Spot the Traitor · ⬛⬛⬛⬛⬛ 0/10"));
-  assert.ok(text.endsWith("https://harrydbarnes.github.io/trust-no-one/"));
+  assert.ok(text.includes("Traitor Tile · 7/10\n🟩🟩🟩🟨⬛"));
+  assert.ok(text.includes("Breakfast Tables · –/10\n⬜⬜⬜⬜⬜"));
+  assert.ok(text.includes("Spot the Traitor · 0/10\n⬛⬛⬛⬛⬛"));
+  assert.ok(text.endsWith("https://harrydbarnes.github.io/trust-no-one/trials/"));
   assert.doesNotMatch(text, /SECRET|cloak|invite/i);
 });
 test("series combines the short opening week and each subsequent best five", () => {
