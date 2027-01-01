@@ -3433,8 +3433,6 @@ body > header.updateReady {
 }
 .leagueHeading .quiet {
   padding-inline: 6px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 .shareGrid {
   display: grid;
