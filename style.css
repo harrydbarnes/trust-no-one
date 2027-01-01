@@ -3771,6 +3771,57 @@ main nav.primaryNav .navIndicator {
   font-weight: 400;
   color: inherit;
 }
+.twistGrid .twistItem .choices.choicesStack {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.twistGrid .twistItem .choices.choicesStack button {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  text-align: center;
+}
+.reviewTwistBlock {
+  padding: 10px 0;
+}
+.reviewTwistHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.reviewTwistHead button {
+  min-height: 36px;
+  padding: 4px 10px;
+}
+.reviewTwistList {
+  display: grid;
+  gap: 6px;
+}
+.reviewTwistRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.reviewTwistRow span {
+  color: #a9bdb7;
+}
+.reviewTwistRow strong {
+  color: var(--gold);
+  font-weight: 500;
+  text-align: right;
+}
+.reviewTwistRow strong.muted {
+  color: #6f8680;
+  font-weight: 400;
+}
 
 .avatarDialog input[type="file"] {
   display: none !important;

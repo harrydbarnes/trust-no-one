@@ -5353,35 +5353,66 @@ app.addEventListener("submit", (ev) => {
 });
 let suppressNextCastClick = false;
 let portraitHoldTimer: number | undefined;
+let portraitHold: { x: number; y: number; name: string; src: string; fired: boolean } | null = null;
 function openPortraitZoom(name: string, src: string) {
+  if (document.querySelector("dialog.portraitZoom")) return;
   const d = document.createElement("dialog");
   d.className = "portraitZoom";
   d.setAttribute("aria-label", name);
   d.innerHTML = `<img src="${esc(src)}" alt="${esc(name)}"><p><strong>${esc(name)}</strong><br><small>Tap anywhere to close</small></p>`;
-  d.addEventListener("click", () => d.close());
+  const openedAt = performance.now();
+  d.addEventListener("click", () => {
+    if (performance.now() - openedAt < 250) return;
+    d.close();
+  });
   d.addEventListener("close", () => d.remove());
   document.body.append(d);
-  d.showModal();
+  if (typeof d.showModal === "function") d.showModal();
+  else d.setAttribute("open", "");
+}
+function firePortraitZoom(name: string, src: string) {
+  clearTimeout(portraitHoldTimer);
+  if (portraitHold) portraitHold.fired = true;
+  suppressNextCastClick = true;
+  openPortraitZoom(name, src);
 }
 app.addEventListener("pointerdown", (ev) => {
+  if (ev.pointerType === "mouse" && ev.button !== 0) return;
+  suppressNextCastClick = false;
   const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
   if (!tile) return;
   const img = tile.querySelector<HTMLImageElement>(".castPhoto");
   const name = tile.dataset.origPick || tile.dataset.offerPick || "";
   if (!img || !name) return;
   clearTimeout(portraitHoldTimer);
+  portraitHold = { x: ev.clientX, y: ev.clientY, name, src: img.src, fired: false };
   portraitHoldTimer = window.setTimeout(() => {
-    suppressNextCastClick = true;
-    openPortraitZoom(name, img.src);
-  }, 420);
+    if (portraitHold && !portraitHold.fired) {
+      firePortraitZoom(portraitHold.name, portraitHold.src);
+    }
+  }, 380);
 });
-app.addEventListener("pointerup", () => clearTimeout(portraitHoldTimer));
-app.addEventListener("pointercancel", () => clearTimeout(portraitHoldTimer));
-app.addEventListener("pointermove", () => clearTimeout(portraitHoldTimer));
-app.addEventListener("contextmenu", (ev) => {
-  if ((ev.target as HTMLElement).closest(".castTile.hasPhoto")) {
-    ev.preventDefault();
+app.addEventListener("pointerup", () => {
+  clearTimeout(portraitHoldTimer);
+  portraitHold = null;
+});
+app.addEventListener("pointercancel", () => {
+  clearTimeout(portraitHoldTimer);
+});
+app.addEventListener("pointermove", (ev) => {
+  if (!portraitHold) return;
+  if (Math.hypot(ev.clientX - portraitHold.x, ev.clientY - portraitHold.y) > 12) {
+    clearTimeout(portraitHoldTimer);
+    portraitHold = null;
   }
+});
+app.addEventListener("contextmenu", (ev) => {
+  const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
+  if (!tile) return;
+  ev.preventDefault();
+  const img = tile.querySelector<HTMLImageElement>(".castPhoto");
+  const name = tile.dataset.origPick || tile.dataset.offerPick || "";
+  if (img && name) firePortraitZoom(name, img.src);
 });
 app.addEventListener("dblclick", (ev) => {
   const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
@@ -5511,6 +5542,10 @@ app.addEventListener("click", (ev) => {
   if (targetBtn.dataset.origPick) {
     const f = targetBtn.closest<HTMLFormElement>("#picks");
     if (!f) return;
+    if (suppressNextCastClick) {
+      suppressNextCastClick = false;
+      return;
+    }
     const maxN = +(f.querySelector<HTMLInputElement>('input[name="count"]')?.value || 3);
     const active = targetBtn.classList.contains("active");
     if (!active) {
@@ -5531,10 +5566,6 @@ app.addEventListener("click", (ev) => {
           return;
         }
       }
-    }
-    if (suppressNextCastClick) {
-      suppressNextCastClick = false;
-      return;
     }
     targetBtn.classList.toggle("active", !active);
     targetBtn.setAttribute("aria-pressed", String(!active));
@@ -5630,17 +5661,25 @@ function updateReviewPanel(f: HTMLFormElement) {
     );
   }
   if (f.querySelector(".twistGrid")) {
-    const twistSummary = twistList
+    const twistRows = twistList
       .map((t) => {
-        const val =
+        const raw =
           t.key === "earlyRemoval"
-            ? earlyRemovalLabel(d[t.key]) || "—"
-            : d[t.key] || "—";
-        return `${t.short}: ${val}`;
+            ? earlyRemovalLabel(d[t.key]) || ""
+            : d[t.key] || "";
+        return (
+          `<div class="reviewTwistRow">` +
+          `<span>${esc(t.short)}</span>` +
+          `<strong${raw ? "" : ' class="muted"'}>${esc(raw || "—")}</strong>` +
+          `</div>`
+        );
       })
-      .join(" · ");
+      .join("");
     sections.push(
-      `<div class="row line"><span>Series twists</span><small>${esc(twistSummary)}</small> <button type="button" class="quiet" data-review-target="twists">Edit</button></div>`,
+      `<div class="line reviewTwistBlock">` +
+        `<div class="reviewTwistHead"><span>Series twists</span><button type="button" class="quiet" data-review-target="twists">Edit</button></div>` +
+        `<div class="reviewTwistList">${twistRows}</div>` +
+        `</div>`,
     );
   }
   const epBits = [
@@ -6034,9 +6073,14 @@ function grids() {
       el.classList.add("hiddenSelect");
       el.setAttribute("aria-hidden", "true");
       const isChip = el.name === "chip";
+      const isStack = el.name === "earlyRemoval";
       const open = new Set([...el.options].map((o) => o.value).filter(Boolean));
       const box = document.createElement("div");
-      box.className = isChip ? "choices chipsList" : "choices";
+      box.className = isChip
+        ? "choices chipsList"
+        : isStack
+          ? "choices choicesStack"
+          : "choices";
       box.setAttribute("role", "group");
       box.setAttribute(
         "aria-label",
