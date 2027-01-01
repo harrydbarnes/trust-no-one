@@ -4057,3 +4057,24 @@ body.inviteFullscreen #castle iframe {
     padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+.memberList .row.line {
+  margin: 0;
+  padding: 11px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.memberList .row.line > span:first-child {
+  display: inline-flex;
+  align-items: center;
+}
+.memberList .row.line > span:first-child small {
+  margin-left: 5px;
+}
+.memberList .pill {
+  min-width: 68px;
+  text-align: left;
+  flex-shrink: 0;
+}
