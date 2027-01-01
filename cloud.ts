@@ -662,6 +662,12 @@ export async function load(target: any, onHistoryReady?: () => void) {
       ? leagueDoc?.honourCatchUp
       : cfg?.honourCatchUp),
     approvals,
+    avatars: Object.fromEntries(
+      Object.entries(members)
+        .filter(([, m]: any) => typeof m.avatar === "string" && m.avatar)
+        .map(([k, m]: any) => [k, m.avatar as string]),
+    ),
+    avatarPhotoLocked: !!members[id]?.avatarPhotoLocked,
     players: Object.keys(members).filter((i) => members[i].uid !== null),
     late: Object.keys(members).filter(
       (i) =>
@@ -863,6 +869,17 @@ export const setCatchUpApproval = (
 
 export const seen = (id: string, n: number, leagueId = "") =>
   updateDoc(ref(scope(leagueId, "players/" + id)), { seen: n });
+
+export const saveAvatar = (
+  id: string,
+  avatar: string,
+  lockPhoto = false,
+  leagueId = "",
+) =>
+  updateDoc(
+    ref(scope(leagueId, "players/" + id)),
+    lockPhoto ? { avatar, avatarPhotoLocked: true } : { avatar },
+  );
 
 export const put = (path: string, data: any) => setDoc(ref(path), data);
 

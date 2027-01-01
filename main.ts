@@ -100,6 +100,8 @@ type State = {
   chipRefreshEps: number[];
   honourCatchUp: boolean;
   approvals: Record<string, Record<string, boolean>>;
+  avatars: Record<string, string>;
+  avatarPhotoLocked: boolean;
   players: string[];
   late: string[];
   ps: Record<string, Record<string, PickRow>>;
@@ -138,6 +140,8 @@ const blank = (): State => ({
   chipRefreshEps: [...DEFAULT_CHIP_REFRESH_EPS],
   honourCatchUp: false,
   approvals: {},
+  avatars: {},
+  avatarPhotoLocked: false,
   players: [],
   late: [],
   ps: {},
@@ -292,10 +296,38 @@ const sel = (
 const panel = (body: string) => '<section class="panel">' + body + "</section>";
 const hero = (label: string, title: string, compact = true) =>
   `<div class="hero ${compact ? "compact" : ""}"><div class="eyebrow">${label}</div><h1>${title}</h1></div>`;
+const AVATAR_CRESTS: { id: string; label: string; svg: string }[] = [
+  { id: "cloak", label: "Cloak", svg: '<path d="M12 3c-3.5 2-6 6-7 16h14C18 9 15.5 5 12 3zm0 4a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/>' },
+  { id: "owl", label: "Owl", svg: '<path d="M6 6l2 2h8l2-2v9a6 6 0 0 1-12 0V6zm3.5 5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm5 0a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM12 13l-1.2 2h2.4L12 13z"/>' },
+  { id: "dagger", label: "Dagger", svg: '<path d="M19 5l-7 7m0 0l-2-2m2 2l2 2m-2-2l-5 5-2 2 2-2 5-5m-6 1l4 4"/>' },
+  { id: "shield", label: "Shield", svg: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/>' },
+  { id: "chalice", label: "Chalice", svg: '<path d="M7 4h10v4a5 5 0 0 1-10 0V4zm5 9v6m-4 0h8"/>' },
+  { id: "lantern", label: "Lantern", svg: '<path d="M9 5h6m-5 0V3h4v2m-6 3h8l-1 10H9L8 8zm4 2v5"/>' },
+  { id: "seal", label: "Wax Seal", svg: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3.5"/>' },
+  { id: "stag", label: "Stag", svg: '<path d="M12 20v-6m0 0l-4-4V5m4 9l4-4V5M8 7L5 5m11 2l3-2"/>' },
+  { id: "tower", label: "Castle", svg: '<path d="M6 20V8h2v2h2V8h4v2h2V8h2v12H6zm4 0v-5h4v5"/>' },
+  { id: "crown", label: "Crown", svg: '<path d="M4 17l2-9 6 4 6-4 2 9H4z"/>' },
+  { id: "key", label: "Key", svg: '<circle cx="8.5" cy="12" r="3.5"/><path d="M12 12h8m-3 0v3m3-3v2"/>' },
+  { id: "raven", label: "Raven", svg: '<path d="M4 16c3-7 8-10 14-10l2 2-3 2c-1 5-5 8-10 9l-3-3z"/>' },
+];
+const AVATAR_TINTS = ["emerald", "wine", "midnight", "bronze", "slate"] as const;
+function avatarBadgeHtml(name: string, val?: string, extraClass = "") {
+  const cls = "badge" + (extraClass ? " " + extraClass : "");
+  if (val && /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(val)) {
+    return `<span class="${cls} badgePhoto"><img src="${val}" alt=""></span>`;
+  }
+  const m = val && val.match(/^crest:([a-z]+):([a-z]+)$/);
+  if (m) {
+    const crest = AVATAR_CRESTS.find((c) => c.id === m[1]);
+    const tint = (AVATAR_TINTS as readonly string[]).includes(m[2]) ? m[2] : "emerald";
+    if (crest) {
+      return `<span class="${cls} badgeCrest tint-${tint}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${crest.svg}</svg></span>`;
+    }
+  }
+  return `<span class="${cls}">${esc(name[0]?.toUpperCase())}</span>`;
+}
 const badge = (name: string) =>
-  '<span class="badge">' +
-  esc(name[0]?.toUpperCase()) +
-  "</span>" +
+  avatarBadgeHtml(name, s.avatars?.[name]) +
   esc(name.charAt(0).toUpperCase() + name.slice(1));
 const fmtUkShortTime = (ms: number) =>
   new Date(ms)
@@ -3548,6 +3580,7 @@ function draw() {
         "</div>"
       : "") +
     '<div class="chips">' +
+    btn("editAvatar", "Edit avatar", "quiet") +
     (!demo && cloud ? btn("flow:create1", "New league", "quiet") : "") +
     (!demo && getRecoveryCode(s.leagueId, s.id)
       ? btn("showRecovery", "Recovery code", "quiet")
@@ -4272,6 +4305,10 @@ async function action(a: string) {
   if (cmd === "copyRecovery") {
     await navigator.clipboard.writeText(v);
     return toast("Recovery code copied");
+  }
+  if (cmd === "editAvatar") {
+    openAvatarDialog();
+    return;
   }
   if (cmd === "showRecovery") {
     const saved = getRecoveryCode(s.leagueId, s.id);
@@ -6614,3 +6651,155 @@ run(async () => {
     throw e;
   }
 });
+
+function compressAvatarFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Unsupported image format."));
+      img.onload = () => {
+        const size = 96;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("Canvas unavailable."));
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        let out = canvas.toDataURL("image/webp", 0.72);
+        if (!out.startsWith("data:image/webp") || out.length > 14000) {
+          out = canvas.toDataURL("image/jpeg", 0.72);
+        }
+        if (out.length > 15500) {
+          out = canvas.toDataURL("image/jpeg", 0.52);
+        }
+        if (out.length > 15800) {
+          return reject(new Error("Photo is too large to save."));
+        }
+        resolve(out);
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function openAvatarDialog() {
+  const existing = document.getElementById("avatarDialog");
+  if (existing) existing.remove();
+  const current = s.avatars?.[s.id] || "";
+  let draftVal = current;
+  let selectedCrest = "";
+  let selectedTint: (typeof AVATAR_TINTS)[number] = "emerald";
+  const cm = current.match(/^crest:([a-z]+):([a-z]+)$/);
+  if (cm) {
+    selectedCrest = cm[1];
+    if ((AVATAR_TINTS as readonly string[]).includes(cm[2])) {
+      selectedTint = cm[2] as (typeof AVATAR_TINTS)[number];
+    }
+  }
+  let pendingPhoto = "";
+  const d = document.createElement("dialog");
+  d.id = "avatarDialog";
+  d.className = "avatarDialog";
+  d.setAttribute("closedby", "any");
+  d.setAttribute("aria-label", "Choose your avatar");
+
+  const paintDialog = () => {
+    const isPhoto = draftVal.startsWith("data:image/");
+    d.innerHTML =
+      `<div class="dialogHead"><h3>Choose your avatar</h3><button type="button" class="quiet" data-av="close">Close</button></div>` +
+      `<div class="avatarPreviewWrap">${avatarBadgeHtml(s.id, draftVal)}<small>${esc(cap(s.id))}</small></div>` +
+      `<div class="eyebrow">Traitors crest</div>` +
+      `<div class="crestGrid">` +
+      `<button type="button" class="crestBtn${!isPhoto && !selectedCrest ? " selected" : ""}" data-av="crest:"><span>${esc(s.id[0]?.toUpperCase())}</span><span>Initial</span></button>` +
+      AVATAR_CRESTS.map(
+        (c) =>
+          `<button type="button" class="crestBtn${!isPhoto && selectedCrest === c.id ? " selected" : ""}" data-av="crest:${c.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${c.svg}</svg><span>${esc(c.label)}</span></button>`,
+      ).join("") +
+      `</div>` +
+      `<div class="tintRow" role="group" aria-label="Crest colour">` +
+      AVATAR_TINTS.map(
+        (t) =>
+          `<button type="button" class="tintDot tint-${t}${!isPhoto && selectedTint === t ? " selected" : ""}" data-av="tint:${t}" aria-label="${t}"></button>`,
+      ).join("") +
+      `</div>` +
+      `<div class="avatarPhotoBox">` +
+      (!s.avatarPhotoLocked
+        ? `<input type="file" id="avatarFile" accept="image/*" hidden>` +
+          `<button type="button" class="quiet" data-av="pickPhoto">${pendingPhoto ? "Retake / choose another photo" : "Upload or take photo"}</button>` +
+          `<p class="avatarPhotoNote">Photos can be saved once (you can retake before saving). Crests can be changed anytime.</p>`
+        : `<p class="avatarPhotoNote">Photo already saved (one-time upload). You can still switch crests anytime.</p>`) +
+      `</div>` +
+      `<div class="avatarFooter"><button type="button" class="quiet" data-av="close">Cancel</button><button type="button" class="primary" data-av="save">Save avatar</button></div>`;
+  };
+
+  paintDialog();
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  d.addEventListener("click", async (ev) => {
+    const t = (ev.target as HTMLElement)?.closest("[data-av]") as HTMLElement | null;
+    if (!t) return;
+    const act = t.dataset.av || "";
+    if (act === "close") return d.close();
+    if (act.startsWith("crest:")) {
+      selectedCrest = act.slice(6);
+      draftVal = selectedCrest ? `crest:${selectedCrest}:${selectedTint}` : "";
+      paintDialog();
+      return;
+    }
+    if (act.startsWith("tint:")) {
+      selectedTint = act.slice(5) as (typeof AVATAR_TINTS)[number];
+      if (!selectedCrest) selectedCrest = "owl";
+      draftVal = `crest:${selectedCrest}:${selectedTint}`;
+      paintDialog();
+      return;
+    }
+    if (act === "pickPhoto") {
+      const inp = d.querySelector("#avatarFile") as HTMLInputElement | null;
+      if (!inp) return;
+      inp.onchange = async () => {
+        const f = inp.files?.[0];
+        if (!f) return;
+        try {
+          pendingPhoto = await compressAvatarFile(f);
+          draftVal = pendingPhoto;
+          paintDialog();
+        } catch (err: any) {
+          toast(err?.message || "Could not process photo.");
+        }
+      };
+      inp.click();
+      return;
+    }
+    if (act === "save") {
+      const isNewPhoto = draftVal.startsWith("data:image/") && draftVal !== current;
+      if (isNewPhoto && s.avatarPhotoLocked) {
+        return toast("Photo can only be uploaded once.");
+      }
+      const saveBtn = t as HTMLButtonElement;
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving…";
+      try {
+        if (!demo && cloud) {
+          await cloud.saveAvatar(s.id, draftVal, isNewPhoto, s.leagueId);
+        }
+        s.avatars = { ...(s.avatars || {}), [s.id]: draftVal };
+        if (isNewPhoto) s.avatarPhotoLocked = true;
+        d.close();
+        render();
+        toast(isNewPhoto ? "Photo avatar saved." : "Avatar updated.");
+      } catch (err: any) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save avatar";
+        toast(err?.message || "Could not save avatar.");
+      }
+    }
+  });
+  if (typeof d.showModal === "function") d.showModal();
+  else d.setAttribute("open", "");
+}

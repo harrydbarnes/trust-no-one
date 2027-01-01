@@ -3601,3 +3601,123 @@ main nav.primaryNav .navIndicator {
 }
 
 .row.line .badge, .memberList .badge, .activityHead .badge { margin-right: 10px; vertical-align: middle; }
+
+.badgePhoto {
+  padding: 0;
+  overflow: hidden;
+  border-color: rgba(217, 197, 156, 0.5);
+}
+.badgePhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.badgeCrest svg {
+  width: 20px;
+  height: 20px;
+  color: var(--gold);
+}
+.badgeCrest.tint-emerald { background: #1e3b36; border-color: #4f736b; }
+.badgeCrest.tint-wine { background: #4a1c24; border-color: #8f3a46; }
+.badgeCrest.tint-midnight { background: #1b283c; border-color: #4a6388; }
+.badgeCrest.tint-bronze { background: #3e2e1c; border-color: #8b6d46; }
+.badgeCrest.tint-slate { background: #262e30; border-color: #5b696d; }
+.avatarDialog {
+  max-width: 420px;
+  width: calc(100% - 28px);
+  background: #122321;
+  color: #ece7dc;
+  border: 1px solid #35544e;
+  border-radius: 16px;
+  padding: 18px;
+}
+.avatarDialog::backdrop {
+  background: rgba(5, 12, 11, 0.78);
+}
+.avatarPreviewWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.avatarPreviewWrap .badge {
+  width: 72px;
+  height: 72px;
+  font-size: 1.7rem;
+  margin: 0;
+}
+.avatarPreviewWrap .badgeCrest svg {
+  width: 38px;
+  height: 38px;
+}
+.crestGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+.crestBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: #172b29;
+  border: 1px solid #2c4743;
+  color: #ece7dc;
+  font-size: 0.72rem;
+}
+.crestBtn.selected {
+  border-color: var(--gold);
+  background: #213c38;
+}
+.crestBtn svg {
+  width: 22px;
+  height: 22px;
+  color: var(--gold);
+}
+.tintRow {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+.tintDot {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.tintDot.selected {
+  border-color: var(--gold);
+  transform: scale(1.1);
+}
+.tintDot.tint-emerald { background: #1e3b36; }
+.tintDot.tint-wine { background: #5a202a; }
+.tintDot.tint-midnight { background: #1f3049; }
+.tintDot.tint-bronze { background: #523b22; }
+.tintDot.tint-slate { background: #344043; }
+.avatarPhotoBox {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 12px;
+  margin-top: 10px;
+}
+.avatarPhotoNote {
+  font-size: 0.8rem;
+  color: #9eb0ac;
+  margin: 6px 0 0;
+  line-height: 1.4;
+}
+.avatarFooter {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+.avatarFooter button {
+  flex: 1;
+}
