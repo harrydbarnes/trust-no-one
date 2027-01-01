@@ -3493,7 +3493,7 @@ function draw() {
         btn("exit", "Exit") +
         "</div>"
       : "") +
-    '<nav class="primaryNav" aria-label="Primary">' +
+    '<nav class="primaryNav" aria-label="Primary"><span class="navIndicator" aria-hidden="true"></span>' +
     tabs
       .map(
         (t) =>
@@ -3537,8 +3537,57 @@ function draw() {
       : "") +
     btn("logout", "Sign out", "quiet") +
     "</div></details>";
+  syncNavIndicator();
   restoreForm();
   clockTick();
+}
+let prevNavIndicator: {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} | null = null;
+function syncNavIndicator() {
+  const nav = app.querySelector("nav.primaryNav") as HTMLElement | null;
+  const active = nav?.querySelector("button.active") as HTMLElement | null;
+  const ind = nav?.querySelector(".navIndicator") as HTMLElement | null;
+  if (!nav || !active || !ind) {
+    prevNavIndicator = null;
+    return;
+  }
+  const target = {
+    left: active.offsetLeft,
+    top: active.offsetTop,
+    width: active.offsetWidth,
+    height: active.offsetHeight,
+  };
+  nav.classList.add("sliding");
+  const prev = prevNavIndicator;
+  const moved =
+    prev &&
+    (Math.abs(prev.left - target.left) > 1 ||
+      Math.abs(prev.top - target.top) > 1 ||
+      Math.abs(prev.width - target.width) > 1);
+  if (moved) {
+    ind.style.transition = "none";
+    ind.style.width = prev.width + "px";
+    ind.style.height = prev.height + "px";
+    ind.style.transform = `translate3d(${prev.left}px, ${prev.top}px, 0)`;
+    ind.getBoundingClientRect();
+    ind.style.transition = "";
+    ind.style.width = target.width + "px";
+    ind.style.height = target.height + "px";
+    ind.style.transform = `translate3d(${target.left}px, ${target.top}px, 0)`;
+  } else {
+    ind.style.transition = "none";
+    ind.style.width = target.width + "px";
+    ind.style.height = target.height + "px";
+    ind.style.transform = `translate3d(${target.left}px, ${target.top}px, 0)`;
+    requestAnimationFrame(() => {
+      ind.style.transition = "";
+    });
+  }
+  prevNavIndicator = target;
 }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void monitor();

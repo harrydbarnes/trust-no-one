@@ -3454,3 +3454,32 @@ body > header.updateReady {position:sticky;transform:none;flex-wrap:wrap;row-gap
   line-height: 1.45;
   padding-left: 2px;
 }
+
+main nav.primaryNav button {
+  position: relative;
+  z-index: 1;
+}
+main nav.primaryNav.sliding button.active {
+  background: transparent;
+  border-color: transparent;
+}
+main nav.primaryNav .navIndicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 10px;
+  background: var(--btn);
+  border: 1px solid var(--edge);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, width, height;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  main nav.primaryNav .navIndicator {
+    transition: none;
+  }
+}
