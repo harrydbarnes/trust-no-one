@@ -1268,3 +1268,27 @@ test("old rehearsals keep progress and use official cast and opening rules", asy
   upgradeRehearsal(custom, defaults);
   assert.deepEqual(custom.cast, ["A","B"]);
 });
+
+import { newResults, sealPhase } from "./episodeStatus.ts";
+
+test("watching early doesn't consume a later episode reveal, even at zero points", () => {
+  const visit = { seen: 2, scored: ["1"], rank: 1, total: 0, openEp: "3" };
+  assert.deepEqual(newResults(visit, ["1"]), []);
+  assert.deepEqual(newResults(visit, ["1", "2"]), ["2"]);
+  assert.deepEqual(newResults({ ...visit, scored: ["1", "2"] }, ["1", "2"]), []);
+});
+
+test("catch-up supports out-of-order publication and older visit records", () => {
+  const old = { seen: 2, rank: 1, total: 10, openEp: "3" };
+  assert.deepEqual(newResults(old, ["1", "2", "3"]), ["3"]);
+  const early = { ...old, seen: 4, scored: ["1", "3"] };
+  assert.deepEqual(newResults(early, ["1", "2", "3", "4"]), ["2", "4"]);
+});
+
+test("a published check with no departures still opens the seal", () => {
+  assert.equal(sealPhase(false, 3599999), "airing");
+  assert.equal(sealPhase(false, 3600000), "pending");
+  assert.equal(sealPhase(true, 30000), "ready");
+  assert.equal(sealPhase(true, 3600001), "ready");
+  assert.equal(sealPhase(false, 0, true), "pending");
+});

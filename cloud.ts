@@ -626,6 +626,7 @@ export async function load(target: any, onHistoryReady?: () => void) {
   }
   let seen = members[id].seen;
   answers = [];
+  s.readyEpisode = "";
   const isSeriesAdmin = !!seriesAdmin;
   const isHost = isSeriesAdmin || !!hostDoc || leagueDoc?.hostUid === uid;
   const submitted: Record<string, string> = {};
@@ -722,8 +723,11 @@ export async function load(target: any, onHistoryReady?: () => void) {
         }
         s.ps[e.id] = ps;
       } else if (+e.id === seen + 1) {
-        if (lock(e) <= Date.now())
-          answers = (await read("checks/" + e.id))?.answers || [];
+        if (lock(e) <= Date.now()) {
+          const check = await read("checks/" + e.id);
+          if (check) s.readyEpisode = e.id;
+          answers = check?.answers || [];
+        }
         let p = await read(path + "/picks/" + id);
         if (p) {
           const h = await read(path + "/hidden/" + id);
@@ -967,9 +971,6 @@ export async function removePlayer(code: string, id: string, leagueId = "") {
 }
 
 let answers: string[] = [];
-export function challenge() {
-  return answers.length > 0;
-}
 export async function check(e: string, name: string) {
   return answers.includes(await digest(e + "|" + name));
 }
@@ -1006,7 +1007,9 @@ export function observe(
 ) {
   const today = day(Date.now());
   const leagueId: string = s.leagueId || "";
-  const next = [s.id, leagueId, s.seen, today, s.eps.length].join(":");
+  const upcoming = s.eps[s.seen];
+  const lockedId = upcoming && lock(upcoming) <= Date.now() ? upcoming.id : "";
+  const next = [s.id, leagueId, s.seen, today, s.eps.length, lockedId].join(":");
   if (signature === next) return;
   stops.forEach((stop) => stop());
   stops = [];
@@ -1075,6 +1078,15 @@ export function observe(
       offline,
     ),
   );
+  // Before unlock, watch only the public verification document. A published
+  // episode with no departures still has a document with an empty answers array.
+  if (lockedId) {
+    const checkPublished = compare(s.readyEpisode === lockedId);
+    stops.push(onSnapshot(ref("checks/" + lockedId), options, snapshot => {
+      if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites)
+        checkPublished(snapshot.exists());
+    }, offline));
+  }
   const watchedPaths = [
     "config/cast",
     "config/settings",

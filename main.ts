@@ -1,3 +1,4 @@
+import { newResults, sealPhase, type Visit } from "./episodeStatus";
 import { upgradeRehearsal, updateDraftFields } from "./rehearsal";
 import { showTutorial, type Trial } from "./tutorials";
 import { guideDeadline, guideDeck, fullRules } from "./guide";
@@ -91,6 +92,7 @@ type State = {
     name?: string;
   }>;
   submitted: Record<string, string>;
+  readyEpisode?: string;
   chipSubmitted: Record<string, string>;
   seen: number;
   code: string;
@@ -1245,26 +1247,25 @@ function catchUpPanel() {
     "</section>"
   );
 }
-let lastVisitCache = { key: "", html: "" };
+let lastVisitCache = { key: "", html: "", results: [] as string[] };
 function sinceLastVisit(points: number, rank: number, openEp: string) {
   const vk = `tno_visit_${demo ? "demo" : "live"}_${s.leagueId || "legacy"}_${s.id}`;
-  const sessionKey = `${vk}:${s.seen}:${openEp}`;
-  if (lastVisitCache.key === sessionKey) return lastVisitCache.html;
-  let prev: { seen: number; total: number; rank: number; openEp: string } | null =
-    null;
+  const scored = visible().filter(ep => s.rs[ep.id]).map(ep => ep.id);
+  const sessionKey = JSON.stringify([vk, s.seen, openEp, scored]);
+  if (lastVisitCache.key === sessionKey) return lastVisitCache;
+  let prev: Visit | null = null;
   try {
-    prev = JSON.parse(localStorage.getItem(vk) || "null");
+    prev = JSON.parse(lsGet(vk, "null"));
   } catch {}
-  const cur = { seen: s.seen, total: points, rank, openEp };
+  const cur = { seen: s.seen, scored, total: points, rank, openEp };
+  lsSet(vk, JSON.stringify(cur));
   if (!prev) {
-    try {
-      localStorage.setItem(vk, JSON.stringify(cur));
-    } catch {}
-    lastVisitCache = { key: sessionKey, html: "" };
-    return "";
+    lastVisitCache = { key: sessionKey, html: "", results: [] };
+    return lastVisitCache;
   }
+  const results = newResults(prev, scored);
   const notes: string[] = [];
-  if (s.seen > prev.seen) {
+  if (results.length) {
     const ptsDiff = points - prev.total;
     if (ptsDiff !== 0)
       notes.push(
@@ -1278,8 +1279,8 @@ function sinceLastVisit(points: number, rank: number, openEp: string) {
           : `Moved to <strong>#${rank}</strong>`,
       );
     }
-    const newlySeen = visible().filter((a) => +a.id > prev!.seen && +a.id <= s.seen);
-    const returnedChips = newlySeen
+    const newlyScored = visible().filter(a => results.includes(a.id));
+    const returnedChips = newlyScored
       .flatMap((a) => {
         const p = s.ps[a.id]?.[s.id];
         const activeIds = Object.keys(s.ps[a.id] || {});
@@ -1294,7 +1295,7 @@ function sinceLastVisit(points: number, rank: number, openEp: string) {
       notes.push(
         `Chip returned: <strong>${esc(returnedChips.join(", "))}</strong>`,
       );
-    const shieldWorked = newlySeen.some((a) =>
+    const shieldWorked = newlyScored.some((a) =>
       linesFor(s.id, a).some((l) => l.label === "Safe Passage did its job!"),
     );
     if (shieldWorked) notes.push("<strong>Safe Passage did its job!</strong>");
@@ -1302,33 +1303,26 @@ function sinceLastVisit(points: number, rank: number, openEp: string) {
   if (openEp && openEp !== prev.openEp) {
     notes.push(`Episode <strong>${esc(openEp)}</strong> predictions opened`);
   }
-  if (s.seen !== prev.seen || openEp !== prev.openEp || points !== prev.total) {
-    try {
-      localStorage.setItem(vk, JSON.stringify(cur));
-    } catch {}
-  }
-  const html = notes.length
+  const links = results.map(id => btn("replay:" + id, "Episode " + id + " recap", "quiet")).join("");
+  const html = notes.length || links
     ? panel(
-        `<div class="eyebrow">Since your last visit</div><p>${notes.join(" · ")}</p>`,
+        '<div class="eyebrow">Since your last visit</div>' +
+        (notes.length ? "<p>" + notes.join(" · ") + "</p>" : "") + links,
       )
     : "";
-  lastVisitCache = { key: sessionKey, html };
-  return html;
+  lastVisitCache = { key: sessionKey, html, results };
+  return lastVisitCache;
 }
 function homeStateHeading(
   e: Episode | undefined,
   old: any,
   d: any,
   castLen: number,
-  justGotResults = false,
+  justGotResults: boolean,
+  awaitingResults: boolean,
 ) {
   if (justGotResults) return "New results are in";
-  const latestLocked = [...s.eps].reverse().find((ep) => lock(ep) <= now());
-  if (latestLocked && !s.rs[latestLocked.id]) {
-    const sinceLock = now() - lock(latestLocked);
-    if (sinceLock < 5400000) return `Episode ${latestLocked.id} is airing now`;
-    return `Episode ${latestLocked.id} results pending`;
-  }
+  if (awaitingResults) return "Results pending";
   if (!e) {
     const seriesOver = visible().some((a) => a.final && !!s.rs[a.id]);
     if (seriesOver) return "Series finished";
@@ -1409,10 +1403,14 @@ function picks(isCatchUp = false) {
     " · " +
     esc(s.leagueName) +
     (hasResults ? " · #" + rank : "");
-  const sincePanel = sinceLastVisit(points, rank, e?.id || "");
-  const justGotResults =
-    sincePanel.includes("pts</strong> earned") ||
-    sincePanel.includes("Chip returned:");
+  const { html: sincePanel, results } = isCatchUp
+    ? { html: "", results: [] } : sinceLastVisit(points, rank, e?.id || "");
+  const justGotResults = results.length > 0;
+  const waiting = visible().filter(ep => !s.rs[ep.id]).map(ep => ep.id);
+  const episodes = justGotResults ? results : waiting;
+  const resultLabel = episodes.length
+    ? (episodes.length === 1 ? "Episode " : "Episodes ") + esc(episodes.join(", "))
+    : "";
   const peekPanel = homeStandingsPeek(allScores);
   const refreshText = formatRefreshEps(s.chipRefreshEps);
   const tagPanel = (label: string, keyName: string, html: string) =>
@@ -1424,8 +1422,8 @@ function picks(isCatchUp = false) {
     const seriesOver = visible().some((a) => a.final && !!s.rs[a.id]);
     return (
       hero(
-        welcomeLine,
-        homeStateHeading(undefined, null, null, 0, justGotResults),
+        resultLabel || welcomeLine,
+        homeStateHeading(undefined, null, null, 0, justGotResults, !!waiting.length),
       ) +
       freshnessBadge() +
       sincePanel +
@@ -1472,11 +1470,14 @@ function picks(isCatchUp = false) {
     e.id === "1"
       ? `Predict the starting Traitors and series twists before ${fmtUkShortTime(lock(e))} UK. Later episodes are much quicker.`
       : `Make your Episode ${e.id} predictions before ${fmtUkShortTime(lock(e))} UK.`;
+  const episodeLabel = isCatchUp
+    ? "Episode " + esc(e.id) + " · Catch-up"
+    : resultLabel || ("Episode " + esc(e.id) + (e.final ? " · Final" : ""));
   const picksHeader =
     `<section class="picksHeader">` +
     `<div class="picksMeta"><span>Welcome back, ${esc(cap(s.id))}</span><span class="picksLeague">${esc(s.leagueName)}${hasResults ? " · #" + rank : ""}</span></div>` +
-    `<div class="picksKicker">${isCatchUp ? `Episode ${esc(e.id)} · Catch-up` : e.final ? `Episode ${esc(e.id)} · Final` : `Episode ${esc(e.id)}`}</div>` +
-    `<h1>${isCatchUp ? "Catch-up picks" : homeStateHeading(e, old, d, cast.length, justGotResults)}</h1>` +
+    `<div class="picksKicker">${episodeLabel}</div>` +
+    `<h1>${isCatchUp ? "Catch-up picks" : homeStateHeading(e, old, d, cast.length, justGotResults, !!waiting.length)}</h1>` +
     `</section>`;
   return (
     picksHeader +
@@ -1878,19 +1879,16 @@ function seal() {
   const curEp = next();
   let r = s.rs[curEp.id];
   const exits = r ? [...r.ban, ...r.kill, ...r.departed] : [];
-  const hasChallenge = r ? exits.length > 0 : !!cloud?.challenge();
+  const published = !!r || s.readyEpisode === curEp.id;
   const sinceLock = now() - lock(curEp);
-  const airing = !hasChallenge && !demo && sinceLock < 3600000;
-  const sealTitle = hasChallenge
-    ? `Episode ${curEp.id} results are in`
+  const phase = sealPhase(published, sinceLock, demo);
+  const airing = phase === "airing";
+  const sealTitle = published ? "The results are in" : airing ? "Now airing" : "Awaiting results";
+  const sealSub = published
+    ? "Your score awaits behind the seal."
     : airing
-      ? `Episode ${curEp.id} is airing now`
-      : `Episode ${curEp.id} results pending`;
-  const sealSub = hasChallenge
-    ? "Hold below once you’ve finished watching to see your score and unlock the next episode. Daily games are spoiler-free."
-    : airing
-      ? "Enjoy the episode! You can unlock results and the next round once it finishes. Daily games are spoiler-free."
-      : `The game is currently updating with Episode ${curEp.id}’s official results. Already watched? Unlock now to start your next episode’s picks while you wait. Daily games are spoiler-free.`;
+      ? "Your predictions are sealed. Enjoy the episode. You can play the daily games without spoilers."
+      : "Already watched? You can open the seal now. Your score will follow when the results arrive.";
   const hint =
     demo && exits.length
       ? '<p class="rehearsalHint">Rehearsal hint: ' +
@@ -1907,7 +1905,7 @@ function seal() {
       : 0;
   const chipTease =
     chipsInPlay > 0
-      ? `<p class="chipTease">🗡️ ${chipsInPlay === 1 ? "A chip is" : `${chipsInPlay} chips are`} in play for Episode ${esc(curEp.id)}. Break the seal to see if ${chipsInPlay === 1 ? "it" : "one"} landed on you.</p>`
+      ? `<p class="chipTease">${chipsInPlay === 1 ? "One chip was" : `${chipsInPlay} chips were`} played. Was one meant for you?</p>`
       : "";
   const myPick = s.ps[curEp.id]?.[s.id];
   const eligibleCatchUp = canSubmitCatchUp(curEp);
@@ -1922,10 +1920,22 @@ function seal() {
       : myPick?.catchUp
         ? `<div class="catchUpOffer"><p><small>Catch-up picks sealed ✓ Break the seal after watching.</small></p></div>`
         : "";
+  const letter = `<div class="castleLetter" aria-hidden="true">
+    <span class="lakeMist"></span><span class="lanternGlow"></span>
+    <span class="paperInside"></span><span class="paperFlap"></span>
+    <span class="waxHalf"></span><span class="waxHalf rightHalf"></span>
+    <span class="sealRing"></span>
+  </div>`;
   return (
-    '<div class="sealed">' +
-    panel(`<div class="envelope"><div class="seal">♜</div></div><h1>${esc(sealTitle)}</h1><p>${sealSub}</p>${chipTease}${hint}
- ${airing ? "" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}${catchUpOffer}`) +
+    `<div class="sealed" data-phase="${phase}">
+      <section class="panel resultLetter">${letter}
+      <div class="letterCopy">
+        <div class="eyebrow">Episode ${esc(curEp.id)} · ${esc(s.leagueName)}</div>
+        <h1>${sealTitle}</h1>
+        <p>${sealSub}</p>${chipTease}${hint}
+        ${airing ? "" : '<button class="primary" id="hold" aria-describedby="holdHelp">Hold to break the seal</button><small id="holdHelp">Once you’ve watched, hold for one second.</small>'}
+        ${catchUpOffer}
+      </div></section>` +
     (canRevealAll() ? btn("catchup", "I’m fully caught up") : "") +
     (closedGames() ? "" : btn("Games", "Play daily games")) +
     "</div>"
@@ -5839,14 +5849,36 @@ app.addEventListener("change", (ev) => {
     }
   }
 });
-let holding: any;
+let holding: ReturnType<typeof setTimeout> | undefined;
+function cancelHold() {
+  clearTimeout(holding);
+  holding = undefined;
+  app.querySelector(".holdingSeal")?.classList.remove("holdingSeal");
+}
 function hold(ev: Event) {
-  if ((ev.target as HTMLElement).id === "hold" && !holding) {
-    holding = setTimeout(() => {
-      holding = null;
-      run(unlock);
-    }, 1000);
-  }
+  const target = ev.target as HTMLElement;
+  const button = app.querySelector<HTMLButtonElement>("#hold");
+  if (!button || busy || holding || !target.closest("#hold, .castleLetter")) return;
+  if (ev instanceof PointerEvent && (!ev.isPrimary || ev.button !== 0)) return;
+  ev.preventDefault();
+  const card = button.closest(".sealed")!;
+  const episode = next();
+  card.classList.add("holdingSeal");
+  holding = setTimeout(() => {
+    cancelHold();
+    if (!button.isConnected || document.hidden || busy || next() !== episode) return;
+    card.classList.add("breakingSeal");
+    sfx("seal");
+    void run(async () => {
+      try {
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+          await new Promise(resolve => setTimeout(resolve, 680));
+        if (button.isConnected && next() === episode) await unlock();
+      } finally {
+        card.classList.remove("breakingSeal");
+      }
+    });
+  }, 1000);
 }
 app.onpointerdown = hold;
 document.addEventListener("keydown", (e) => {
@@ -5885,16 +5917,18 @@ app.onkeydown = (e) => {
   if ([" ", "Enter"].includes(e.key) && !e.repeat) hold(e);
 };
 for (let event of ["pointerup", "pointercancel", "keyup", "blur"])
-  window.addEventListener(event, () => {
-    clearTimeout(holding);
-    holding = null;
-  });
+  window.addEventListener(event, cancelHold);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) cancelHold();
+});
 let today = day(now());
 setInterval(() => {
   if (document.hidden) return;
   clockTick();
   updateFreshnessDom();
-  if (!busy && s.id && !document.hidden) {
+  if (!busy && !holding && app.querySelector('.sealed[data-phase="airing"]') &&
+      next() && now() - lock(next()) >= 3600000) render();
+  if (!busy && !holding && s.id && !document.hidden) {
     if (incoming) {
       const old = s.games.filter((g) => g.date === today);
       const rows = incoming;
@@ -5942,6 +5976,7 @@ setInterval(() => {
   if (
     s.id &&
     !busy &&
+    !holding &&
     !justJoined &&
     (today !== day(now()) ||
       (!recap &&
