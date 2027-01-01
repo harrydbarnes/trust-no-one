@@ -552,10 +552,18 @@ export async function load(target: any, onHistoryReady?: () => void) {
       read("config/cast"),
       read("config/settings").catch(() => undefined),
       lid ? Promise.resolve(undefined) : read("config/private"),
-      read("admins/" + uid),
-      lid ? read("leagues/" + lid) : Promise.resolve(undefined),
+      read("admins/" + uid).catch(() => undefined),
       lid
-        ? read("leagues/" + lid + "/hosts/" + uid)
+        ? read("leagues/" + lid).catch((err) => {
+            if (err.code !== "permission-denied") throw err;
+            return undefined;
+          })
+        : Promise.resolve(undefined),
+      lid
+        ? read("leagues/" + lid + "/hosts/" + uid).catch((err) => {
+            if (err.code !== "permission-denied") throw err;
+            return undefined;
+          })
         : Promise.resolve(undefined),
       list(scope(lid, "catchup")).catch(() => ({} as Record<string, any>)),
     ]);

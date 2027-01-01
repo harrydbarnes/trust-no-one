@@ -4010,8 +4010,9 @@ body.inviteFullscreen #castle iframe {
   outline: none;
 }
 @media (hover: none) and (pointer: coarse) {
-  dialog .dialogHead button:focus-visible,
-  dialog header button:focus-visible {
+  button:focus-visible,
+  summary:focus-visible,
+  a:focus-visible {
     outline: none;
   }
 }
