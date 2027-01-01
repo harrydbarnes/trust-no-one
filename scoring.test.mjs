@@ -1245,3 +1245,26 @@ test("daily image data excludes invite details and distinguishes zero from unpla
   assert.deepEqual(r.games.map(g => g.points), [undefined, 7, 0, undefined]);
   assert.doesNotMatch(JSON.stringify(r), /PRIVATE|SECRET|other/);
 });
+
+test("old rehearsals keep progress and use official cast and opening rules", async () => {
+  const { upgradeRehearsal, updateDraftFields } = await import("./rehearsal.ts");
+  const cast = "Ada Bea Cal Dion Esme Finn Gus Hope Ivan Joy Kit Lou Max Nell Oscar Pip Quinn Ruby Sam Tess".split(" ");
+  const e = { id: "1", date: "2027-01-01", closed: false };
+  const pick = { original: ["Ada", "Bea"], last: [], offer: "Gus", ban: "Ada", kill: "Cal", chip: "Dagger" };
+  const state = { cast, eps: [e], ps: {1:{Ada:pick}}, rs:{}, games:[{points:9}] };
+  const defaults = [{ ...e, closed: true, noBan: true }];
+  upgradeRehearsal(state, defaults);
+  assert.equal(state.cast.length, 23);
+  assert.deepEqual(state.ps[1].Ada.original, ["Amiel", "Amiyna"]);
+  assert.deepEqual([pick.offer, pick.ban, pick.kill, pick.chip], ["Courtney", "", "", ""]);
+  assert.deepEqual(state.games, [{points:9}]);
+  const fields = { o0:"Ada", kill:"Bea", chip:"Dagger", offer:"Hope" };
+  updateDraftFields(fields, e, state.cast);
+  assert.deepEqual([fields.o0, fields.offer, fields.kill, fields.chip], ["Amiel","Curtis","",""]);
+  const played = { ...state, cast, rs:{1:{departed:["Ada"]}} };
+  upgradeRehearsal(played, defaults);
+  assert.deepEqual(played.rs[1].departed, ["Amiel"]);
+  const custom = { ...state, cast:["A","B"] };
+  upgradeRehearsal(custom, defaults);
+  assert.deepEqual(custom.cast, ["A","B"]);
+});

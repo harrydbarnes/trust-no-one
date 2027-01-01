@@ -1,3 +1,4 @@
+import { upgradeRehearsal, updateDraftFields } from "./rehearsal";
 import { showTutorial, type Trial } from "./tutorials";
 import { guideDeadline, guideDeck, fullRules } from "./guide";
 import {
@@ -109,7 +110,6 @@ type State = {
   games: any[];
   clock: number;
 };
-import { upgradeRehearsal, updateDraftFields } from "./rehearsal";
 const seed = ["01", "02", "06", "07", "08"].map((d, i) => ({
   date: "2027-01-" + d,
   id: String(i + 1),
@@ -3322,7 +3322,10 @@ function revealActiveGuess(root: HTMLElement) {
   if (row.bottom > box.bottom) rows.scrollTop += row.bottom - box.bottom + 3;
   else if (row.top < box.top) rows.scrollTop -= box.top - row.top + 3;
 }
-window.addEventListener("resize", fitTileBoard);
+window.addEventListener("resize", () => {
+  syncNavIndicator();
+  fitTileBoard();
+});
 
 function render() {
   // Retired practice results may still arrive from storage or other leagues.
@@ -3962,7 +3965,7 @@ function simulate() {
   if (!e || sealed()) throw Error("Catch up first, or reset after the final.");
   let cast = remaining(),
     ps = (s.ps[e.id] ??= {});
-  const seat = (i: number) => s.cast[i % s.cast.length];
+  const seat = (i: number) => s.cast[i % s.cast.length] || "";
   const original = [seat(4), seat(6), seat(10)];
   const pickAt = (n: number) => cast[n % cast.length] || "";
   for (let [j, i] of s.players.entries())
@@ -5837,6 +5840,15 @@ async function loadInvite(inviteCode: string) {
 }
 async function start() {
   loadError = false;
+  // Use the same public listings checks as the live admin, without loading Firebase.
+  if (demo && location.protocol !== "file:") {
+    try {
+      const res = await fetch("./broadcast.json", { cache: "no-store" });
+      if (res.ok) s.eps.push(...additions(await res.json(), s.eps, Date.now()));
+    } catch {
+      // Offline rehearsals keep the installed dates.
+    }
+  }
   if (!demo && import.meta.env.VITE_FIREBASE_CONFIG) {
     try {
       cloud = await import("./cloud");

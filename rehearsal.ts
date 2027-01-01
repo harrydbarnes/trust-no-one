@@ -8,7 +8,7 @@ function cleanPicks(fields: Partial<PickRow>, e: Episode) {
   if (e.closed) fields.kill = "";
   if (e.noBan) fields.ban = "";
   if (e.closed && e.noBan) {
-    Object.assign(fields, { chip: "", extra: "", target: "", rival: "", shield: "" });
+    Object.assign(fields, { chip: "", extra: "", target: "ban", rival: "", shield: "" });
     delete fields.personalShield;
   }
 }
@@ -39,8 +39,8 @@ export function upgradeRehearsal(s: {
     for (const p of Object.values(s.ps[e.id] || {})) {
       for (const k of ["ban", "kill", "offer", "extra", "shield"] as const)
         if (p[k]) p[k] = rename(p[k]);
-      p.original = p.original.map(rename);
-      p.last = p.last.map(rename);
+      p.original = (p.original || []).map(rename);
+      p.last = (p.last || []).map(rename);
       cleanPicks(p, e);
     }
     const r = s.rs[e.id];
