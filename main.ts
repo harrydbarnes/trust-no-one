@@ -5623,45 +5623,59 @@ async function form(f: HTMLFormElement) {
         day(now()),
         seatOrder(),
       );
-    const impact = s.players
-      .map((i) => cap(i) + " " + before[i].total + " → " + after[i].total)
-      .join("\n");
-    if (
-      !(await ask(
-        "League preview\n" +
-          impact +
-          "\n\nPublish episode " +
-          e.id +
-          "?\nBanished: " +
-          (r.ban.join(", ") || "nobody") +
-          "\nMurdered: " +
-          (r.kill.join(", ") || "nobody") +
-          "\nOther departures: " +
-          (r.departed.join(", ") || "none") +
-          (r.returned?.length ? "\nReturned: " + r.returned.join(", ") : "") +
-          "\nRecruitment offered: " +
-          (r.offer.join(", ") || "none") +
-          (r.shield?.length ? "\nShield: " + r.shield.join(", ") : "") +
-          (r.twists?.length
-            ? "\nTwists revealed: " + r.twists.map(twistLabel).join(", ")
-            : "") +
-          (e.id === "1"
-            ? "\nStarting Traitors: " +
-              (r.original.join(", ") ||
-                "not entered · series picks will not score yet")
-            : "") +
-          (e.final
-            ? "\nWinners: " +
-              r.side +
-              " · " +
-              r.last.join(", ") +
-              "\nTraitors removed: " +
-              r.removed
-            : "") +
-          "\n\nThese results apply to all leagues.",
-      ))
-    )
-      return;
+    const impactRows = s.players
+      .map((i) => {
+        const b = before[i].total,
+          a = after[i].total,
+          diff = a - b;
+        return `<div class="pubRow"><span>${esc(cap(i))}</span><strong>${b} → ${a}${diff > 0 ? ` <em class="pubDelta">+${diff}</em>` : diff < 0 ? ` <em class="pubDelta neg">${diff}</em>` : ""}</strong></div>`;
+      })
+      .join("");
+    const summaryRows = [
+      r.ban.length ? ["Banished", r.ban.join(", ")] : null,
+      r.kill.length ? ["Murdered", r.kill.join(", ")] : null,
+      r.departed.length ? ["Other departures", r.departed.join(", ")] : null,
+      r.returned?.length ? ["Returned", r.returned.join(", ")] : null,
+      r.offer.length ? ["Recruitment offered", r.offer.join(", ")] : null,
+      r.shield?.length ? ["Shield winner(s)", r.shield.join(", ")] : null,
+      r.twists?.length ? ["Twists revealed", r.twists.map(twistLabel).join(", ")] : null,
+      e.id === "1"
+        ? ["Starting Traitors", r.original.join(", ") || "Not entered"]
+        : null,
+      e.final ? ["Winners", `${r.side} · ${r.last.join(", ")}`] : null,
+    ]
+      .filter((x): x is [string, string] => !!x)
+      .map(
+        ([lbl, val]) =>
+          `<div class="pubRow"><span class="pubLbl">${esc(lbl)}</span><strong>${esc(val)}</strong></div>`,
+      )
+      .join("");
+    const confirmedPublish = await new Promise<boolean>((resolve) => {
+      const dlg = document.createElement("dialog");
+      dlg.className = "publishConfirm";
+      dlg.innerHTML =
+        `<h2>Publish Episode ${esc(e.id)}?</h2>` +
+        `<div class="pubSec"><div class="eyebrow">League score preview</div>${impactRows}</div>` +
+        (summaryRows
+          ? `<div class="pubSec"><div class="eyebrow">Confirmed results</div>${summaryRows}</div>`
+          : "") +
+        `<p class="pubFoot">These results apply to all leagues.</p>` +
+        `<div class="pubBtns"><button type="button" class="quiet" value="cancel">Cancel</button><button type="button" class="primary" value="ok">Confirm &amp; publish</button></div>`;
+      const finish = (ok: boolean) => {
+        dlg.close();
+        dlg.remove();
+        resolve(ok);
+      };
+      dlg.querySelector('[value="cancel"]')?.addEventListener("click", () => finish(false));
+      dlg.querySelector('[value="ok"]')?.addEventListener("click", () => finish(true));
+      dlg.addEventListener("cancel", (ev) => {
+        ev.preventDefault();
+        finish(false);
+      });
+      document.body.append(dlg);
+      dlg.showModal();
+    });
+    if (!confirmedPublish) return;
     if (cloud) await cloud.publish(e.id, r);
     s.rs[e.id] = r;
     record("Published episode " + e.id);
