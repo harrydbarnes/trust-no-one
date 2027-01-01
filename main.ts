@@ -37,6 +37,7 @@ import {
   refundShield,
   resolveOriginalTraitors,
   tally,
+  leagueAwards,
   twistList,
   ukDateTimeToMillis,
   type Episode,
@@ -254,6 +255,7 @@ const now = () => (demo ? s.clock : Date.now());
 const aired = () => s.eps.filter((e) => lock(e) <= now()).length;
 const next = () => s.eps[s.seen];
 const sealed = () => s.seen < aired();
+const canRevealAll = () => aired() - s.seen > 1;
 const esc = (v: any) =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
@@ -596,28 +598,28 @@ function join() {
     const isHostFlow = flow === "create3";
     const nextAction = catchingUp
       ? "Catch up on episodes"
-      : "Make my predictions";
-    if (flow === "create3") preloadInviteImage();
+      : upcoming ? "Make my predictions" : "View league";
+    const recovery = justJoined.recoveryCode;
+    const recoveryBox = recovery
+      ? `<div class="recoveryBox">
+          <div class="eyebrow">Keep your recovery code private</div>
+          <code class="recoveryCode">${esc(recovery)}</code>
+          <p>Take a screenshot, copy the code or save the card now.<br>Use it to reset a forgotten PIN or sign in on another device.</p>
+          <div class="row">${btn("copyRecovery:" + recovery, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div>
+        </div>`
+      : "";
+    const guidance = catchingUp
+      ? `<p>Break the seal after watching each episode.${closedGames() ? "" : " Daily games are open while you catch up."}</p>
+         ${canRevealAll() ? "<p>Watched them all? Choose <strong>I’m fully caught up</strong> on the next screen and confirm to reveal all results.</p>" : ""}`
+      : upcoming
+        ? `<p>Episode ${esc(upcoming.id)} locks in <strong>${formatLockCountdown(lock(upcoming))}</strong>.</p>`
+        : "";
+    if (isHostFlow) preloadInviteImage();
     return (
       hero(esc(justJoined.leagueName), "You’re in!", true) +
       `<div class="join">${panel(
-        `${
-          isHostFlow
-            ? `<div class="stack">${btn("enterGame", nextAction, "primary")}${btn("share", "Share invitation")}${btn("copy", "Copy invite link", "quiet")}</div>`
-            : btn("enterGame", nextAction, "primary")
-        }
-        ${
-          catchingUp
-            ? "<p>Break the seal after watching each episode. Daily games are open while you catch up.</p>"
-            : upcoming
-              ? `<p>Episode ${esc(upcoming.id)} locks in <strong>${formatLockCountdown(lock(upcoming))}</strong>.</p>`
-              : ""
-        }
-        ${
-          justJoined.recoveryCode
-            ? `<div class="recoveryBox"><div class="eyebrow">Recovery code</div><code class="recoveryCode">${esc(justJoined.recoveryCode)}</code><div class="row">${btn("copyRecovery:" + justJoined.recoveryCode, "Copy code", "quiet")}${btn("recoveryCard", "Save card", "quiet")}</div><p><small>Save this code somewhere private. It lets you reset a forgotten PIN. If you lose both, you’ll need help from your host.</small></p></div>`
-            : ""
-        }`,
+        recoveryBox + guidance + btn("enterGame", nextAction, "primary") +
+        (isHostFlow ? `<div class="stack">${btn("share", "Share invitation")}${btn("copy", "Copy invite link", "quiet")}</div>` : "")
       )}</div>`
     );
   }
@@ -1472,7 +1474,7 @@ function picks(isCatchUp = false) {
          "orig",
          panel(
            '<div class="eyebrow">Series predictions · once only</div><h2>Who can’t you trust?</h2>' +
-             '<p>First, how many starting Traitors will Claudia choose at the Round Table? <strong>5 pts</strong> for the right count, <strong>5 pts</strong> per right name, and <strong>+10</strong> for all of them. <small>Unless the show changes the mechanic; if anything unexpected happens (such as a recruitment by the end of Episode 1), admin discretion applies.</small></p>' +
+             '<p class="origLead">How many starting Traitors will Claudia choose at the Round Table?</p><p class="origPts"><strong>5 pts</strong> right count · <strong>5 pts</strong> per name · <strong>+10</strong> all</p><p class="origNote"><small>Admin discretion applies if Episode 1 changes the mechanic (e.g. a Night 1 recruitment).</small></p>' +
              `<p class="reassure">Nobody knows yet. Go with your gut. You can change everything until <strong>${esc(fmtLockTime(lock(e)))}</strong>.</p>` +
              `<div class="countRow" role="group" aria-label="Number of starting Traitors">${[1, 2, 3, 4, 5]
                .map(
@@ -1862,7 +1864,7 @@ function seal() {
     '<div class="sealed">' +
     panel(`<div class="envelope"><div class="seal">♜</div></div><h1>${esc(sealTitle)}</h1><p>${sealSub}</p>${chipTease}${hint}
  ${hasChallenge && attempts < 2 ? '<form id="unlock">' + input("left", "Name someone who left (first name works)", "", 'required autocomplete="off"') + submit("Break the seal") + "</form>" : '<button id="hold">Hold · I have watched it</button><p><small>Hold for one second</small></p>'}${catchUpOffer}`) +
-    (aired() - s.seen > 1 ? btn("catchup", "I’m fully caught up") : "") +
+    (canRevealAll() ? btn("catchup", "I’m fully caught up") : "") +
     (closedGames() ? "" : btn("Games", "Play daily games")) +
     "</div>"
   );
@@ -2386,21 +2388,12 @@ function league() {
         Object.entries<string>(
           !visible().some((e) => s.rs[e.id])
             ? ({} as Record<string, string>)
-            : {
-                Champion: "total",
-                "Master Detective": "pre",
-                "Round Table Oracle": "ban",
-                "Grim Reaper": "kill",
-                "Lone Wolf": "lone",
-                "Fashionably Late": "avg",
-                "Faithfully Wrong": "miss",
-                "Games champion": "games",
-              },
+            : leagueAwards(s.players, s.late, s.ps),
         )
           .map(([title, k]) => {
             let ids =
               k === "avg"
-                ? s.late.filter((x) => all[x]?.n)
+                ? s.players.filter((x) => s.late.includes(x) && all[x]?.n)
                 : s.players.filter(
                     (x) => all[x].n || (k === "games" && all[x].games),
                   );
@@ -4063,7 +4056,7 @@ async function action(a: string) {
   }
   if (cmd === "enterGame") {
     justJoined = null;
-    page = "Picks";
+    page = next() ? "Picks" : "League";
     render();
     scrollTo(0, 0);
     return;
@@ -4172,8 +4165,10 @@ async function action(a: string) {
     attempts = 0;
     editing = false;
     recap = undefined;
-    page = "League";
-    return refresh();
+    page = next() ? "Picks" : "League";
+    await refresh();
+    scrollTo(0, 0);
+    return;
   }
   if (cmd === "replay" && !sealed()) {
     const episode = visible().find((a) => a.id === v);
@@ -5079,6 +5074,41 @@ app.addEventListener("submit", (ev) => {
   ev.preventDefault();
   run(() => form(ev.target as HTMLFormElement));
 });
+let suppressNextCastClick = false;
+let portraitHoldTimer: number | undefined;
+function openPortraitZoom(name: string, src: string) {
+  const d = document.createElement("dialog");
+  d.className = "portraitZoom";
+  d.setAttribute("aria-label", name);
+  d.innerHTML = `<img src="${esc(src)}" alt="${esc(name)}"><p><strong>${esc(name)}</strong><br><small>Tap anywhere to close</small></p>`;
+  d.addEventListener("click", () => d.close());
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+app.addEventListener("pointerdown", (ev) => {
+  const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
+  if (!tile) return;
+  const img = tile.querySelector<HTMLImageElement>(".castPhoto");
+  const name = tile.dataset.origPick || "";
+  if (!img || !name) return;
+  clearTimeout(portraitHoldTimer);
+  portraitHoldTimer = window.setTimeout(() => {
+    suppressNextCastClick = true;
+    openPortraitZoom(name, img.src);
+  }, 420);
+});
+app.addEventListener("pointerup", () => clearTimeout(portraitHoldTimer));
+app.addEventListener("pointercancel", () => clearTimeout(portraitHoldTimer));
+app.addEventListener("pointermove", () => clearTimeout(portraitHoldTimer));
+app.addEventListener("dblclick", (ev) => {
+  const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
+  if (!tile) return;
+  const img = tile.querySelector<HTMLImageElement>(".castPhoto");
+  const name = tile.dataset.origPick || "";
+  if (!img || !name) return;
+  openPortraitZoom(name, img.src);
+});
 app.addEventListener("click", (ev) => {
   const targetBtn = (ev.target as HTMLElement).closest("button");
   if (!targetBtn) return;
@@ -5171,8 +5201,13 @@ app.addEventListener("click", (ev) => {
         return;
       }
     }
+    if (suppressNextCastClick) {
+      suppressNextCastClick = false;
+      return;
+    }
     targetBtn.classList.toggle("active", !active);
     targetBtn.setAttribute("aria-pressed", String(!active));
+    if (active) targetBtn.blur();
     syncOrigGrid(f);
     f.dispatchEvent(new Event("input", { bubbles: true }));
     return;

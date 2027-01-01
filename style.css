@@ -824,12 +824,12 @@ textarea {
   scroll-margin: 90px 0 170px;
 }
 #picks {
-  padding-bottom: 160px;
+  padding-bottom: 16px;
 }
 .savebar {
   position: sticky;
   bottom: 8px;
-  z-index: 6;
+  z-index: 3;
   padding: 8px 12px;
   background: #0f1d1c;
   border: 1px solid var(--line);
@@ -1106,7 +1106,7 @@ dialog#guide::backdrop {
 }
 #countdown span {
   flex: 1;
-  max-width: 88px;
+  min-width: 0;
   text-align: center;
   background: #0f1d1c;
   border: 1px solid #31504c;
@@ -1518,7 +1518,17 @@ dialog::backdrop {
   border: 1px solid var(--gold);
   border-radius: 10px;
   padding: 14px;
-  margin: 14px 0;
+  margin: 0 0 14px;
+  text-align: center;
+}
+.recoveryBox p {margin: 4px 0; font-size: .94rem; line-height: 1.4}
+.recoveryBox .row {justify-content: center; gap: 10px; flex-wrap: wrap}
+.recoveryBox .recoveryCode {
+  font-size: clamp(.875rem, 4vw, 1.25rem);
+  letter-spacing: .04em;
+  margin-inline: 0;
+  padding-inline: 4px;
+  max-width: 100%;
 }
 .recoveryCode {
   display: inline-block;
@@ -1817,8 +1827,7 @@ dialog::backdrop {
 }
 @media (max-width: 650px) {
   .navCount {
-    display: block;
-    line-height: 1;
+    display: none;
   }
 }
 .testimony {
@@ -2140,11 +2149,62 @@ dialog#guide{gap:5px;padding-top:7px}
   text-align: center;
   overflow-wrap: anywhere;
 }
+.castTile:not(.active):hover,
+.castTile:not(.active):focus:not(:focus-visible) {
+  background: #142624;
+  border-color: var(--line);
+  color: #ece7dc;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .castTile:not(.active):hover {
+    border-color: rgba(217, 197, 156, 0.55);
+  }
+}
 .castTile.active {
   background: #274842;
   border-color: var(--gold);
   color: var(--gold);
   box-shadow: 0 0 0 1px var(--gold);
+}
+.origLead {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+.origPts {
+  margin: 0 0 4px;
+  color: var(--gold);
+  font-size: 0.92rem;
+}
+.origNote {
+  margin: 0 0 8px;
+  color: #b8c7c2;
+  line-height: 1.35;
+}
+dialog.portraitZoom {
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--gold);
+  background: #132523;
+  color: #ece7dc;
+  text-align: center;
+  max-width: min(88vw, 320px);
+}
+dialog.portraitZoom::backdrop {
+  background: rgba(5, 12, 11, 0.85);
+}
+dialog.portraitZoom img {
+  width: 220px;
+  height: 220px;
+  max-width: 100%;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 2px solid var(--gold);
+  display: block;
+  margin: 0 auto 10px;
+}
+dialog.portraitZoom p {
+  margin: 0;
 }
 .epChecklist {
   display: grid;
@@ -2165,13 +2225,13 @@ dialog#guide{gap:5px;padding-top:7px}
 .freshBadge > summary {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 11px;
-  min-height: 32px;
-  border-radius: 999px;
-  border: 1px solid rgba(126, 184, 153, 0.35);
-  background: rgba(23, 46, 43, 0.72);
-  color: #b9d9c8;
+  gap: 6px;
+  padding: 2px 0;
+  min-height: 28px;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  color: #9eb3ad;
   font-size: 0.78rem;
   font-weight: 500;
   list-style: none;
@@ -2181,14 +2241,17 @@ dialog#guide{gap:5px;padding-top:7px}
   display: none;
 }
 .freshDot {
+  display: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #7eb899;
   flex-shrink: 0;
 }
+.freshBadge.is-stale .freshDot {
+  display: inline-block;
+}
 .freshBadge.is-stale > summary {
-  border-color: rgba(224, 179, 92, 0.55);
   color: #f0d28d;
 }
 .freshBadge.is-stale .freshDot {
