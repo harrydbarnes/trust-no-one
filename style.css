@@ -163,6 +163,12 @@ p {
 .hero.compact h1 {
   font-size: clamp(1.75rem, 1.15rem + 2.5vw, 2.85rem);
 }
+.headingTick {
+  font-family: Figtree, system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 0.78em;
+  vertical-align: 0.04em;
+}
 .eyebrow {
   font:
     600 15px Figtree,
@@ -2406,7 +2412,13 @@ dialog.portraitZoom p {
   border-radius: 0 10px 10px 0;
   background: rgba(31, 58, 54, 0.82);
 }
-.commNote .eyebrow {
+.commNote .headingTick {
+  font-family: Figtree, system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 0.78em;
+  vertical-align: 0.04em;
+}
+.eyebrow {
   margin-bottom: 4px;
 }
 .commNote p {

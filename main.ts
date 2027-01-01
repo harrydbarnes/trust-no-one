@@ -1330,8 +1330,8 @@ function homeStateHeading(
   if (old) {
     if (editKey === draftKey(e)) return "Edit your predictions";
     return lock(e) - now() > 86400000
-      ? "Between episodes · Picks sealed ✓"
-      : "Your predictions are sealed ✓";
+      ? 'Picks sealed <span class="headingTick" aria-hidden="true">✓</span>'
+      : 'Predictions sealed <span class="headingTick" aria-hidden="true">✓</span>';
   }
   return castLen || e.id === "1" ? "Make your predictions" : "The castle awaits";
 }
