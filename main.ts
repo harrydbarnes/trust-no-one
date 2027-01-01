@@ -1732,13 +1732,14 @@ function setupSteps(resume = 0) {
   back.type = "button";
   back.textContent = "Back";
   bar.insertBefore(back, save);
+  form.classList.add("stepped");
   form.prepend(steps);
   form.noValidate = true;
   let step = 0;
   const buttons = labels.map((name, i) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.innerHTML = `<span class="stepNum">${i + 1}</span><span class="stepName">${esc(name)}</span>`;
+    button.textContent = name;
     button.onclick = () => show(i);
     steps.append(button);
     return button;
@@ -1761,7 +1762,10 @@ function setupSteps(resume = 0) {
     countPicks();
     if (focus) {
       buttons[step].focus({ preventScroll: true });
-      steps.scrollIntoView({ block: "start", behavior: "smooth" });
+      form!.scrollIntoView({
+        block: "start",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
     }
   }
   back.onclick = () => show(step - 1);
@@ -3324,6 +3328,8 @@ function revealActiveGuess(root: HTMLElement) {
 }
 window.addEventListener("resize", () => {
   syncNavIndicator();
+  const nav = app.querySelector<HTMLElement>("nav.primaryNav");
+  if (nav?.offsetHeight) document.documentElement.style.setProperty("--nav-h", nav.offsetHeight + "px");
   fitTileBoard();
 });
 
@@ -5951,15 +5957,15 @@ function countPicks() {
   const need = [
     ...document.querySelectorAll<HTMLSelectElement>("#picks select[required]"),
   ];
-  const current = app.querySelector(".steps [aria-current]");
+  const step = app.querySelector<HTMLFormElement>("#picks.stepped")?.dataset.step;
   const status = editing
     ? app.querySelector("#picks")?.getAttribute("data-storage") === "tab"
       ? " · Draft in tab only"
       : " · Local draft only"
     : "";
-  const text = current
+  const text = step !== undefined
     ? "Step " +
-      current.textContent![0] +
+      (Number(step) + 1) +
       " of " +
       app.querySelectorAll(".steps button").length +
       status
@@ -6596,6 +6602,13 @@ app.addEventListener(
   },
   true,
 );
+
+const siteHeader = document.querySelector("body > header") as HTMLElement;
+if ("ResizeObserver" in window) {
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--header-h", siteHeader.offsetHeight + "px");
+  }).observe(siteHeader);
+}
 
 // Hide mobile sticky header while scrolling down when scroll-state queries aren't supported
 if (!CSS.supports?.("container-type", "scroll-state")) {
