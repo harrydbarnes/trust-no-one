@@ -3571,14 +3571,22 @@ main nav.primaryNav .navIndicator {
   flex:1 1 auto;
   min-height:0;
   overflow-y:auto;
+  display:grid;
+  grid-auto-rows:minmax(28px, calc(100% / 7));
+  align-content:start;
   padding:4px 0;
   scrollbar-width:thin;
 }
+.trialTraitorTile .guesses > div {display:flex;justify-content:center;align-items:center}
 .trialTraitorTile .guesses .letter {
+  display:grid;
+  place-content:center;
+  height:calc(100% - 3px);
+  max-height:46px;
   width:clamp(34px,5.6vh,48px);
-  font-size:clamp(17px,2.25vh,22px);
-  line-height:1.1;
-  padding-block:clamp(1px,calc(4vh - 28px),7px);
+  font-size:clamp(17px,2.25vh,20px);
+  line-height:1;
+  padding-block:0;
   margin-block:1px;
 }
 .trialTraitorTile .letterKeys {width:100%;max-width:580px;margin:0 auto}
