@@ -3735,6 +3735,8 @@ main nav.primaryNav .navIndicator {
 }
 
 .twistLockGold {
+  display: block;
+  margin-bottom: 2px;
   color: var(--gold);
   font-weight: 600;
 }
