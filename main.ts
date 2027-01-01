@@ -1220,19 +1220,20 @@ function catchUpPanel() {
           : "")
       : "") +
     (review
-      ? "<p>Waiting for the game admin to publish official results for episode " +
-        waiting.map((a) => a.id).join(", ") +
-        ". " +
-        (e ? "You can still save your next picks now (avoid anyone you saw leave). " : "") +
-        "Scores and available names update automatically once published.</p>" +
+      ? `<div class="waitingCard"><h3>Episode ${esc(waiting.map((a) => a.id).join(", "))} results pending</h3><ul class="waitingList">` +
+        (e
+          ? `<li>You can still enter Episode ${esc(e.id)} picks now (avoid anyone you saw leave).</li>`
+          : "") +
+        `<li>Scores update automatically once published.</li></ul><div class="waitingActions">` +
         (s.isSeriesAdmin
           ? btn(
               "reviewEpisode:" + review.id,
-              "Review episode " + review.id,
+              "Enter Ep " + review.id + " results",
               "primary",
             )
           : "") +
-        btn("checkRound", "Check for updates", "quiet")
+        btn("checkRound", "Check for updates", "quiet") +
+        `</div></div>`
       : "") +
     (stale.length
       ? '<p role="alert">Your saved picks include ' +
@@ -1356,7 +1357,7 @@ function epWelcomeBanner(e: Episode) {
   } else if (e.closed) {
     msg = `Welcome to Episode ${e.id}. Murder is closed tonight. Predict who gets banished.`;
   } else {
-    msg = `Welcome to Episode ${e.id}. Predict who gets banished and murdered before the lock. Much quicker than Episode 1.`;
+    msg = `Welcome to Episode ${e.id}. Predict who gets banished and murdered before the lock. Much quicker than Episode 1, you’ll be pleased to hear! P.S. tap <button type="button" class="goldLink" data-act="help">How to play</button> for a reminder on anything.`;
   }
   return `<div class="epWelcome" role="status"><p>${esc(msg)}</p>${btn("dismissEpWelcome:" + e.id, "Got it", "quiet", "Dismiss episode welcome")}</div>`;
 }
@@ -1681,7 +1682,7 @@ function picks(isCatchUp = false) {
          ? ""
          : (e.id === "1" || e.final || !cast.length
              ? ""
-             : `<div class="photoField"><input type="hidden" name="shield" value="${esc(p.shield || "")}"><div class="origHead"><strong>Shield winner</strong><small data-single-count="shield">${p.shield ? esc(p.shield) : "Optional · +5 right, 0 on miss"}</small>${p.shield ? '<button type="button" class="quiet" data-single-clear="shield">Clear</button>' : ""}</div><div class="origGrid" role="group" aria-label="Shield winner">${cast
+             : `<div class="photoField"><input type="hidden" name="shield" value="${esc(p.shield || "")}"><div class="origHead"><strong>Shield winner</strong><small data-single-count="shield">${p.shield ? esc(p.shield) : "Pick 1 player · +5 if they win a Shield (0 on miss)"}</small>${p.shield ? '<button type="button" class="quiet" data-single-clear="shield">Clear</button>' : ""}</div><div class="origGrid" role="group" aria-label="Shield winner">${cast
                  .map((name) => {
                    const photo = s.castPhotos?.[name];
                    const active = p.shield === name;

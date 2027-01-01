@@ -135,9 +135,15 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
     else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) turn(Number(tapped?.dataset.offset || 0));
     else turn(0);
   };
-  dialog.querySelector<HTMLButtonElement>(".cancelPrediction")!.onclick = () => dialog.close();
+  function closeRoom() {
+    if (dialog.classList.contains("closing")) return;
+    if (motion.matches) return dialog.close();
+    dialog.classList.add("closing");
+    window.setTimeout(() => dialog.close(), 210);
+  }
+  dialog.querySelector<HTMLButtonElement>(".cancelPrediction")!.onclick = closeRoom;
   dialog.onclick = (e) => {
-    if (e.target === dialog && !confirmed) dialog.close();
+    if (e.target === dialog && !confirmed) closeRoom();
   };
   dialog.onclose = () => {
     letter?.destroy();
@@ -175,14 +181,14 @@ export function openPrediction(field: HTMLSelectElement, kind: "ban" | "kill",
     field.value = name;
     field.dispatchEvent(new Event("input", {bubbles:true}));
     field.dispatchEvent(new Event("change", {bubbles:true}));
-    if (quick) return dialog.close();
+    if (quick) return closeRoom();
     if (ban) {
       writeSlate(written, name, motion.matches);
-      window.setTimeout(() => dialog.close(), motion.matches ? 850 : 1700);
+      window.setTimeout(closeRoom, motion.matches ? 850 : 1700);
     } else if (letter) {
-      letter.confirm(name, motion.matches, () => dialog.close());
+      letter.confirm(name, motion.matches, closeRoom);
     } else {
-      dialog.close();
+      closeRoom();
     }
   }
   field.form.append(dialog);

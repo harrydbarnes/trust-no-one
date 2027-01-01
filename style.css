@@ -875,11 +875,6 @@ main nav.primaryNav {
     padding: 12px;
     margin-bottom: 10px;
   }
-  @container scroll-state((scrolled: bottom) and (scrollable: top)) {
-    header {
-      transform: translateY(-100%);
-    }
-  }
   header.is-hidden:not(:focus-within):not(.updateReady) {
     transform: translateY(-100%);
   }
@@ -1906,8 +1901,11 @@ dialog::backdrop {
   }
 }
 #reviewBody .row.line {
-  align-items: baseline;
-  padding: 8px 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 9px 0;
 }
 #reviewBody .row.line > span:first-child {
   font-size: 0.72rem;
@@ -1921,6 +1919,58 @@ dialog::backdrop {
   font-size: 1.12rem;
   font-weight: 600;
   color: #f4dfb6;
+  text-align: right;
+}
+#reviewBody .row.line > button.quiet {
+  grid-column: 1 / -1;
+  justify-self: end;
+  padding: 2px 8px;
+  min-height: 28px;
+  font-size: 0.76rem;
+  margin: -2px 0 0;
+}
+.photoField .origHead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  margin: 14px 0 8px;
+}
+.photoField .origHead small {
+  color: #9fb0ab;
+  font-size: 0.8rem;
+}
+.draftNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin: 10px 0 12px;
+  border-radius: 10px;
+  background: rgba(16, 32, 31, 0.7);
+  border: 1px solid rgba(217, 197, 156, 0.16);
+}
+.draftNote small {
+  color: #b9c5c2;
+}
+.draftNote button.quiet {
+  min-height: 32px;
+  padding: 4px 10px;
+  margin: 0;
+}
+.goldLink {
+  color: var(--gold);
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 #extras {
   min-height: 92px;
@@ -1949,6 +1999,32 @@ dialog::backdrop {
 .trailGamesCard button {
   width: 100%;
   margin: 2px 0 0;
+}
+
+.waitingCard h3 {
+  margin: 0 0 8px;
+  font-family: var(--title);
+  font-size: 1.15rem;
+  color: #f4dfb6;
+}
+.waitingList {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  color: #cfd8d4;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.waitingList li {
+  margin-bottom: 4px;
+}
+.waitingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.waitingActions button {
+  margin: 0;
 }
 
 .catchup {
