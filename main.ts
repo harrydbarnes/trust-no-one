@@ -3230,6 +3230,7 @@ function draw() {
           const body = frame.contentDocument?.body;
           fallback.hidden = !!body?.dataset.mode && !body.classList.contains("loading");
         };
+        if ((navigator as any).connection?.saveData) fallback.hidden = false;
         setTimeout(checkLoad, 8000);
         frame.addEventListener("load", () => {
           const body = frame.contentDocument?.body;
