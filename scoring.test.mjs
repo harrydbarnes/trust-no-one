@@ -1145,3 +1145,49 @@ test("insights distinguish losses, unfinished starts and cross-league score copi
  assert.match(html,/1 unfinished/);
  assert.match(html,/0% solved/);
 });
+
+test("each trial tutorial runs once, can reopen and never plays a move", async () => {
+  const { games, play, roomTutorial } = await import("./games.ts");
+  const { tutorials, trialNames } = await import("./tutorials.ts");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const records = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true, value: {
+      getItem: key => records.get(key) ?? null,
+      setItem: (key, value) => records.set(key, value),
+    },
+  });
+  const render = () => games("2027-01-02", "learner", [], true);
+  const act = cmd => play(cmd, () => assert.fail("unexpected score"), () => assert.fail("unexpected start"));
+  try {
+    render();
+    for (const game of Object.keys(trialNames)) {
+      await act(game);
+      render();
+      const intro = roomTutorial();
+      assert.equal(intro.game, game);
+      assert.equal(intro.action, "Start trial");
+      const demo = tutorials[game];
+      const frames = demo.steps.map((_, i) => demo.draw(i));
+      assert.equal(new Set(frames).size, 4);
+      for (const frame of frames) assert.doesNotMatch(frame, /data-act|undefined/);
+      await act("mark0");
+      intro.finish();
+      assert.equal(roomTutorial(), undefined);
+      await act("help");
+      assert.equal(roomTutorial().action, "Resume");
+      roomTutorial().finish();
+      await act("back");
+      render();
+      await act(game);
+      render();
+      assert.equal(roomTutorial(), undefined);
+      await act("back");
+    }
+    assert.equal(records.size, 4);
+    for (const key of records.keys()) assert.match(key, /^lesson/);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  }
+});

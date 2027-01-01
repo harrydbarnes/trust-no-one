@@ -924,7 +924,8 @@ main nav.primaryNav {
     bottom: 0;
     left: 0;
     right: 0;
-    z-index: 5;
+    /* The sticky Picks actions can extend into the nav before the form scrolls up. */
+    z-index: 7;
     margin: 0;
     flex-wrap: nowrap;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
@@ -1963,7 +1964,6 @@ dialog#guide[open] {display:flex}
 .compactPoints dt small{display:block;font-size:12px;color:#b8c7c2;margin-top:1px}
 .storyPoints .guideHint p{margin:0;font-size:13.5px;line-height:1.45}
 .storyPoints .guideHint p+p{margin-top:6px}
-.storyGames .gamesIntro{margin:0 0 8px;font-size:14px}
 .storyGames .gamePreview{margin:8px 0}
 .storyGames .gamePreview button{padding:8px 6px;gap:4px}
 .storyGames .guideHint{margin-top:10px;font-size:13px;line-height:1.4}
@@ -3002,8 +3002,6 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .gamePeriods { display:flex; gap:4px; margin:16px 0 8px; }
 .gamePeriods button { flex:1; padding:6px 2px; }
 .gamePeriods [aria-pressed=true] { background:var(--gold); color:#102421; }
-.lesson details { margin:12px 0; }
-.lesson summary { cursor:pointer; color:var(--gold); }
 #puzzle { position:relative; }
 .trial #puzzle input { opacity:0; position:absolute; inset:0; height:100%; width:100%; }
 .wordSlots { display:flex; justify-content:center; gap:6px; pointer-events:none; }
@@ -3092,7 +3090,6 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
  .storyDeck .compactPoints div {padding:3px 0}
  .storyDeck .finalCard,.storyDeck .awardTile {padding:6px}
  .storyDeck .awardGrid {gap:6px}
- .storyDeck .storyGames .gamesIntro {display:none}
  .storyDeck .storyGames .gamePreview button {padding:4px}
  .storyDeck .storyGames .gamePreview {margin:5px 0}
  .storyDeck .storyFinal h3 {margin-top:6px}
@@ -3118,3 +3115,49 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 }
 .chipLimits div:last-child{grid-column:1/-1;background:none;padding:6px 0 1px;color:var(--gold)}
 .storyDeck .chipDesc .exampleBody[aria-hidden=true]{display:none}
+
+/* Trial demonstrations share the same controls in the guide and the rooms. */
+.storyDeck .watchTrial {display:block;width:100%;min-height:44px;padding:5px;margin:0;color:var(--gold);font-weight:650}
+.storyDeck .watchTrial + .guideHint {margin-top:0}
+.trialLesson {width:min(92vw,460px);max-height:94vh;max-height:94dvh;overflow:hidden;padding:12px 16px 16px;background:#132523;color:#ece7dc;border:1px solid #55716c;border-radius:16px;text-align:left}
+.trialLesson[open] {display:flex;flex-direction:column;gap:10px}
+.trialLesson::backdrop {background:#050c0be6}
+.trialLesson header,.demoTools {display:flex;align-items:center;justify-content:space-between;gap:4px}
+.trialLesson header {position:static;padding:0 0 6px;background:none;border-bottom:1px solid var(--line);flex:none}
+.trialLesson h2 {font-size:1.5rem;margin:0}
+.trialLesson button {margin:0;min-height:44px;padding:6px 12px}
+.trialLesson header button {font-size:1.5rem;min-width:44px}
+.trialLesson > .primary {flex:none;width:100%}
+.demoScroll {overflow:auto;min-height:0;overscroll-behavior:contain}
+.demoScroll strong,.demoStage small {color:var(--gold);font-size:.875rem}
+.demoScroll p {font-size:1rem;line-height:1.4;margin:5px 0 10px}
+.demoScroll [role=status] {min-height:7.8rem}
+.demoScroll details {padding:0;margin:0;border:0;border-top:1px solid var(--line);background:none}
+.demoScroll summary {font-weight:600;color:var(--gold);padding:11px 2px;cursor:pointer}
+.demoTools {margin:5px 0}
+.demoTools button {flex:1}
+.demoStage {background:radial-gradient(ellipse at top,#193831,#091917);border:1px solid #34514a;min-height:222px;padding:10px;border-radius:12px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;text-align:center}
+.demoStage .chestGrid {max-width:216px;gap:4px;margin:0}
+.demoRow {display:flex;gap:5px;justify-content:center;width:100%}
+.demoRow .letter {display:grid;place-items:center;width:17%;max-width:43px;aspect-ratio:1;padding:0;margin:0}
+.demoCards {display:grid;width:100%;gap:5px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.demoCards span,.demoCouncil div {border:1px solid #5d756e;background:#1c322f;padding:9px 0;border-radius:6px;font-weight:600;font-size:clamp(.64rem,3vw,.85rem)}
+.demoCards span {border-top:3px double #ab9468}
+.demoStage .picked,.demoGroup {background:#e2c99a;color:#152523;border-color:#ffe0a9}
+.demoGroup {padding:6px;width:100%;border-radius:7px;font-size:.8rem;font-weight:700;line-height:1.5}
+.demoCouncil {display:grid;gap:6px;width:100%}
+.demoCouncil div {display:flex;align-items:center;font-size:.89rem;gap:6px;padding:8px;text-align:left}
+.demoCouncil b:first-child {min-width:2.3em}
+.demoCouncil .demoLie {background:#662e28;border-color:#efaa94;color:#fff}
+@media(prefers-reduced-motion:no-preference) {
+ .demoPop {animation:demoReveal .38s ease-out backwards}
+ @keyframes demoReveal {from{opacity:0;transform:translateY(5px) rotateX(50deg)}to{opacity:1;transform:none}}
+}
+@media(max-height:680px) {
+ .trialLesson[open] {gap:4px;padding:6px 12px;max-height:98vh;max-height:98dvh}
+ .demoScroll [role=status] {min-height:0}
+ .demoScroll p {font-size:.925rem}
+ .demoStage {min-height:168px;padding:6px}
+ .demoStage .chestGrid {max-width:166px}
+ .demoCouncil div {padding:5px}
+}

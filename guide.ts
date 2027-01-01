@@ -1,3 +1,4 @@
+import { trialNames } from "./tutorials";
 import { chips, type Episode, formatRefreshEps } from "./engine";
 
 const symbols = {
@@ -94,28 +95,28 @@ const gameIcon = (path: string) =>
   `<svg class="gameArt" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 const gamePreviews = [
   [
-    "Traitor Tile",
+    "TraitorTile",
     "The library",
     "8 tries · up to 10 game pts",
     "Guess the five-letter castle word in eight tries. On every wrong guess, four tiles tell the truth and one shows a false colour. Even a green tile could be wrong.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [
-    "Breakfast Tables",
+    "Breakfast",
     "The great hall",
     "4 groups · up to 10 game pts",
     "Seat four related words together at each table. Four mistakes end the game.",
     "M11 24a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M18 5h12 M18 43h12 M5 18v12 M43 18v12 M24 16v16 M16 24h16",
   ],
   [
-    "Spot the Traitor",
+    "Spot",
     "The council",
     "2 attempts · up to 10 game pts",
     "Find the liars among five suspects. Faithful tell the truth. Traitors always lie.",
     "M4 42Q8 6 24 4Q40 6 44 42L30 38L24 44L18 38Z M13 25Q24 9 35 25Q31 39 24 39Q17 39 13 25Z M18 26l3 1 M30 26l-3 1",
   ],
   [
-    "The Armoury",
+    "ChestHunt",
     "The armoury",
     "Up to 10 game pts",
     "Find the Shield. Empty chests show how many steps away it is. One chest lies.",
@@ -130,8 +131,8 @@ function chipExample(i: number, preview = false) {
   return `<div class="exampleBody"><strong>${icon(c.symbol)}${c.name}</strong><p>${c.action}</p><b>${c.example}</b><p>${c.detail}</p><p><strong>Refund:</strong> ${c.refund}</p></div>`;
 }
 function gameExample(i: number) {
-  const [name, room, score, desc, path] = gamePreviews[i];
-  return `<div class="exampleBody" aria-hidden="${i !== 0}"><div class="exampleHead"><strong>${gameIcon(path)}${name}</strong><span class="roomTag">${room}</span></div><b>${score}</b><p>${desc}</p></div>`;
+  const [game, room, score, desc, path] = gamePreviews[i];
+  return `<div class="exampleBody" aria-hidden="${i !== 0}"><div class="exampleHead"><strong>${gameIcon(path)}${trialNames[game]}</strong><span class="roomTag">${room}</span></div><b>${score}</b><p>${desc}</p></div>`;
 }
 const refresh = (eps: number[]) => {
   const label = formatRefreshEps(eps);
@@ -210,9 +211,10 @@ export function guideDeck(
  </article>
  <article class="storySlide storyGames">
  <h2>${icon("games")}Daily Castle Trials</h2>
- <p class="gamesIntro">Four daily games. Tap to preview.</p>
- <div class="gamePreview" role="group" aria-label="Preview daily Castle Trials">${gamePreviews.map(([name, , , , path], i) => `<button type="button" aria-pressed="${i === 0}">${gameIcon(path)}<span>${name}</span></button>`).join("")}</div>
+
+ <div class="gamePreview" role="group" aria-label="Preview daily Castle Trials">${gamePreviews.map(([game, , , , path], i) => `<button data-tutorial="${game}" type="button" aria-pressed="${i === 0}">${gameIcon(path)}<span>${trialNames[game]}</span></button>`).join("")}</div>
  <div class="gameDesc" aria-live="polite" aria-atomic="true">${gamePreviews.map((_, i) => gameExample(i)).join("")}</div>
+ <button type="button" class="watchTrial quiet">▷ Watch how to play</button>
  <p class="guideHint"><strong>Games Champion:</strong> Your best five days each week count towards a separate trophy.</p>
  </article>
  <article class="storySlide storyFinal">

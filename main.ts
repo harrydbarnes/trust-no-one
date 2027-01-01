@@ -1,3 +1,4 @@
+import { showTutorial, type Trial } from "./tutorials";
 import { guideDeadline, guideDeck, fullRules } from "./guide";
 import {
   buildRecapCard,
@@ -4459,7 +4460,7 @@ async function action(a: string) {
   scrollTo(0, 0);
 }
 async function gameAction(v: string) {
-  const { play } = await loadRooms();
+  const { play, roomTutorial } = await loadRooms();
   let finished = false;
   if (v.startsWith("key") || v === "erase") {
     await play(v, async () => {});
@@ -4484,7 +4485,10 @@ async function gameAction(v: string) {
     s.games.push(row);
   }, cloud && !demo && !closedGames() ? (game, date) =>
     cloud!.recordStart(date, s.id, game, s.leagueId) : undefined);
-  render();
+  // Leave the live board mounted during help, including an unsubmitted word.
+  if (v !== "help") render();
+  const tutorial = roomTutorial();
+  if (tutorial) showTutorial(tutorial.game, tutorial.action, tutorial.finish);
   if (finished) {
     scrollTo(0, 0);
     app.querySelector<HTMLElement>(".finish")?.focus({preventScroll:true});
@@ -4496,7 +4500,7 @@ async function gameAction(v: string) {
       .querySelector<HTMLInputElement>("[name=word]")
       ?.focus({ preventScroll: true });
   if (
-    ["TraitorTile", "Breakfast", "Spot", "ChestHunt", "back", "start", "help"].includes(
+    ["TraitorTile", "Breakfast", "Spot", "ChestHunt", "back"].includes(
       v,
     )
   )
@@ -6168,6 +6172,10 @@ function initStoryDecks(root: ParentNode) {
         examples.forEach((example, j) => example.setAttribute("aria-hidden", String(j !== i)));
       }));
     });
+    deck.querySelector<HTMLButtonElement>(".watchTrial")!.onclick = () => {
+      const selected = deck.querySelector<HTMLElement>(".gamePreview [aria-pressed=true]")!;
+      showTutorial(selected.dataset.tutorial as Trial);
+    };
     syncUI(0);
     if(!isGuide)focusSlide();
   });
