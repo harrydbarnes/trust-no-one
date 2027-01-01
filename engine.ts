@@ -740,3 +740,22 @@ export function tally(
   }
   return Object.fromEntries(ids.map((id) => [id, scores[id]]));
 }
+
+export function leagueAwards(
+  players: string[],
+  late: string[],
+  picks: Record<string, Record<string, PickRow>>,
+): Record<string, string> {
+  const hasEarlyPicks = players.some(id => picks["1"]?.[id] || picks["2"]?.[id]);
+  const lateCount = players.filter(id => late.includes(id)).length;
+  return {
+    Champion: "total",
+    ...(hasEarlyPicks && { "Master Detective": "pre" }),
+    "Round Table Oracle": "ban",
+    "Grim Reaper": "kill",
+    "Lone Wolf": "lone",
+    ...(lateCount > 0 && lateCount < players.length && { "Fashionably Late": "avg" }),
+    "Faithfully Wrong": "miss",
+    "Games champion": "games",
+  };
+}

@@ -203,6 +203,7 @@ type FlowStep =
   | "invite4";
 let flow: FlowStep = "home";
 let signInMode = false;
+let previewingInvite = false;
 let selfRecoverMode = false;
 let newLeagueName = "";
 let justJoined: {
@@ -677,7 +678,7 @@ function join() {
   // Invitation Screen 1: Personalised invitation with wax seal
 
   if (flow === "invite1" && code) {
-    return `${inAppBanner}<div id="castle"></div><div class="join">${btn("signInDirect", "Already playing? Sign in", "quiet")} <span id="filmFallback" hidden>${btn("openGate", "Continue without the film", "quiet")}</span></div>`;
+    return `${inAppBanner}<div id="castle"></div><div class="join">${previewingInvite ? btn("exitPreview", "← Back to league", "quiet") : btn("signInDirect", "Already playing? Sign in", "quiet")} <span id="filmFallback" hidden>${btn("openGate", "Continue without the film", "quiet")}</span></div>`;
   }
 
   // Invitation Screen 2: How it works (skippable)
@@ -685,8 +686,11 @@ function join() {
     return hero(esc(inviteInfo.leagueName), "How to play", true) +
       `<div class="join inviteLesson">${panel(
         lesson(true) +
-        '<div class="skipGuide">' + btn("flow:invite3", "Take my seat", "quiet") +
-        btn("signInDirect", "Sign in", "quiet") + '</div>'
+        '<div class="skipGuide">' +
+        (previewingInvite
+          ? btn("exitPreview", "← Back to league", "primary")
+          : btn("flow:invite3", "Take my seat", "quiet") + btn("signInDirect", "Sign in", "quiet")) +
+        '</div>'
       )}</div>`;
   }
 
@@ -2594,6 +2598,7 @@ function invite() {
       btn("share", "Share", "primary") +
       btn("copy", "Copy invite link") +
       btn("saveInvite", "Save card", "quiet") +
+      btn("previewInvite", "Preview invite", "quiet") +
       '</div><div class="grid"><img class="invite-card" width="1200" height="630" src="./v2/cliff-share.jpg" alt="An owl watches over a sealed letter above a misty loch."><div><p>' +
       esc(message()) +
       "</p>" +
@@ -3200,7 +3205,7 @@ function draw() {
   app.classList.remove("cloak");
   if (isShareOpen()) cardFile = undefined;
   if (demo) lsSet("rehearsal", JSON.stringify(s));
-  if (!s.id || justJoined || flow === "create1" || flow === "create2") {
+  if (!s.id || justJoined || flow === "create1" || flow === "create2" || previewingInvite) {
     recap = undefined;
     signedOut = true;
     document.title =
@@ -4114,6 +4119,28 @@ async function action(a: string) {
       await refresh();
       toast("Switched to " + s.leagueName);
     }
+    return;
+  }
+  if (cmd === "previewInvite") {
+    previewingInvite = true;
+    inviteInfo = {
+      leagueId: s.leagueId,
+      leagueName: s.leagueName || "Trust No One",
+      hostName: s.hostName || s.id,
+      playerCount: s.players.length,
+    };
+    code = s.code || "preview";
+    flow = "invite1";
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (cmd === "exitPreview") {
+    previewingInvite = false;
+    flow = "home";
+    page = "Invite";
+    render();
+    scrollTo(0, 0);
     return;
   }
   if (cmd === "openGate") {
