@@ -7,39 +7,39 @@ export const chips = [
 ];
 export const earlyRemovalOptions = [
   { value: "None", label: "Nobody removed early" },
-  { value: "Returns", label: "Removed and returns" },
+  { value: "Returns", label: "Removed and returns later" },
   { value: "No return", label: "Removed and doesn’t return" },
 ] as const;
 export const twistList = [
   {
     key: "earlyRemoval",
-    label: "Early removal twist (fake-out)?",
+    label: "Will someone “leave” early outside of banishment or murder?",
     short: "Early removal twist",
     threeWay: true,
   },
   {
     key: "secretPair",
-    label: "Secret relationship revealed?",
+    label: "Will a secret relationship between two or more cast members be revealed?",
     short: "Secret relationship",
   },
   {
     key: "plainSight",
-    label: "Murder in plain sight?",
+    label: "Will there be a murder in plain sight?",
     short: "Murder in plain sight",
   },
   {
     key: "anyRecruit",
-    label: "Any recruitment or seduction offered?",
+    label: "Will the Traitors offer a recruitment or ultimatum?",
     short: "Recruitment offered",
   },
   {
     key: "shieldBlock",
-    label: "A Shield blocks a murder?",
+    label: "Will a Shield block a murder?",
     short: "Shield block",
   },
   {
     key: "secretTraitor",
-    label: "Secret / hidden Traitor twist?",
+    label: "Will there be a secret or hidden Traitor twist?",
     short: "Secret Traitor twist",
   },
 ] as const;

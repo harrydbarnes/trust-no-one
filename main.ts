@@ -1506,14 +1506,14 @@ function picks(isCatchUp = false) {
                    )
                    .join("")
                : `<div class="diceBox"><p><strong>Cast not announced yet.</strong> Roll the dice to claim <span id="diceCount">${origCountVal}</span> numbered seats now. When the cast is announced, each seat is filled fairly and automatically, and you can still swap names until the lock.</p><div class="row"><button type="button" class="primary" data-roll-dice="1">${savedDice.length ? "🎲 Re-roll seats" : "🎲 Roll dice for seats"}</button></div><div id="origDiceDisplay" class="diceSeats">${savedDice.length ? savedDice.map((n) => `<span class="diceSeat">Seat #${n}</span>`).join("") : "<small>No seat numbers rolled yet (optional; you can also wait for the cast, usually announced on New Year’s Day).</small>"}</div></div>`) +
-             '<div class="grid">' +
+             '<div class="removedCard"><div class="eyebrow">Series bonus · +5 exact, +2 one away</div><h3>Total Traitors removed by the end</h3><p><small>Count everyone who leaves as a Traitor across the whole series, including recruits.</small></p><div class="grid">' +
              input(
                "removed",
-               "Total Traitors removed by the end · 5 pts, 2 if one out",
+               "How many Traitors will be removed?",
                p.removed,
                'type="number" min="0" max="50" required',
              ) +
-             "</div>",
+             "</div></div>",
          ),
        )
      : ""
@@ -1524,14 +1524,14 @@ function picks(isCatchUp = false) {
          "Twists",
          "twists",
          panel(
-           '<div class="eyebrow">Series twists · +3 each, 0 wrong</div><h2>What twists are coming?</h2><p>Locked before Episode 1 airs. Unrevealed twists stay redacted until you catch up.</p><div class="twistGrid">' +
+           '<div class="eyebrow">Series predictions · +3 pts each</div><h2>What twists will happen this series?</h2><p>Predict what happens over the course of the series for bonus points.</p><p class="twistSub">Locked before Episode 1 airs. Answers stay hidden until you’ve watched the episode they happen in.</p><div class="twistGrid">' +
              twistList
                .map(
-                 (t) =>
-                   "<div>" +
+                 (t, idx) =>
+                   '<div class="twistItem">' +
                    ("threeWay" in t
-                     ? `<label>${t.label}<select name="${t.key}" required><option value="">Choose</option>${earlyRemovalOptions.map((o) => `<option value="${o.value}" ${p.earlyRemoval === o.value ? "selected" : ""}>${o.label}</option>`).join("")}</select></label>`
-                     : sel(t.key, t.label, ["Yes", "No"], p[t.key] || "", true)) +
+                     ? `<label><span class="twistQ"><span class="twistNum">${idx + 1}.</span> ${esc(t.label)}</span><select name="${t.key}" required><option value="">Choose…</option>${earlyRemovalOptions.map((o) => `<option value="${o.value}" ${p.earlyRemoval === o.value ? "selected" : ""}>${o.label}</option>`).join("")}</select></label>`
+                     : `<label for="${fieldId(t.key)}"><span class="twistQ"><span class="twistNum">${idx + 1}.</span> ${esc(t.label)}</span><select id="${fieldId(t.key)}" name="${t.key}" required><option value="">Choose…</option><option${p[t.key] === "Yes" ? " selected" : ""}>Yes</option><option${p[t.key] === "No" ? " selected" : ""}>No</option></select></label>`) +
                    "</div>",
                )
                .join("") +
@@ -1563,48 +1563,62 @@ function picks(isCatchUp = false) {
    panel(
      '<div class="eyebrow">Episode ' +
        e.id +
+       (e.noBan && e.closed && !e.final ? " · Optional" : "") +
        "</div><h2>" +
-       (e.noBan && e.closed ? "Tonight’s twist" : "Who leaves tonight?") +
+       (e.noBan && e.closed
+         ? e.final
+           ? "Final round"
+           : "Night 1 recruitment?"
+         : "Who leaves tonight?") +
        "</h2><p>" +
        (e.noBan && e.closed
          ? e.final
            ? "No banishment or murder picks for the Final. Make your wagers below."
            : !cast.length
-             ? "No banishment or murder picks for Episode 1. Once the cast is announced, you can also add an optional recruitment guess."
-             : "No banishment or murder picks for this episode. Leave the optional recruitment guess as None unless you expect a Night 1 recruitment."
+             ? "No banishment or murder in Episode 1. Once the cast arrives, you can optionally guess a Night 1 recruitment."
+             : "No banishment or murder tonight. Optionally pick who gets offered recruitment (<strong>+20</strong> right, <strong>−5</strong> wrong, 0 if none), or leave unselected to skip."
          : "10 points each. A rare correct pick earns 5 extra.") +
        "</p>" +
        (e.noBan && e.closed
          ? ""
          : "<details><summary>What counts as rare?</summary><p>Fewer than a quarter of players who submitted picks chose that name for the same outcome, or you were the only one in a round with at least three players.</p></details>") +
-       '<div class="grid">' +
-       (e.noBan
-         ? e.closed
-           ? ""
-           : "<p>Banishment pick closed</p>"
-         : sel("ban", "Banished", cast, p.ban, true)) +
-       (e.closed
-         ? e.noBan
-           ? ""
-           : "<p>Murder pick closed</p>"
-         : sel("kill", "Murdered", cast, p.kill, true)) +
-       (e.final || !cast.length
+       (e.noBan && e.closed && !e.final && cast.length
+         ? `<input type="hidden" name="offer" value="${esc(p.offer || "")}"><div class="origHead"><strong id="offerCounter">${p.offer ? "Picked · " + esc(p.offer) : "None selected (skip)"}</strong>${p.offer ? '<button type="button" class="quiet" data-offer-clear="1">Clear</button>' : ""}</div><div class="origGrid" role="group" aria-label="Optional recruitment offer">${cast
+             .map((name) => {
+               const photo = s.castPhotos?.[name];
+               const active = p.offer === name;
+               return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-offer-pick="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
+             })
+             .join("")}</div>`
+         : '<div class="grid">' +
+           (e.noBan
+             ? e.closed
+               ? ""
+               : "<p>Banishment pick closed</p>"
+             : sel("ban", "Banished", cast, p.ban, true)) +
+           (e.closed
+             ? e.noBan
+               ? ""
+               : "<p>Murder pick closed</p>"
+             : sel("kill", "Murdered", cast, p.kill, true)) +
+           (e.final || !cast.length
+             ? ""
+             : sel(
+                 "offer",
+                 "Recruitment or ultimatum offer · optional, +20 right, −5 wrong offer, void if none",
+                 cast,
+                 p.offer,
+               ))) +
+       (e.noBan && e.closed && !e.final && cast.length
          ? ""
-         : sel(
-             "offer",
-             "Recruitment or ultimatum offer · optional, +20 right, −5 wrong offer, void if none",
-             cast,
-             p.offer,
-           )) +
-       (e.id === "1" || e.final || !cast.length
-         ? ""
-         : sel(
-             "shield",
-             "Shield winner · optional, +5 right, 0 on miss",
-             cast,
-             p.shield || "",
-           )) +
-       "</div>",
+         : (e.id === "1" || e.final || !cast.length
+             ? ""
+             : sel(
+                 "shield",
+                 "Shield winner · optional, +5 right, 0 on miss",
+                 cast,
+                 p.shield || "",
+               )) + "</div>"),
    ),
  )}
  ${
@@ -4799,6 +4813,14 @@ async function form(f: HTMLFormElement) {
     }
     if (invalidNames(p).length)
       throw Error("Someone has left. Review your picks.");
+    if (
+      !(await ask(
+        isCatchUp
+          ? `Seal your Episode ${e.id} catch-up picks? Only submit before watching.`
+          : `Seal your Episode ${e.id} predictions? You can still change them anytime before ${fmtLockTime(lock(e))}.`,
+      ))
+    )
+      return;
     if (cloud) {
       const button = f.querySelector<HTMLButtonElement>(
         ".savebar button.primary",
@@ -5123,7 +5145,7 @@ app.addEventListener("pointerdown", (ev) => {
   const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
   if (!tile) return;
   const img = tile.querySelector<HTMLImageElement>(".castPhoto");
-  const name = tile.dataset.origPick || "";
+  const name = tile.dataset.origPick || tile.dataset.offerPick || "";
   if (!img || !name) return;
   clearTimeout(portraitHoldTimer);
   portraitHoldTimer = window.setTimeout(() => {
@@ -5143,7 +5165,7 @@ app.addEventListener("dblclick", (ev) => {
   const tile = (ev.target as HTMLElement).closest<HTMLButtonElement>(".castTile.hasPhoto");
   if (!tile) return;
   const img = tile.querySelector<HTMLImageElement>(".castPhoto");
-  const name = tile.dataset.origPick || "";
+  const name = tile.dataset.origPick || tile.dataset.offerPick || "";
   if (!img || !name) return;
   openPortraitZoom(name, img.src);
 });
@@ -5224,6 +5246,43 @@ app.addEventListener("click", (ev) => {
       b.setAttribute("aria-pressed", String(active));
     });
     syncOrigGrid(f);
+    f.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  if (targetBtn.dataset.offerPick || targetBtn.dataset.offerClear) {
+    const f = targetBtn.closest<HTMLFormElement>("#picks");
+    if (!f) return;
+    if (suppressNextCastClick) {
+      suppressNextCastClick = false;
+      return;
+    }
+    const input = f.querySelector<HTMLInputElement>('input[name="offer"]');
+    const picked = targetBtn.dataset.offerClear
+      ? ""
+      : targetBtn.classList.contains("active")
+        ? ""
+        : targetBtn.dataset.offerPick || "";
+    if (input) input.value = picked;
+    f.querySelectorAll<HTMLButtonElement>("[data-offer-pick]").forEach((b) => {
+      const isAct = b.dataset.offerPick === picked;
+      b.classList.toggle("active", isAct);
+      b.setAttribute("aria-pressed", String(isAct));
+      if (!isAct) b.blur();
+    });
+    const counter = f.querySelector("#offerCounter");
+    if (counter) {
+      counter.textContent = picked ? "Picked · " + picked : "None selected (skip)";
+    }
+    const head = counter?.parentElement;
+    if (head) {
+      const existingClear = head.querySelector("[data-offer-clear]");
+      if (picked && !existingClear) {
+        head.insertAdjacentHTML("beforeend", '<button type="button" class="quiet" data-offer-clear="1">Clear</button>');
+      } else if (!picked && existingClear) {
+        existingClear.remove();
+      }
+    }
+    updateReviewPanel(f);
     f.dispatchEvent(new Event("input", { bubbles: true }));
     return;
   }
