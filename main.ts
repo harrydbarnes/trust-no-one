@@ -6049,7 +6049,7 @@ function updateReviewPanel(f: HTMLFormElement) {
     .map(Number)
     .filter((x) => Number.isInteger(x) && x >= 1 && x <= 30);
   const sections: string[] = [];
-  if (f.querySelector(".origGrid")) {
+  if (f.querySelector('[data-review-section="orig"] .origGrid')) {
     sections.push(
       `<div class="row line"><span>Starting Traitors (${esc(d.count || "3")})</span><strong>${esc(orig.join(", ") || "None selected")}</strong> <button type="button" class="quiet" data-review-target="orig">Edit</button></div>` +
         `<div class="row line"><span>Total removed</span><strong>${esc(d.removed !== "" && d.removed != null ? d.removed : "—")}</strong></div>`,
@@ -6089,28 +6089,45 @@ function updateReviewPanel(f: HTMLFormElement) {
         `</div>`,
     );
   }
-  const epBits = [
-    d.ban && `Banished: ${d.ban}`,
-    d.kill && `Murdered: ${d.kill}`,
-    d.offer && `Recruitment: ${d.offer}`,
-    d.shield && `Shield: ${d.shield}`,
-  ].filter(Boolean);
-  sections.push(
-    `<div class="row line"><span>Episode picks</span><strong>${esc(epBits.join(" · ") || "None selected")}</strong> <button type="button" class="quiet" data-review-target="tonight">Edit</button></div>`,
-  );
+  const tiles: Array<{ lbl: string; val: string }> = [];
+  if (f.querySelector('[name="ban"]')) {
+    tiles.push({ lbl: "Banished", val: d.ban || "Not picked" });
+  }
+  if (f.querySelector('[name="kill"]')) {
+    tiles.push({ lbl: "Murdered", val: d.kill || "Not picked" });
+  }
   if (f.querySelector('[data-review-section="chip"]')) {
-    const chipBits = [
-      d.chip || "None",
-      ["Dagger", "Split Vote"].includes(d.chip || "") &&
-        d.target &&
-        `on ${d.target === "ban" ? "Banishment" : "Murder"}`,
-      d.chip === "Split Vote" && d.extra && `with ${d.extra}`,
-      d.chip === "Betrayal" && d.rival && `vs ${cap(d.rival)}`,
-      d.chip === "Poisoned Chalice" && d.rival && `on ${cap(d.rival)}`,
-      d.personalShield && "Safe Passage",
-    ].filter(Boolean);
+    const chipLabel = d.chip
+      ? d.chip +
+        (["Dagger", "Split Vote"].includes(d.chip) && d.target
+          ? ` (${d.target === "ban" ? "Banishment" : "Murder"})`
+          : d.chip === "Betrayal" && d.rival
+            ? ` (vs ${cap(d.rival)})`
+            : d.chip === "Poisoned Chalice" && d.rival
+              ? ` (${cap(d.rival)})`
+              : "")
+      : d.personalShield
+        ? "Safe Passage"
+        : "None";
+    tiles.push({
+      lbl: "Active chip",
+      val: d.chip && d.personalShield ? `${chipLabel} + Safe Passage` : chipLabel,
+    });
+  }
+  if (f.querySelector('[name="shield"]')) {
+    tiles.push({ lbl: "Shield winner", val: d.shield || "None" });
+  }
+  if (d.offer) {
+    tiles.push({ lbl: "Recruitment", val: d.offer });
+  }
+  if (tiles.length) {
     sections.push(
-      `<div class="row line"><span>Chip</span><strong>${esc(chipBits.join(" · "))}</strong> <button type="button" class="quiet" data-review-target="chip">Edit</button></div>`,
+      `<div class="reviewSummaryGrid">${tiles
+        .map(
+          (t) =>
+            `<div class="revCell"><span class="revLbl">${esc(t.lbl)}</span><strong class="revVal">${esc(t.val)}</strong></div>`,
+        )
+        .join("")}</div>`,
     );
   }
   if (f.querySelector('[data-review-section="final"]')) {
