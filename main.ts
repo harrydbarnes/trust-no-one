@@ -6565,9 +6565,14 @@ document.addEventListener("visibilitychange", async () => {
       if (!header.classList.contains("updateReady")) {
         header.classList.add("updateReady");
         const notice = document.createElement("div");
-        notice.setAttribute("role", "status");
-        notice.textContent = "New version available · Refresh to update";
-        header.append(notice);
+        notice.setAttribute("role", "alert");
+        notice.className = "updateBanner";
+        notice.innerHTML =
+          '<span>New version available</span><button type="button" class="updateRefreshBtn">Refresh now</button>';
+        notice
+          .querySelector("button")!
+          .addEventListener("click", () => location.reload());
+        header.prepend(notice);
       }
     }
   } catch {}

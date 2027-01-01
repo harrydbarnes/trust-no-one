@@ -3189,8 +3189,38 @@ html:active-view-transition-type(backward)::view-transition-new(root) {
 .trialWeek p strong,.cabinet summary strong {color:var(--gold)}
 .cabinet summary strong {display:block;margin:6px 0;font-size:.95rem}
 .myTrials .row {padding:6px 0}
-body > header.updateReady {position:sticky;transform:none;flex-wrap:wrap;row-gap:2px}
-.updateReady > [role=status] {width:100%;text-align:center;font:600 .875rem/1.4 Figtree,sans-serif;color:var(--gold)}
+body > header.updateReady {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  transform: none;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.updateBanner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--gold);
+  color: #0f1d1c;
+  font: 700 0.88rem/1.25 Figtree, sans-serif;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.updateRefreshBtn {
+  background: #0f1d1c;
+  color: var(--gold);
+  border: none;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font: 700 0.82rem/1.2 Figtree, sans-serif;
+  min-height: 32px;
+  white-space: nowrap;
+  cursor: pointer;
+}
 .gamePeriods { display:flex; gap:4px; margin:16px 0 8px; }
 .gamePeriods button { flex:1; padding:6px 2px; }
 .gamePeriods [aria-pressed=true] { background:var(--gold); color:#102421; }
