@@ -2942,9 +2942,9 @@ function admin() {
   const checklist = checklistDone
     ? pendingEp && (s.isSeriesAdmin || demo)
       ? panel(
-          `<div class="row line"><span><strong>Ep ${esc(pendingEp.id)} locked (after ${esc(millisToUkTime(lock(pendingEp)))})</strong> · Ready to mark departures &amp; release Vote Now</span>` +
+          `<div class="row line"><span><strong>Ep ${esc(pendingEp.id)} locked (after ${esc(millisToUkTime(lock(pendingEp)))})</strong> · Ready to enter results &amp; open Vote Now</span>` +
             btn("adminTab:Results", "Enter Ep " + pendingEp.id + " results →", "primary") +
-            `</div><details class="checklistDone"><summary>Host setup complete ✓</summary>${checklistBody}</details>`,
+            `</div>`,
         )
       : `<details class="checklistDone"><summary>Host setup complete ✓${nextOpenEp ? ` · Ep ${esc(nextOpenEp.id)} Vote Now open` : ""}</summary>${checklistBody}</details>`
     : panel(`<div class="eyebrow">Host setup checklist</div>${checklistBody}`);
@@ -4680,6 +4680,8 @@ async function action(a: string) {
   if (cmd === "checkRound") {
     const f = app.querySelector<HTMLFormElement>("#picks");
     if (f && editing) remember(f);
+    const prevResults = Object.keys(s.rs).length;
+    const prevEps = JSON.stringify(s.eps);
     pending = false;
     try {
       await refresh();
@@ -4687,8 +4689,15 @@ async function action(a: string) {
       pending = true;
       throw err;
     }
-    scrollTo(0, 0);
-    toast("Latest league data loaded.");
+    const changed =
+      Object.keys(s.rs).length !== prevResults ||
+      JSON.stringify(s.eps) !== prevEps;
+    if (changed) {
+      scrollTo(0, 0);
+      toast("New results published!");
+    } else {
+      toast("No new results yet.");
+    }
     return;
   }
   if (cmd === "recapLeague" && !sealed()) {
