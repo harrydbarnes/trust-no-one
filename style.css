@@ -3384,3 +3384,41 @@ body > header.updateReady {position:sticky;transform:none;flex-wrap:wrap;row-gap
  .trialChoice {min-height:88px;padding:6px 3px;gap:3px}
  .trialChoice .engraving {width:26px;height:26px}
 }
+
+.standingsEyebrow {
+  margin: 0 0 6px;
+}
+.rosterCount {
+  margin: 4px 0 12px;
+  font-size: 0.88rem;
+  color: var(--mute);
+}
+.preSeriesActions {
+  margin-top: 12px;
+}
+.shareGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.shareGrid button {
+  width: 100%;
+  justify-content: center;
+}
+.formLead {
+  margin: 4px 0 4px;
+  font-size: 0.9rem;
+  color: var(--mute);
+  line-height: 1.45;
+}
+.formSub {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  color: var(--gold);
+  opacity: 0.85;
+}
+.formEmpty {
+  margin: 4px 0 0;
+  color: var(--mute);
+}

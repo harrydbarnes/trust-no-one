@@ -1950,11 +1950,12 @@ function gameRankings() {
     `<button data-act="period:${key}" aria-pressed="${key===field}">${label}</button>`).join("")}</div>` : "";
   return `<section id="gameRanks">${tabs}<section class="panel"><h2>${gamePeriods[field]}</h2>${hasResults?standings(rows,field,d,badge):"<p>No scores yet for this period.</p>"}</section>${scoring?trophies(rows,d,end,badge,s.id, Number(lsGet(trophyKey()))):""}</section>`;
 }
-function ranking(field: string, title: string, extraHead = "") {
+function ranking(field: string, title: string, extraHead = "", eyebrow = "") {
   let all = scores();
   const tag = field === "total" ? "h1" : "h2";
   return panel(
-    `<${tag}>` +
+    (eyebrow ? `<div class="eyebrow standingsEyebrow">${eyebrow}</div>` : "") +
+      `<${tag}>` +
       title +
       `</${tag}>` +
       extraHead +
@@ -2233,7 +2234,7 @@ function spoilerCapNote() {
 }
 function sharing() {
   return panel(
-    '<h3>Share the scores</h3><p>Preview a card before sharing. Only player names and scores appear, with no cast, picks or invite link.</p><div class="chips">' +
+    '<h3>Share the scores</h3><p>Preview a card before sharing. Only player names and scores appear, with no cast, picks or invite link.</p><div class="shareGrid">' +
       btn("card:episode", "This episode") +
       btn("card:week", "This week") +
       btn("card:series", "Full series") +
@@ -2353,7 +2354,8 @@ function league() {
   const unrankedForm = s.players.filter((i) => all[i].n > 0 && all[i].n < 3);
   const formPanel = panel(
     "<h2>League Form</h2>" +
-      "<p><small>Average ordinary episode points per episode played (excludes series, final wager &amp; prize winner points). 3 episodes required to rank.</small></p>" +
+      '<p class="formLead">Average points per episode (excludes series bonuses &amp; final wagers).</p>' +
+      '<p class="formSub">3 scored episodes needed to rank.</p>' +
       (rankedForm.length
         ? `<ol class="board">${rankedForm
             .map((i) => {
@@ -2364,7 +2366,7 @@ function league() {
               return `<li class="${i === s.id ? "me" : ""}"><span>${place}. ${esc(cap(i))} <small>(${all[i].n} eps)</small></span><strong>${all[i].formAvg.toFixed(1)} avg</strong></li>`;
             })
             .join("")}</ol>`
-        : "<p>No player has 3 scored episodes yet.</p>") +
+        : '<p class="formEmpty">No player has 3 scored episodes yet.</p>') +
       (unrankedForm.length
         ? `<p><small>Not yet ranked (&lt;3 eps): ${unrankedForm.map((i) => `${esc(cap(i))} (${all[i].n}/3)`).join(", ")}</small></p>`
         : ""),
@@ -2391,13 +2393,53 @@ function league() {
   const catchUpToggle = hasUnapprovedCatchUp()
     ? `<div class="modeSwitch catchUpToggle" role="group" aria-label="Standings mode"><button type="button" class="pill${!showCatchUp ? " active" : ""}" data-act="catchUpView:strict" aria-pressed="${!showCatchUp}">Strict</button><button type="button" class="pill${showCatchUp ? " active" : ""}" data-act="catchUpView:all" aria-pressed="${showCatchUp}">Include catch-up</button></div>`
     : "";
+  const hasScored = visible().some((e) => !!s.rs[e.id]);
+  const standingsEyebrow =
+    (s.leagueName ? esc(s.leagueName) + " · " : "") +
+    (s.seen ? "After Episode " + s.seen : "Before Episode 1");
+  if (!hasScored) {
+    const ep1 = s.eps.find((e) => e.id === "1");
+    const rosterRows = s.players
+      .map((i) => {
+        const ready = !!(ep1 && (s.submitted[i] === ep1.id || s.ps[ep1.id]?.[i]));
+        return (
+          '<div class="row line"><span>' +
+          badge(i) +
+          (i === s.id ? " <small>(You)</small>" : "") +
+          '</span><span class="pill ' +
+          (ready ? "ok" : "warn") +
+          '">' +
+          (ready ? "Ready" : "Pending") +
+          "</span></div>"
+        );
+      })
+      .join("");
+    return (
+      panel(
+        `<div class="eyebrow standingsEyebrow">${standingsEyebrow}</div>` +
+          "<h1>League Standings</h1>" +
+          `<p class="rosterCount">${s.players.length} member${s.players.length === 1 ? "" : "s"} in this league · Episode 1 status</p>` +
+          `<div class="memberList">${rosterRows}</div>` +
+          (s.players.length < 3
+            ? '<div class="preSeriesActions">' + btn("Invite", "Invite friends") + "</div>"
+            : ""),
+      ) +
+      freshnessBadge() +
+      gamesStat +
+      panel(
+        "<h2>Once Episode 1 airs</h2>" +
+          "<p>Standings, League Form, awards, and shareable score cards unlock as soon as Episode 1 results are confirmed.</p>" +
+          btn("rules", "Full rules", "quiet"),
+      )
+    );
+  }
   return (
     championBanner +
     ranking(
       "total",
-      "League standings · " +
-        (s.seen ? "after Episode " + s.seen : "before Episode 1"),
+      "League Standings",
       catchUpToggle,
+      standingsEyebrow,
     ) +
     freshnessBadge() +
     chartPanel(all) +
@@ -2408,14 +2450,7 @@ function league() {
       "<h2>" +
         (done ? "Final ceremony" : "Award holders") +
         "</h2>" +
-        (visible().some((e) => s.rs[e.id])
-          ? ""
-          : "<p>Awards appear once the first results are in.</p>") +
-        Object.entries<string>(
-          !visible().some((e) => s.rs[e.id])
-            ? ({} as Record<string, string>)
-            : leagueAwards(s.players, s.late, s.ps),
-        )
+        Object.entries<string>(leagueAwards(s.players, s.late, s.ps))
           .map(([title, k]) => {
             let ids =
               k === "avg"
