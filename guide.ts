@@ -97,28 +97,28 @@ const gamePreviews = [
     "Traitor Tile",
     "The library",
     "8 tries · up to 10 game pts",
-    "Guess a five-letter castle word. Exactly one tile lies on each wrong guess. The winning row tells the truth. Solve in one or two tries for 10 points. Each extra try costs one point, down to 4 on try eight. Unsolved scores 0.",
+    "Guess a 5-letter castle word. One tile lies on each wrong guess. Fewer tries earn more points.",
     "M5 8h38v30H5z M5 9l19 16L43 9 M5 38l14-17 M43 38L29 21 M20 25a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   ],
   [
     "Breakfast Tables",
     "The great hall",
     "4 groups · up to 10 game pts",
-    "Select four related words in the grid and seat them together. Each word belongs to one table. Four mistakes end the game.",
+    "Seat four related words together at each table. Four mistakes end the game.",
     "M11 24a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M18 5h12 M18 43h12 M5 18v12 M43 18v12 M24 16v16 M16 24h16",
   ],
   [
     "Spot the Traitor",
     "The council",
     "2 attempts · up to 10 game pts",
-    "Read five statements and find who’s lying. Faithful always tell the truth; Traitors always lie.",
+    "Read five statements and find who’s lying. Faithful tell the truth; Traitors always lie.",
     "M4 42Q8 6 24 4Q40 6 44 42L30 38L24 44L18 38Z M13 25Q24 9 35 25Q31 39 24 39Q17 39 13 25Z M18 26l3 1 M30 26l-3 1",
   ],
   [
     "The Armoury",
     "The armoury",
     "Up to 10 game pts",
-    "Open chests to find the Shield. Numbers count horizontal and vertical steps. One cursed chest lies. Find the Shield in one or two opens for 10 points, or earn at least 3 by finishing.",
+    "Open chests to find the Shield using step clues. One cursed chest lies. Fewer opens score more.",
     "M24 4L42 10Q42 35 24 44Q6 35 6 10Z M24 11L28 17L24 32L20 17Z M16 29h16 M24 29v8",
   ],
 ] as const;
@@ -165,19 +165,24 @@ export function guideDeck(
  <div class="storyTrack" role="region" aria-label="How to play" aria-roledescription="carousel">
  <article class="storySlide storyIntro">
  <h2>${icon("quill")}${guest ? "Think you can read the castle?" : first ? "Make your predictions" : ep?.final ? "Play the Final" : ep ? "Make your picks" : "Catch up first"}</h2>
- ${ep ? `<div class="lockNote guestLock">${ep.final ? "Final" : "Episode " + Number(ep.id)} · Locks ${deadline}</div>` : guest ? '<div class="lockNote guestLock">Check Picks after joining for the latest deadline.</div>' : ""}
- <p>Predict who will be banished or murdered and compete with friends to uncover the sharpest detective in your league.</p>
- <p>Watch whenever you like. Save your picks before the deadline, then break the seal after watching to see how you did.</p>
- <p>Between episodes, the castle doors creak open for four optional daily trials. A separate trophy awaits the Games Champion.</p>
- ${guest ? '<h3>Your first move</h3><p>Choose a name and PIN to join. Open Picks to make your predictions. Chips and recruitment predictions are optional.</p>' : firstSlideBody}
+ ${ep ? `<p class="lockLine guestLock">${ep.final ? "Final" : "Episode " + Number(ep.id)} picks lock ${deadline}</p>` : guest ? '<p class="lockLine guestLock">Check Picks after joining for the latest deadline.</p>' : ""}
+ ${guest ? "<p>Predict who will be banished or murdered and compete with friends to uncover the sharpest detective in your league.</p><p>Watch whenever you like. Save your picks before the deadline, then break the seal after watching to see how you did.</p><p>Between episodes, the castle doors creak open for four optional daily trials. A separate trophy awaits the Games Champion.</p><h3>Your first move</h3><p>Choose a name and PIN to join. Open Picks to make your predictions. Chips and recruitment predictions are optional.</p>" : firstSlideBody}
  <p class="guideHint">Tap <strong>Save picks</strong> to enter. You can edit until the deadline. Drafts don’t count.</p>
  </article>
- <article class="storySlide">
+ <article class="storySlide storyPoints">
  <h2>${icon("coin")}Earn points</h2>
- ${points("original", "ban", "kill", "rare", "offer", "shield", "twist")}
- <p><strong>Lone Wolf</strong> gives you 5 extra points for a correct banishment or murder pick if fewer than a quarter of those who submitted picked that person for the same outcome. You also qualify if you alone picked them and at least three players submitted.</p>
- <p><strong>Wrong guesses score 0</strong>, except optional riskier plays (Dagger, recruitment, and Final picks).</p>
- <p class="guideHint"><strong>Watch at your own pace.</strong> Break the seal after watching to see results and unlock your next picks.</p>
+ <dl class="pointList compactPoints">
+  <div><dt>Each starting Traitor</dt><dd>+5</dd></div>
+  <div><dt>Banishment or murder</dt><dd>+10 each</dd></div>
+  <div><dt>Rare pick (Lone Wolf)<small>Only you, or under ¼ of your league</small></dt><dd>+5 extra</dd></div>
+  <div><dt>Correct recruitment pick</dt><dd>+20</dd></div>
+  <div><dt>Correct Shield winner</dt><dd>+5</dd></div>
+  <div><dt>Each correct twist</dt><dd>+3</dd></div>
+ </dl>
+ <div class="guideHint">
+  <p><strong>Wrong guesses score 0</strong>, except Dagger, recruitment &amp; Final picks.</p>
+  <p><strong>Watch at your own pace.</strong> Break the seal after watching to unlock results.</p>
+ </div>
  </article>
  <article class="storySlide">
  <h2>Play a chip</h2>
@@ -188,16 +193,22 @@ export function guideDeck(
  </article>
  <article class="storySlide storyGames">
  <h2>${icon("games")}Daily Castle Trials</h2>
- <p>Four quick, spoiler-free mini-games each day for a separate trophy (no league points). Tap one to see how it works.</p>
+ <p class="gamesIntro">Four quick spoiler-free mini-games daily. Tap to preview.</p>
  <div class="gamePreview" role="group" aria-label="Preview daily Castle Trials">${gamePreviews.map(([name, , , , path], i) => `<button type="button" aria-pressed="${i === 0}">${gameIcon(path)}<span>${name}</span></button>`).join("")}</div>
  <div class="gameDesc" aria-live="polite" aria-atomic="true">${gamePreviews.map((_, i) => gameExample(i)).join("")}</div>
- <p class="guideHint"><strong>Games Champion:</strong> separate from your prediction league. Each trial awards up to 10 game points, resetting at midnight UK, with your best five days each week counting.</p>
+ <p class="guideHint"><strong>Games Champion:</strong> Separate trophy (no league points). Best 5 daily totals each week from 1 Jan.</p>
  </article>
  <article class="storySlide storyFinal">
  <h2>${icon("crown")}Win the Round Table</h2>
- <h3>League Champion</h3><p>Finish with the most prediction points across the series to win your league.</p>
- <h3>The Final</h3><p>Wager up to <strong>15 points</strong> on the winning side, and optionally pick up to two prize winners (<strong>+10</strong> right, <strong>−5</strong> wrong).</p>
- <p class="guideHint">Want more bragging rights between episodes? Chase the separate <strong>Games Champion</strong> trophy in the daily Castle Trials.</p>
+ <div class="finalCard"><h3>League Champion</h3><p>Finish with the most prediction points across the series to win your league.</p></div>
+ <div class="finalCard"><h3>The Final</h3><p>Wager up to <strong>15 pts</strong> on Faithful or Traitors, plus pick up to two prize winners (<strong>+10</strong> right, <strong>−5</strong> wrong).</p></div>
+ <h3>Season awards</h3>
+ <div class="awardGrid">
+  <div class="awardTile"><strong>Round Table Oracle</strong><small>Most banishments</small></div>
+  <div class="awardTile"><strong>Grim Reaper</strong><small>Most murders</small></div>
+  <div class="awardTile"><strong>Lone Wolf</strong><small>Most rare hits</small></div>
+  <div class="awardTile"><strong>Games Champion</strong><small>Daily Castle Trials</small></div>
+ </div>
  </article></div>
  <div class="storyNav"><button type="button" class="quiet storyPrev" disabled>Back</button>
  <div class="storyDots" role="group" aria-label="Slide progress">${["Picks", "Points", "Chips", "Games", "Trophies"].map((name, i) => `<button type="button" class="storyDot" aria-label="${name}, slide ${i + 1} of 5"></button>`).join("")}</div>

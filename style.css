@@ -1958,6 +1958,23 @@ dialog#guide[open] {display:flex}
 .storySlide .guideHint{padding:11px 13px;background:#1c3532;border-radius:10px}
 .storySlide h3,#ruleBook h3{font:600 15px/1.35 Figtree,sans-serif;color:var(--gold);margin:16px 0 6px}
 .lockNote{display:inline-flex;align-items:center;gap:6px;margin:2px 0 6px;padding:4px 10px;border-radius:999px;background:#0f1d1c;border:1px solid var(--line);font:500 12.5px/1.3 Figtree,sans-serif;color:#c9d6d2}
+.lockLine{margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid var(--line);font:500 13.5px/1.35 Figtree,sans-serif;color:var(--gold)}
+.compactPoints{margin-bottom:12px}
+.compactPoints div{padding:6px 0}
+.compactPoints dt small{display:block;font-size:12px;color:#b8c7c2;margin-top:1px}
+.storyPoints .guideHint p{margin:0;font-size:13.5px;line-height:1.45}
+.storyPoints .guideHint p+p{margin-top:6px}
+.storyGames .gamesIntro{margin:0 0 8px;font-size:14px}
+.storyGames .gamePreview{margin:8px 0}
+.storyGames .gamePreview button{padding:8px 6px;gap:4px}
+.storyGames .guideHint{margin-top:10px;font-size:13px;line-height:1.4}
+.finalCard{padding:11px 13px;margin:10px 0 0;border-radius:10px;background:#152a27;border:1px solid var(--line)}
+.finalCard h3{margin:0 0 4px}
+.finalCard p{margin:0;font-size:14px;line-height:1.45}
+.awardGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.awardTile{padding:10px;border-radius:10px;background:#1c3532}
+.awardTile strong{display:block;font-size:13px;color:var(--gold);line-height:1.25}
+.awardTile small{display:block;font-size:12px;color:#c9d6d2;margin-top:2px}
 .pointList{margin:0 0 14px;font-size:15px}
 .pointList div{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
 .pointList dd{margin:0;white-space:nowrap;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
