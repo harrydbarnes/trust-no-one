@@ -1,4 +1,8 @@
-import { mergeCastPhotos } from "./cast";
+import {
+  mergeCastPhotos,
+  OFFICIAL_CAST_NAMES,
+  OFFICIAL_CAST_PHOTOS,
+} from "./cast";
 import { commitDates } from "./schedule";
 import { initializeApp } from "firebase/app";
 import {
@@ -29,6 +33,7 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import {
+  assignCastSeats,
   chips,
   DEFAULT_CHIP_REFRESH_EPS,
   key,
@@ -621,6 +626,19 @@ export async function load(target: any, onHistoryReady?: () => void) {
       chipSubmitted[pid] = pdata.chipEp;
   }
   const myLeagues = listLeaguesFromMap(acc);
+  let castNames: string[] = cast?.names || [];
+  let castSeats: string[] = cast?.seats || [];
+  let castPhotos: Record<string, string> = mergeCastPhotos(castNames, cast?.photos);
+  if (isSeriesAdmin && !castNames.length) {
+    castNames = [...OFFICIAL_CAST_NAMES];
+    castSeats = assignCastSeats(castNames, []);
+    castPhotos = { ...OFFICIAL_CAST_PHOTOS };
+    await setDoc(ref("config/cast"), {
+      names: castNames,
+      seats: castSeats,
+      photos: castPhotos,
+    }).catch(() => {});
+  }
 
   Object.assign(s, {
     id,
@@ -635,9 +653,9 @@ export async function load(target: any, onHistoryReady?: () => void) {
     submitted,
     chipSubmitted,
     code: leagueId ? leagueDoc?.code || acc?.code || "" : cfg?.code || "",
-    cast: cast?.names || [],
-    castSeats: cast?.seats || [],
-    castPhotos: mergeCastPhotos(cast?.names || [], cast?.photos),
+    cast: castNames,
+    castSeats,
+    castPhotos,
     chipRefreshEps: normalizeChipRefreshEps(settings?.chipRefreshEps),
     honourCatchUp: !!(leagueId
       ? leagueDoc?.honourCatchUp
