@@ -234,18 +234,19 @@ function show(time){
  caption.style.opacity=cue?Math.min(ease(cue[0],cue[0]+.11,t),ease(cue[1],cue[1]-.11,t)):0
  const accent=1-.24*ease(59.45,60.18,t)*ease(61.65,60.48,t)-.14*ease(31.85,32.35,t)*ease(34.8,33.6,t)
  const lateLift=1+.28*ease(39.5,43.5,t)*ease(64.5,61.5,t)
- score.volume=Math.min(1,.82*lateLift*accent*ease(74,70,t)*voiceDuck(t))
+ const targetVol=Math.min(1,.82*lateLift*accent*ease(74,70,t)*voiceDuck(t))
+ if(Math.abs(score.volume-targetVol)>=.02)score.volume=targetVol
 }
 let lastSync=0
 function tick(){
  if(!running)return
  const now=performance.now()
  const next=(now-epoch)/1000
- if(now-lastSync>2000){
+ if(now-lastSync>4000){
   let synced=false
   for(const audio of [score,voice]){
    if(audio===voice&&voiceFailed)continue
-   if(audio.src&&!audio.paused&&audio.readyState>=3&&audio.currentTime>0&&Number.isFinite(audio.duration)&&next<audio.duration&&Math.abs(audio.currentTime-next)>.45){
+   if(audio.src&&!audio.paused&&audio.readyState>=3&&audio.currentTime>0&&Number.isFinite(audio.duration)&&next<audio.duration&&Math.abs(audio.currentTime-next)>1.5){
     audio.currentTime=next
     synced=true
    }
