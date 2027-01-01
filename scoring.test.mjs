@@ -1065,6 +1065,9 @@ test("trial reviews show local attempts and avoid inferring missed groups on ano
     for (const retired of ["Letter","Armoury","Cipher","Cauldron"])
       records.set("trials2:practiceviewer" + date + retired, JSON.stringify({guesses:["ghost"],points:10}));
     const other = render();
+    assert.match(other, /4 of 4 completed/);
+    assert.match(other, /Share as image/);
+    assert.match(games(date, "viewer", rows.slice(0, 1), true), /1 of 4 completed/);
     assert.doesNotMatch(other,/class="letter exact"|Found in/);
     assert.doesNotMatch(other, />Missed<|No bonus|Words you missed/);
     assert.equal(other.match(/class="verdict /g).length, 5);

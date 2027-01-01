@@ -226,7 +226,7 @@ function hub(
       date,
     ).best;
     return (
-      "<strong>Sealed · " +
+      "<strong>Completed · " +
       points +
       "/10</strong><p>" +
       (peers.length
@@ -284,7 +284,7 @@ function hub(
   const stamp = new Date(date).toLocaleDateString("en-GB", {
     weekday: "long", day: "numeric", month: "short", timeZone: "Europe/London",
   });
-  const status = total === 40 ? "Perfect day ✦" : done.length === 4 ? "All four sealed" : done.length + "/4 sealed";
+  const status = total === 40 ? "Perfect day ✦" : done.length + " of 4 completed";
   return recent + `
     <section class="trialHead">
       <div class="eyebrow">${stamp}${date < "2027-01-01" ? " · Practice only" : ""}</div>
@@ -293,7 +293,7 @@ function hub(
       <p>New trials in <span id="midnight"></span> · Midnight UK</p>
     </section>
     <div class="trialChoices">${grid}</div>
-    ${done.length ? '<div class="dailyActions"><button data-act="dailyShare" class="primary">Share results</button> <button data-act="dailyCard">Save card</button></div>' : ""}
+    ${done.length ? '<div class="dailyActions"><button data-act="dailyShare" class="primary">Share results</button> <button data-act="dailyCard">Share as image</button></div>' : ""}
     ${trials(rows, id, now, closed)}
     ${stats}`;
 
