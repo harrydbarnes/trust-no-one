@@ -74,9 +74,23 @@ export function playReveal(root: HTMLElement) {
     }
     stage.style.height = startH + "px";
     stage.style.overflow = "hidden";
+    const curArt = stage.querySelector<HTMLElement>(".revealSlide.isCurrent .sceneArt");
+    if (curArt) {
+      const artH = curArt.offsetHeight;
+      const compTransform = getComputedStyle(curArt).transform;
+      curArt.style.animation = "none";
+      curArt.style.transform = compTransform;
+      curArt.style.bottom = "auto";
+      curArt.style.height = artH + "px";
+    }
+    const morphBg = document.createElement("div");
+    morphBg.className = "morphHeroBg";
+    morphBg.style.height = targetH + "px";
+    morphBg.setAttribute("aria-hidden", "true");
+    stage.prepend(morphBg);
     void stage.offsetHeight;
     stage.classList.add("revealMorphing");
-    stage.style.transition = "height 460ms cubic-bezier(0.22, 1, 0.36, 1)";
+    stage.style.transition = "height 420ms cubic-bezier(0.22, 1, 0.36, 1)";
     stage.style.height = targetH + "px";
     const done = () => {
       clearTimeout(exitTimer);
@@ -87,7 +101,7 @@ export function playReveal(root: HTMLElement) {
       if (ev.target === stage && ev.propertyName === "height") done();
     };
     stage.addEventListener("transitionend", onEnd);
-    exitTimer = setTimeout(done, 520);
+    exitTimer = setTimeout(done, 480);
   }
   function schedule() {
     clearTimeout(timer);
