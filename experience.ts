@@ -66,11 +66,21 @@ export function askTarget(
   p.textContent = `Which prediction should your ${chipName} apply to this episode?`;
   const choices = document.createElement("div");
   choices.className = "decisionChoices";
+  choices.setAttribute("role", "group");
+  choices.setAttribute("aria-label", `${chipName} target`);
+  let selected: "ban" | "kill" | null = null;
+  const choiceButtons: HTMLButtonElement[] = [];
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.className = "primary";
+  nextBtn.textContent = "Next";
+  nextBtn.disabled = true;
   const mkChoice = (val: "ban" | "kill", label: string, pick: string) => {
     const b = document.createElement("button");
-    b.type = "submit";
-    b.value = val;
+    b.type = "button";
+    b.dataset.targetVal = val;
     b.className = "decisionChoice";
+    b.setAttribute("aria-pressed", "false");
     const title = document.createElement("strong");
     title.textContent = label;
     b.append(title);
@@ -79,6 +89,16 @@ export function askTarget(
       sub.textContent = pick;
       b.append(sub);
     }
+    b.addEventListener("click", () => {
+      selected = val;
+      for (const btn of choiceButtons) {
+        const on = btn.dataset.targetVal === val;
+        btn.classList.toggle("selected", on);
+        btn.setAttribute("aria-pressed", String(on));
+      }
+      nextBtn.disabled = false;
+    });
+    choiceButtons.push(b);
     return b;
   };
   choices.append(
@@ -86,13 +106,16 @@ export function askTarget(
     mkChoice("kill", "Murder", killName),
   );
   const actions = document.createElement("div");
-  actions.className = "decisionBackRow";
+  actions.className = "row decisionActions";
   const back = document.createElement("button");
   back.type = "submit";
   back.value = "back";
-  back.className = "quiet";
   back.textContent = "Back";
-  actions.append(back);
+  nextBtn.addEventListener("click", () => {
+    if (!selected) return;
+    d.close(selected);
+  });
+  actions.append(back, nextBtn);
   form.append(h2, p, choices, actions);
   d.append(form);
   if (!("closedBy" in HTMLDialogElement.prototype)) {

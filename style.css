@@ -2027,21 +2027,19 @@ dialog::backdrop {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.decisionChoice.selected {
+  background: linear-gradient(180deg, #2a433f, #152725);
+  border-color: #f4dfb6;
+  box-shadow: 0 0 0 1px rgba(244, 223, 182, 0.35);
+}
 @media (hover: hover) and (pointer: fine) {
   .decisionChoice:hover {
     background: rgba(217, 197, 156, 0.16);
     border-color: var(--gold);
   }
 }
-.decisionBackRow {
-  display: flex;
-  justify-content: center;
-  margin-top: 2px;
-}
-.decisionBackRow button.quiet {
-  flex: 0 0 auto;
-  min-height: 40px;
-  padding: 6px 18px;
+.decisionActions {
+  margin-top: 1rem;
 }
 .letterKeys > div {
   display: flex;
