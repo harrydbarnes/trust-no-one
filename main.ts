@@ -1900,8 +1900,7 @@ function setupSteps(resume = 0) {
   });
   show(resume >= 0 && resume <= lastStep ? resume : 0, false);
 }
-let extrasTimer: number | undefined;
-let extrasSwapTimer: number | undefined;
+let extrasClearTimer: number | undefined;
 function extras(animate = false) {
   const box = document.getElementById("extras");
   if (!box) return;
@@ -1960,77 +1959,42 @@ function extras(animate = false) {
   const reduced =
     typeof matchMedia === "function" &&
     matchMedia("(prefers-reduced-motion: reduce)").matches;
-  clearTimeout(extrasTimer);
-  clearTimeout(extrasSwapTimer);
-  if (!animate || reduced) {
-    box.classList.remove("extrasExit", "extrasEnter");
-    box.style.height = "";
-    box.style.transition = "";
-    box.style.overflow = "";
-    box.innerHTML = nextHtml;
-    return;
-  }
-  const hasOld = box.innerHTML.trim().length > 0;
+  clearTimeout(extrasClearTimer);
   const hasNew = nextHtml.trim().length > 0;
-  const runHeightTransition = (endH: number) => {
-    const curH = box.getBoundingClientRect().height;
-    box.style.overflow = "hidden";
-    box.style.height = curH + "px";
-    void box.offsetHeight;
-    box.style.transition = "height 240ms cubic-bezier(0.22, 1, 0.36, 1)";
-    box.style.height = endH + "px";
-    const done = () => {
-      clearTimeout(extrasTimer);
-      box.style.height = "";
-      box.style.transition = "";
-      box.style.overflow = "";
-      box.removeEventListener("transitionend", onEnd);
-    };
-    const onEnd = (ev: TransitionEvent) => {
-      if (ev.target === box && ev.propertyName === "height") done();
-    };
-    box.addEventListener("transitionend", onEnd);
-    extrasTimer = window.setTimeout(done, 290);
+  const wasOpen = box.classList.contains("isOpen");
+  const setInner = (html: string) => {
+    box.innerHTML = html ? `<div class="extrasInner">${html}</div>` : "";
   };
-  if (hasOld && !hasNew) {
-    box.classList.remove("extrasEnter");
-    box.classList.add("extrasExit");
-    runHeightTransition(0);
-    extrasSwapTimer = window.setTimeout(() => {
-      box.innerHTML = "";
-      box.classList.remove("extrasExit");
-    }, 180);
+
+  if (!animate || reduced) {
+    box.classList.remove("extrasSwap");
+    setInner(nextHtml);
+    box.classList.toggle("isOpen", hasNew);
     return;
   }
-  if (!hasOld && hasNew) {
-    const startH = box.getBoundingClientRect().height;
-    box.classList.remove("extrasExit");
-    box.innerHTML = nextHtml;
-    box.style.height = "auto";
-    const endH = box.scrollHeight;
-    box.style.height = startH + "px";
-    box.classList.add("extrasEnter");
-    runHeightTransition(endH);
-    extrasSwapTimer = window.setTimeout(() => {
-      box.classList.remove("extrasEnter");
-    }, 260);
+
+  if (!hasNew) {
+    box.classList.remove("extrasSwap", "isOpen");
+    extrasClearTimer = window.setTimeout(() => {
+      if (!box.classList.contains("isOpen")) box.innerHTML = "";
+    }, 240);
     return;
   }
-  const startH = box.getBoundingClientRect().height;
-  box.classList.remove("extrasEnter");
-  box.classList.add("extrasExit");
-  extrasSwapTimer = window.setTimeout(() => {
-    box.innerHTML = nextHtml;
-    box.classList.remove("extrasExit");
-    box.classList.add("extrasEnter");
-    box.style.height = "auto";
-    const endH = box.scrollHeight;
-    box.style.height = startH + "px";
-    runHeightTransition(endH);
-    extrasSwapTimer = window.setTimeout(() => {
-      box.classList.remove("extrasEnter");
-    }, 260);
-  }, 110);
+
+  if (!wasOpen) {
+    box.classList.remove("extrasSwap");
+    setInner(nextHtml);
+    requestAnimationFrame(() => {
+      box.classList.add("isOpen");
+    });
+    return;
+  }
+
+  // Already open: stay open and do a subtle, calm opacity settle.
+  setInner(nextHtml);
+  box.classList.remove("extrasSwap");
+  void box.offsetWidth;
+  box.classList.add("extrasSwap");
 }
 function seal() {
   const curEp = next();
