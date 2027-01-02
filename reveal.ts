@@ -28,8 +28,6 @@ export function playReveal(root: HTMLElement) {
   function revealReport(focus: boolean) {
     if (!stage.isConnected) return;
     stage.remove();
-    const topBar = root.querySelector<HTMLElement>(".recapTopBar");
-    if (topBar) topBar.hidden = false;
     report.hidden = false;
     if (!reduced) report.classList.add("revealReportIn");
     const total = report.querySelector<HTMLElement>("[data-total]")!;
@@ -47,8 +45,49 @@ export function playReveal(root: HTMLElement) {
       revealReport(focus);
       return;
     }
-    stage.classList.add("revealExit");
-    exitTimer = setTimeout(() => revealReport(focus), 260);
+    const startH = stage.getBoundingClientRect().height;
+    const hero = report.querySelector<HTMLElement>(".scoreHero");
+    let targetH = 0;
+    if (hero) {
+      const prevVis = report.style.visibility;
+      const prevPos = report.style.position;
+      const prevLeft = report.style.left;
+      const prevRight = report.style.right;
+      const prevTop = report.style.top;
+      report.style.visibility = "hidden";
+      report.style.position = "absolute";
+      report.style.left = "0";
+      report.style.right = "0";
+      report.style.top = "0";
+      report.hidden = false;
+      targetH = hero.getBoundingClientRect().height;
+      report.hidden = true;
+      report.style.visibility = prevVis;
+      report.style.position = prevPos;
+      report.style.left = prevLeft;
+      report.style.right = prevRight;
+      report.style.top = prevTop;
+    }
+    if (!targetH || Math.abs(startH - targetH) < 12) {
+      revealReport(focus);
+      return;
+    }
+    stage.style.height = startH + "px";
+    stage.style.overflow = "hidden";
+    void stage.offsetHeight;
+    stage.classList.add("revealMorphing");
+    stage.style.transition = "height 460ms cubic-bezier(0.22, 1, 0.36, 1)";
+    stage.style.height = targetH + "px";
+    const done = () => {
+      clearTimeout(exitTimer);
+      stage.removeEventListener("transitionend", onEnd);
+      revealReport(focus);
+    };
+    const onEnd = (ev: TransitionEvent) => {
+      if (ev.target === stage && ev.propertyName === "height") done();
+    };
+    stage.addEventListener("transitionend", onEnd);
+    exitTimer = setTimeout(done, 520);
   }
   function schedule() {
     clearTimeout(timer);

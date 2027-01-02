@@ -5006,18 +5006,32 @@ main details:not(.scheduleDrop):not(.accountDrawer):not(.cabinet):not(.trialRank
   position:relative; overflow:hidden; border-radius:18px; text-align:center;
   margin:10px auto 18px; max-width:540px; background:#0b1b1c; border:1px solid #897653;
 }
-.revealStage {
-  transition: opacity 260ms ease, transform 260ms ease;
-}
-.revealStage.revealExit {
+.revealStage.revealMorphing .sceneText,
+.revealStage.revealMorphing .beatProgress,
+.revealStage.revealMorphing .beatControls,
+.revealStage.revealMorphing .skipBeats,
+.revealStage.revealMorphing .sceneFog {
   opacity: 0;
-  transform: scale(0.985);
+  transition: opacity 180ms ease;
 }
-.revealReportIn {
-  animation: revealReportFade 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.revealStage.revealMorphing .sceneArt {
+  bottom: 0;
+  opacity: 0.24;
+  transition: opacity 420ms ease, bottom 420ms ease;
 }
-@keyframes revealReportFade {
-  from { opacity: 0; transform: translateY(10px); }
+.revealReportIn > .scoreHero > *:not(.recapExitFloat) {
+  animation: scoreHeroContentIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.revealReportIn > *:not(.scoreHero) {
+  animation: revealPanelUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 80ms;
+}
+@keyframes scoreHeroContentIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes revealPanelUp {
+  from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .recapExitFloat {
@@ -5262,8 +5276,8 @@ main details:not(.scheduleDrop):not(.accountDrawer):not(.cabinet):not(.trialRank
 .optPickInner .origGrid {
   margin-top: 10px;
 }
-.scoreHero { padding:38px 20px 22px; isolation:isolate; }
+.scoreHero { padding:54px 20px 22px; isolation:isolate; }
 .scoreHero::before { opacity:.24; z-index:-1; }
 .scoreHero h1 { font-size:3rem; }
-.scoreHero button { display:block; width:100%; margin:9px auto 0; }
+.scoreHero button:not(.recapExitFloat) { display:block; width:100%; margin:9px auto 0; }
 @media(prefers-reduced-motion:reduce){ .sceneArt { animation:none; } }

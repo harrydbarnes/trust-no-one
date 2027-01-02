@@ -4464,6 +4464,7 @@ function results(e: Episode) {
   if (!r) return report;
   return revealIntro(e, summaryLines.join("<br>") || "No departures tonight.", beats) +
     `<div class="revealReport" tabindex="-1"><section class="scoreHero">
+      <button type="button" class="recapExitFloat" data-act="recapLeague">← Exit recap</button>
       <div class="eyebrow">Episode ${esc(e.id)} · Your score</div>
       <h1><span data-total="${points}">${points}</span> pts</h1>
       ${movement(e)}
