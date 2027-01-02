@@ -3003,7 +3003,13 @@ function admin() {
               : btn("adminTab:Results", "Enter Ep " + pendingEp.id + " results →", "primary")) +
             `</div>`,
         )
-      : `<details class="checklistDone"><summary>Host setup complete ✓${nextOpenEp ? ` · Ep ${esc(nextOpenEp.id)} Vote Now open` : ""}</summary>${checklistBody}</details>`
+      : `<details class="checklistDone"><summary>Host setup complete ✓${nextOpenEp ? ` · Ep ${esc(nextOpenEp.id)} Vote Now open` : ""}</summary>${checklistBody}</details>` +
+        (() => {
+          const lastScored = visible().filter((ep) => !!s.rs[ep.id]).pop();
+          return lastScored
+            ? `<div class="chips" style="margin:0 0 10px">${btn("replay:" + lastScored.id, "Replay Ep " + lastScored.id + " recap", "quiet")}${btn("toggleAwards", lsGet("tno_showAwards") === "1" ? "Hide Award Holders" : "Show Award Holders", "quiet")}</div>`
+            : "";
+        })()
     : panel(`<div class="eyebrow">Host setup checklist</div>${checklistBody}`);
 
   const tabs: Array<"League" | "Episodes" | "Results" | "Advanced"> =
@@ -3698,6 +3704,7 @@ function draw() {
   }
   const activeCatchUp = sealed() && catchUpMode && page === "Picks" && canSubmitCatchUp(next());
   document.title = `${page} · ${s.leagueName && s.leagueName !== "Trust No One" ? s.leagueName + " · " : ""}Trust No One`;
+  const latestRecap = visible().filter((ep) => !!s.rs[ep.id]).pop();
   let tabs = sealed()
     ? ["Picks", "Games"]
     : [
@@ -3705,7 +3712,7 @@ function draw() {
         "League",
         "Games",
         ...(demo ? [] : ["Invite"]),
-        ...(s.admin ? ["Admin"] : []),
+        ...(s.admin ? ["Admin"] : latestRecap ? ["Recap"] : []),
       ];
   if (!tabs.includes(page)) page = "Picks";
   try { sessionStorage.setItem("tno:page", page); } catch {}
@@ -3778,7 +3785,7 @@ function draw() {
     tabs
       .map(
         (t) =>
-          `<button type="button" data-act="${esc(t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${esc(t)}${t === "Games" && hasSavedEp1 && !closedGames() ? `<small class="navCount"> ${completed}/4</small>` : ""}</button>`,
+          `<button type="button" data-act="${esc(t === "Recap" && latestRecap ? "replay:" + latestRecap.id : t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${esc(t)}${t === "Games" && hasSavedEp1 && !closedGames() ? `<small class="navCount"> ${completed}/4</small>` : ""}</button>`,
       )
       .join("") +
     "</nav>" +
