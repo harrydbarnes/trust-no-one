@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { buildPickPayload, finalizePickTarget } from "./engine.ts";
 
 const hashRecovery = (code) =>
   createHash("sha256").update("tno-recovery:" + code).digest("hex");
@@ -1586,3 +1587,86 @@ test("catch-up honour system enforces 1h cutoff, blocks chips/shields/overwrites
     await env.cleanup();
   }
 });
+
+test("buildPickPayload output matches Firestore pick rules for Ep 2 no-chip and target chips", async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-trust",
+    firestore: { rules: readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    const db = env.authenticatedContext("plr").firestore();
+    const openEp = { id: "2", final: false, closed: false, noBan: false };
+    await env.withSecurityRulesDisabled(async (c) => {
+      const d = c.firestore();
+      await setDoc(doc(d, "config/cast"), { names: ["Alice", "Bob", "Cal"] });
+      await setDoc(doc(d, "episodes/2"), {
+        lock: new Date(Date.now() + 3600000),
+        final: false,
+        closed: false,
+      });
+      await setDoc(doc(d, "accounts/plr"), {
+        id: "plr",
+        leagueId: "l1",
+        leagues: { l1: { id: "plr" } },
+      });
+      await setDoc(doc(d, "leagues/l1/players/plr"), {
+        uid: "plr",
+        seen: 1,
+        joined: new Date(),
+      });
+    });
+
+    const toFirestorePick = (row) => {
+      const { personalShield: _s, catchUp: _c, ...rest } = row;
+      return { ...rest, token: row.chip === "Dagger" ? "A0" : "" };
+    };
+    const saveBatch = (row, chipToken = "") => {
+      const w = writeBatch(db);
+      w.set(doc(db, "leagues/l1/episodes/2/picks/plr"), toFirestorePick(row));
+      w.set(doc(db, "leagues/l1/episodes/2/hidden/plr"), {
+        active: false,
+        target: "",
+        shield: Boolean(row.personalShield),
+      });
+      if (chipToken) {
+        w.set(doc(db, "leagues/l1/players/plr/chips/" + chipToken), { e: "2" });
+      }
+      return w.commit();
+    };
+
+    // Ep 2 no-chip (late arrival) succeeds directly from buildPickPayload
+    const latePick = buildPickPayload(openEp, {
+      ban: "Alice",
+      kill: "Bob",
+      removed: "2",
+    });
+    assert.equal(latePick.target, "ban");
+    await assertSucceeds(saveBatch(latePick));
+
+    // Dagger with blank target (before popup choice) is rejected by Firestore rules
+    const unchosenDagger = buildPickPayload(openEp, {
+      ban: "Alice",
+      kill: "Bob",
+      chip: "Dagger",
+    });
+    assert.equal(unchosenDagger.target, "");
+    await assertFails(saveBatch(unchosenDagger, "A0"));
+
+    // Once target is finalised (or picked in popup), Firestore accepts it
+    await assertSucceeds(saveBatch(finalizePickTarget({ ...unchosenDagger }), "A0"));
+    await assertSucceeds(
+      saveBatch(
+        buildPickPayload(openEp, {
+          ban: "Alice",
+          kill: "Bob",
+          chip: "Dagger",
+          target: "kill",
+        }),
+        "A0",
+      ),
+    );
+  } finally {
+    await env.cleanup();
+  }
+});
+
