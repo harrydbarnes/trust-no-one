@@ -761,3 +761,67 @@ export function leagueAwards(
     "Games champion": "games",
   };
 }
+
+/** Builds a PickRow from raw form data, leaving target blank only when Dagger/Split Vote still needs an explicit choice. */
+export function buildPickPayload(
+  e: Pick<Episode, "id" | "final" | "closed" | "noBan">,
+  d: Record<string, string | undefined>,
+  isCatchUp = false,
+): PickRow {
+  const rawDice = (d.dice || "")
+    .split(",")
+    .map((v) => Number(v.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 30);
+  const uniqueDice = [...new Set(rawDice)].slice(0, 5);
+  const origNames = [d.o0, d.o1, d.o2, d.o3, d.o4].filter(
+    (v): v is string => Boolean(v),
+  );
+  const chip =
+    e.final || isCatchUp || (e.noBan && e.closed) ? "" : d.chip || "";
+  const needsTargetChoice =
+    (chip === chips[0] || chip === chips[1]) && !e.closed && !e.noBan;
+  const rawTarget = e.closed
+    ? "ban"
+    : e.noBan
+      ? "kill"
+      : d.target === "ban" || d.target === "kill"
+        ? d.target
+        : needsTargetChoice
+          ? ""
+          : "ban";
+  return {
+    ban: e.noBan ? "" : d.ban || "",
+    kill: e.closed ? "" : d.kill || "",
+    offer: d.offer || "",
+    shield: e.id !== "1" && !e.final ? d.shield || "" : "",
+    extra: d.extra || "",
+    rival: e.final || isCatchUp ? "" : d.rival || "",
+    chip,
+    personalShield:
+      e.final || isCatchUp || (e.noBan && e.closed)
+        ? false
+        : Boolean(d.personalShield),
+    ...(isCatchUp ? { catchUp: true } : {}),
+    side: d.side || "Faithful",
+    target: rawTarget,
+    stake: +(d.stake ?? 0) || 0,
+    removed: +(d.removed ?? 0) || 0,
+    count: +(d.count ?? 0) || 0,
+    last: [d.last0, d.last1].filter((v): v is string => Boolean(v)),
+    original: origNames,
+    dice: origNames.length ? [] : uniqueDice,
+    earlyRemoval: d.earlyRemoval || "",
+    secretPair: d.secretPair || "",
+    plainSight: d.plainSight || "",
+    anyRecruit: d.anyRecruit || "",
+    shieldBlock: d.shieldBlock || "",
+    secretTraitor: d.secretTraitor || "",
+  };
+}
+
+/** Ensures target satisfies Firestore's `in ['ban', 'kill']` rule before saving. */
+export function finalizePickTarget(p: PickRow): PickRow {
+  if (p.target !== "ban" && p.target !== "kill") p.target = "ban";
+  return p;
+}
+

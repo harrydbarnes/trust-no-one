@@ -1312,3 +1312,61 @@ test("a published check with no departures still opens the seal", () => {
   assert.equal(sealPhase(true, 3600001), "ready");
   assert.equal(sealPhase(false, 0, true), "pending");
 });
+
+import { buildPickPayload, finalizePickTarget } from "./engine.ts";
+
+test("buildPickPayload always produces a Firestore-valid target except Dagger/Split Vote awaiting popup choice", () => {
+  const openEp = { id: "2", final: false, closed: false, noBan: false };
+
+  // No chip (e.g. Ep 2 late arrival) defaults target to "ban" so Firestore never rejects ""
+  const late = buildPickPayload(openEp, { ban: "A", kill: "B", removed: "2" });
+  assert.equal(late.target, "ban");
+  assert.equal(late.removed, 2);
+  assert.equal(late.ban, "A");
+  assert.equal(late.kill, "B");
+  assert.equal(late.chip, "");
+
+  // Missing ban field falls back to "" instead of undefined
+  assert.equal(buildPickPayload(openEp, { kill: "B" }).ban, "");
+
+  // Dagger & Split Vote on open episode leave target blank until user chooses via popup
+  assert.equal(buildPickPayload(openEp, { ban: "A", kill: "B", chip: "Dagger" }).target, "");
+  assert.equal(buildPickPayload(openEp, { ban: "A", kill: "B", chip: "Split Vote" }).target, "");
+  assert.equal(buildPickPayload(openEp, { ban: "A", kill: "B", chip: "Dagger", target: "kill" }).target, "kill");
+  assert.equal(buildPickPayload(openEp, { ban: "A", kill: "B", chip: "Split Vote", target: "ban" }).target, "ban");
+
+  // Other chips & Safe Passage default target to "ban"
+  for (const chip of ["Clean Sweep", "Betrayal", "Poisoned Chalice"]) {
+    const row = buildPickPayload(openEp, { ban: "A", kill: "B", chip, rival: "sam" });
+    assert.equal(row.target, "ban", chip);
+    assert.equal(row.rival, "sam", chip);
+  }
+  const safe = buildPickPayload(openEp, { ban: "A", kill: "B", personalShield: "1" });
+  assert.equal(safe.target, "ban");
+  assert.equal(safe.personalShield, true);
+
+  // Closed (ban-only), noBan (kill-only), final, and catch-up
+  const banOnly = buildPickPayload({ id: "2", final: false, closed: true, noBan: false }, { ban: "A", kill: "B", chip: "Dagger" });
+  assert.equal(banOnly.target, "ban");
+  assert.equal(banOnly.kill, "");
+  const killOnly = buildPickPayload({ id: "2", final: false, closed: false, noBan: true }, { ban: "A", kill: "B", chip: "Dagger" });
+  assert.equal(killOnly.target, "kill");
+  assert.equal(killOnly.ban, "");
+  const finalPick = buildPickPayload({ id: "8", final: true, closed: true, noBan: true }, { side: "Traitors", stake: "15", last0: "A", last1: "B", chip: "Dagger", rival: "sam", personalShield: "1" });
+  assert.equal(finalPick.chip, "");
+  assert.equal(finalPick.rival, "");
+  assert.equal(finalPick.personalShield, false);
+  assert.equal(finalPick.target, "ban");
+  assert.deepEqual(finalPick.last, ["A", "B"]);
+  const catchUp = buildPickPayload(openEp, { ban: "A", kill: "B", chip: "Dagger", personalShield: "1" }, true);
+  assert.equal(catchUp.chip, "");
+  assert.equal(catchUp.personalShield, false);
+  assert.equal(catchUp.catchUp, true);
+  assert.equal(catchUp.target, "ban");
+
+  // finalizePickTarget repairs any blank or invalid target before saving
+  assert.equal(finalizePickTarget({ ...late, target: "" }).target, "ban");
+  assert.equal(finalizePickTarget({ ...late, target: "invalid" }).target, "ban");
+  assert.equal(finalizePickTarget({ ...late, target: "kill" }).target, "kill");
+});
+

@@ -26,6 +26,7 @@ import {
 } from "./cast";
 import {
   assignCastSeats,
+  buildPickPayload,
   canCatchUp,
   catchUpCutoff,
   chips,
@@ -33,6 +34,7 @@ import {
   day,
   DEFAULT_CHIP_REFRESH_EPS,
   earlyRemovalOptions,
+  finalizePickTarget,
   formatRefreshEps,
   key,
   lock,
@@ -5765,41 +5767,7 @@ async function form(f: HTMLFormElement) {
       f = app.querySelector<HTMLFormElement>("#picks")!;
       if (!f) return;
     }
-    const rawDice = (d.dice || "")
-      .split(",")
-      .map((v) => Number(v.trim()))
-      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 30);
-    const uniqueDice = [...new Set(rawDice)].slice(0, 5);
-    const origNames = [d.o0, d.o1, d.o2, d.o3, d.o4].filter(Boolean);
-    let p: PickRow = {
-      ...empty(),
-      ban: e.noBan ? "" : d.ban,
-      kill: e.closed ? "" : d.kill || "",
-      offer: d.offer || "",
-      shield: e.id !== "1" && !e.final ? d.shield || "" : "",
-      extra: d.extra || "",
-      rival: e.final || isCatchUp ? "" : d.rival || "",
-      chip: e.final || isCatchUp || (e.noBan && e.closed) ? "" : d.chip || "",
-      personalShield:
-        e.final || isCatchUp || (e.noBan && e.closed)
-          ? false
-          : Boolean(d.personalShield),
-      ...(isCatchUp ? { catchUp: true } : {}),
-      side: d.side || "Faithful",
-      target: e.closed ? "ban" : e.noBan ? "kill" : d.target || "",
-      stake: +d.stake || 0,
-      removed: +d.removed || 0,
-      count: +d.count || 0,
-      last: [d.last0, d.last1].filter(Boolean),
-      original: origNames,
-      dice: origNames.length ? [] : uniqueDice,
-      earlyRemoval: d.earlyRemoval || "",
-      secretPair: d.secretPair || "",
-      plainSight: d.plainSight || "",
-      anyRecruit: d.anyRecruit || "",
-      shieldBlock: d.shieldBlock || "",
-      secretTraitor: d.secretTraitor || "",
-    };
+    let p: PickRow = { ...empty(), ...buildPickPayload(e, d, isCatchUp) };
     if (
       p.chip === chips[4] &&
       (!p.rival || p.rival === s.id || !s.players.includes(p.rival))
@@ -5821,7 +5789,7 @@ async function form(f: HTMLFormElement) {
         targetEl.dispatchEvent(new Event("change", { bubbles: true }));
       }
     }
-    if (p.target !== "ban" && p.target !== "kill") p.target = "ban";
+    finalizePickTarget(p);
     if (
       new Set(p.original).size !== p.original.length ||
       new Set(p.last).size !== p.last.length ||
