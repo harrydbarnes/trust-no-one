@@ -1098,6 +1098,31 @@ function restoreForm() {
     shieldBtn.classList.toggle("active", shieldOn);
     shieldBtn.setAttribute("aria-pressed", String(shieldOn));
   }
+  for (const fieldName of ["shield", "offer"] as const) {
+    const val = form.querySelector<HTMLInputElement>(`input[name="${fieldName}"]`)?.value || "";
+    const block = form.querySelector<HTMLElement>(`.optPickBlock[data-opt-field="${fieldName}"]`);
+    if (!block) continue;
+    const hasVal = !!val;
+    block.classList.toggle("isOpen", hasVal);
+    block.querySelector<HTMLButtonElement>("[data-opt-toggle]")?.setAttribute("aria-expanded", String(hasVal));
+    block.querySelectorAll<HTMLButtonElement>("[data-opt-yesno]").forEach((btn) => {
+      const active = (btn.dataset.optYesno === "yes") === hasVal;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    block.querySelectorAll<HTMLButtonElement>("[data-single-pick]").forEach((b) => {
+      const on = b.dataset.singleName === val;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    const cnt = block.querySelector<HTMLElement>(`[data-single-count="${fieldName}"]`);
+    if (cnt)
+      cnt.textContent =
+        val ||
+        (fieldName === "offer"
+          ? "Optional · +20 right, −5 wrong"
+          : "Optional · +5 right, 0 on miss");
+  }
   const box = form.querySelector("#extras");
   if (box) fill(box);
   editing = !!d;
@@ -1684,26 +1709,60 @@ function picks(isCatchUp = false) {
                      : "") + scenePick("kill", killCast, killVal))
              );
            })() +
-           (e.final || !cast.length
-             ? ""
-             : `<div class="photoField"><input type="hidden" name="offer" value="${esc(p.offer || "")}"><div class="origHead"><strong>Recruitment or ultimatum offer</strong><small data-single-count="offer">${p.offer ? esc(p.offer) : "Optional · +20 right, −5 wrong"}</small>${p.offer ? '<button type="button" class="quiet" data-single-clear="offer">Clear</button>' : ""}</div><div class="origGrid" role="group" aria-label="Recruitment or ultimatum offer">${cast
-                 .map((name) => {
-                   const photo = s.castPhotos?.[name];
-                   const active = p.offer === name;
-                   return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-single-pick="offer" data-single-name="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
-                 })
-                 .join("")}</div></div>`)) +
-       (e.noBan && e.closed && !e.final && cast.length
-         ? ""
-         : (e.id === "1" || e.final || !cast.length
-             ? ""
-             : `<div class="photoField"><input type="hidden" name="shield" value="${esc(p.shield || "")}"><div class="origHead"><strong>Shield winner</strong><small data-single-count="shield">${p.shield ? esc(p.shield) : "Pick 1 player · +5 if they win a Shield (0 on miss)"}</small>${p.shield ? '<button type="button" class="quiet" data-single-clear="shield">Clear</button>' : ""}</div><div class="origGrid" role="group" aria-label="Shield winner">${cast
-                 .map((name) => {
-                   const photo = s.castPhotos?.[name];
-                   const active = p.shield === name;
-                   return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-single-pick="shield" data-single-name="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
-                 })
-                 .join("")}</div></div>`) + "</div>"),
+           (() => {
+             const optBlock = (
+               fieldName: "shield" | "offer",
+               title: string,
+               hint: string,
+               val: string,
+             ) => {
+               const open = !!val;
+               return (
+                 `<div class="photoField optPickBlock${open ? " isOpen" : ""}" data-opt-field="${fieldName}">` +
+                 `<input type="hidden" name="${fieldName}" value="${esc(val)}">` +
+                 `<div class="optPickHead">` +
+                 `<button type="button" class="optPickToggle" data-opt-toggle="${fieldName}" aria-expanded="${open}">` +
+                 `<span class="optArrow" aria-hidden="true">▸</span>` +
+                 `<span class="optPickMeta"><strong>${esc(title)}</strong><small data-single-count="${fieldName}">${esc(val || hint)}</small></span>` +
+                 `</button>` +
+                 `<div class="optYesNo" role="group" aria-label="${esc(title)}?">` +
+                 `<button type="button" class="${!open ? "active" : ""}" data-opt-yesno="no" data-opt-for="${fieldName}" aria-pressed="${!open}">No</button>` +
+                 `<button type="button" class="${open ? "active" : ""}" data-opt-yesno="yes" data-opt-for="${fieldName}" aria-pressed="${open}">Yes</button>` +
+                 `</div></div>` +
+                 `<div class="optPickBody"><div class="optPickInner">` +
+                 `<div class="origGrid" role="group" aria-label="${esc(title)}">${cast
+                   .map((name) => {
+                     const photo = s.castPhotos?.[name];
+                     const active = val === name;
+                     return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-single-pick="${fieldName}" data-single-name="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
+                   })
+                   .join("")}</div>` +
+                 `</div></div></div>`
+               );
+             };
+             const shieldHtml =
+               e.noBan && e.closed && !e.final && cast.length
+                 ? ""
+                 : e.id === "1" || e.final || !cast.length
+                   ? ""
+                   : optBlock(
+                       "shield",
+                       "Shield winner",
+                       "Optional · +5 right, 0 on miss",
+                       p.shield || "",
+                     );
+             const offerHtml =
+               e.final || !cast.length
+                 ? ""
+                 : optBlock(
+                     "offer",
+                     "Recruitment or ultimatum offer",
+                     "Optional · +20 right, −5 wrong",
+                     p.offer || "",
+                   );
+             return shieldHtml + offerHtml;
+           })() +
+       "</div>"),
    ),
  )}
  ${
@@ -4189,19 +4248,44 @@ function beatValue(b: Beat) {
   return b.value ? (b.value > 0 ? "+" : "") + b.value + " pts" : "";
 }
 function revealIntro(e: Episode, summary: string, beats: Beat[]) {
-  const slide = (art: Beat["art"], title: string, detail: string, value = "") =>
-    `<article hidden class="revealSlide scene-${art}" data-ms="${Math.max(3100, detail.replace(/<[^>]*>/g, "").length * 55)}">
-      <div class="sceneArt"></div><div class="sceneText"><div class="eyebrow">Episode ${esc(e.id)}</div>
-      <h1>${esc(title)}</h1><p>${detail}</p>${value ? `<strong>${value}</strong>` : ""}</div></article>`;
+  const wrapLines = (html: string) =>
+    html
+      .split(/<br\s*\/?>/i)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map(
+        (line, idx) =>
+          `<span class="revealLine" style="--line-i:${idx}">${line}</span>`,
+      )
+      .join("");
+  const slide = (art: Beat["art"], title: string, detail: string, value = "") => {
+    const lineCount = Math.max(1, detail.split(/<br\s*\/?>/i).filter(Boolean).length);
+    const ms = Math.max(
+      3400,
+      lineCount * 380 + detail.replace(/<[^>]*>/g, "").length * 48 + 900,
+    );
+    return `<article hidden class="revealSlide scene-${art}" data-ms="${ms}">
+      <div class="sceneArt"></div><div class="sceneFog" aria-hidden="true"></div><div class="sceneText"><div class="eyebrow">Episode ${esc(e.id)}</div>
+      <h1>${esc(title)}</h1><div class="revealLines">${wrapLines(detail)}</div>${value ? `<strong class="revealValue" style="--line-i:${lineCount}">${value}</strong>` : ""}</div></article>`;
+  };
   const pick = s.ps[e.id]?.[s.id];
-  const hits = linesFor(s.id,e).filter(l => l.label === "Banishment" || l.label === "Murder")
-    .map(l => esc(l.label + " · " + (l.label === "Banishment" ? pick?.ban : pick?.kill)) + " <strong>+" + l.value + " pts</strong>");
-  return `<section hidden class="revealStage" data-recap="${esc(JSON.stringify([s.leagueId,s.id,e.id]))}" aria-label="Episode highlights">
+  const hits = linesFor(s.id, e)
+    .filter((l) => l.label === "Banishment" || l.label === "Murder")
+    .map(
+      (l) =>
+        esc(l.label + " · " + (l.label === "Banishment" ? pick?.ban : pick?.kill)) +
+        " <strong>+" +
+        l.value +
+        " pts</strong>",
+    );
+  return `<section hidden class="revealStage" data-recap="${esc(JSON.stringify([s.leagueId, s.id, e.id]))}" aria-label="Episode highlights">
+    <button type="button" class="recapExitFloat" data-act="recapLeague">← Exit recap</button>
     <div aria-live="polite" aria-atomic="true">
     ${slide("castle", "The castle has spoken", summary)}
     ${hits.length ? slide("letter", "You called it", hits.join("<br>")) : ""}
-    ${beats.map(b => slide(b.art,b.title,esc(b.detail),beatValue(b))).join("")}
-    </div><div class="beatControls"><button class="pauseBeat">Pause</button>
+    ${beats.map((b) => slide(b.art, b.title, esc(b.detail), beatValue(b))).join("")}
+    </div><div class="beatProgress" aria-hidden="true"><span></span></div>
+    <div class="beatControls"><button class="pauseBeat">Pause</button>
     <span class="beatPosition"></span><button class="advanceBeat primary">Next</button></div>
     <button class="skipBeats">Skip to results</button></section>`;
 }
@@ -6012,6 +6096,47 @@ app.addEventListener("click", (ev) => {
     return;
   }
   const sp = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-single-pick]");
+  const optToggle = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-opt-toggle]");
+  if (optToggle) {
+    const block = optToggle.closest<HTMLElement>(".optPickBlock");
+    if (!block) return;
+    const isOpen = block.classList.toggle("isOpen");
+    optToggle.setAttribute("aria-expanded", String(isOpen));
+    return;
+  }
+  const optYN = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-opt-yesno]");
+  if (optYN) {
+    const fieldName = optYN.dataset.optFor!;
+    const wantYes = optYN.dataset.optYesno === "yes";
+    const block = optYN.closest<HTMLElement>(".optPickBlock");
+    if (!block) return;
+    block.classList.toggle("isOpen", wantYes);
+    block.querySelector<HTMLButtonElement>("[data-opt-toggle]")?.setAttribute("aria-expanded", String(wantYes));
+    block.querySelectorAll<HTMLButtonElement>("[data-opt-yesno]").forEach((btn) => {
+      const active = (btn.dataset.optYesno === "yes") === wantYes;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    if (!wantYes) {
+      const inp = block.querySelector<HTMLInputElement>(`input[name="${fieldName}"]`);
+      if (inp && inp.value) {
+        inp.value = "";
+        block.querySelectorAll<HTMLButtonElement>("[data-single-pick]").forEach((b) => {
+          b.classList.remove("active");
+          b.setAttribute("aria-pressed", "false");
+        });
+        const cnt = block.querySelector<HTMLElement>(`[data-single-count="${fieldName}"]`);
+        if (cnt)
+          cnt.textContent =
+            fieldName === "offer"
+              ? "Optional · +20 right, −5 wrong"
+              : "Optional · +5 right, 0 on miss";
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        inp.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+    return;
+  }
   if (sp) {
     const fieldName = sp.dataset.singlePick!;
     const name = sp.dataset.singleName!;
@@ -6842,15 +6967,70 @@ async function start() {
   }
   render();
 }
+function formMatchesSaved(form: HTMLFormElement, e: Episode, saved: PickRow) {
+  const d = Object.fromEntries(new FormData(form)) as Record<string, string>;
+  const orig = [d.o0, d.o1, d.o2, d.o3, d.o4].filter(Boolean);
+  const savedOrig = (saved.original || []).filter(Boolean);
+  const sameArr = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((v, i) => v === b[i]);
+  if (e.id === "1") {
+    if ((+d.count || 0) !== (+saved.count || 0)) return false;
+    if ((+d.removed || 0) !== (+saved.removed || 0)) return false;
+    if (!sameArr(orig, savedOrig)) return false;
+    for (const k of [
+      "earlyRemoval",
+      "secretPair",
+      "plainSight",
+      "anyRecruit",
+      "shieldBlock",
+      "secretTraitor",
+    ] as const) {
+      if ((d[k] || "") !== (saved[k] || "")) return false;
+    }
+  }
+  if (!e.noBan && (d.ban || "") !== (saved.ban || "")) return false;
+  if (!e.closed && (d.kill || "") !== (saved.kill || "")) return false;
+  if ((d.offer || "") !== (saved.offer || "")) return false;
+  if (e.id !== "1" && !e.final && (d.shield || "") !== (saved.shield || ""))
+    return false;
+  if (!e.final && !(e.noBan && e.closed)) {
+    const curChip = d.chip || "";
+    if (curChip !== (saved.chip || "")) return false;
+    if (curChip && (d.target || "") !== (saved.target || "")) return false;
+    if (curChip && (d.extra || "") !== (saved.extra || "")) return false;
+    if (curChip && (d.rival || "") !== (saved.rival || "")) return false;
+    if (Boolean(d.personalShield) !== Boolean(saved.personalShield)) return false;
+  }
+  if (e.final) {
+    if ((d.side || "Faithful") !== (saved.side || "Faithful")) return false;
+    if ((+d.stake || 0) !== (+saved.stake || 0)) return false;
+    const last = [d.last0, d.last1].filter(Boolean);
+    if (!sameArr(last, (saved.last || []).filter(Boolean))) return false;
+  }
+  return true;
+}
 // Running count of required picks beside the save button
 function countPicks() {
   const out = document.querySelector("#picked");
   if (!out) return;
+  const form = app.querySelector<HTMLFormElement>("#picks");
+  const curEp = next();
+  const savedPick = curEp ? s.ps[curEp.id]?.[s.id] : undefined;
+  const bar = form?.querySelector<HTMLElement>(".savebar");
+  const isStepped = !!form?.classList.contains("stepped");
+  const unchanged =
+    !!(form && curEp && savedPick && !catchUpMode) &&
+    formMatchesSaved(form, curEp, savedPick);
+  if (bar) {
+    if (!isStepped) bar.hidden = unchanged;
+    const primaryBtn = bar.querySelector<HTMLButtonElement>("button.primary");
+    if (primaryBtn && isStepped) primaryBtn.disabled = unchanged;
+  }
   const need = [
     ...document.querySelectorAll<HTMLSelectElement>("#picks select[required]"),
   ];
   const step = app.querySelector<HTMLFormElement>("#picks.stepped")?.dataset.step;
-  const status = editing
+  const status = editing && !unchanged
     ? app.querySelector("#picks")?.getAttribute("data-storage") === "tab"
       ? " · Draft in tab only"
       : " · Local draft only"
@@ -6866,11 +7046,11 @@ function countPicks() {
       need.length +
       " picked" +
       status;
-  const saved = !editing && !!next() && !!s.ps[next().id]?.[s.id];
+  const saved = !editing && !!curEp && !!savedPick;
   const label = (saved ? "Saved ✓ · " : "") + text;
   out.classList.toggle(
     "urgent",
-    editing && !!next() && lock(next()) - now() < 600000,
+    editing && !unchanged && !!curEp && lock(curEp) - now() < 600000,
   );
   if (out.textContent !== label) out.textContent = label;
 }
