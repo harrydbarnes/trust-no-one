@@ -7,3 +7,12 @@ Build pick payloads via `buildPickPayload` and `finalizePickTarget` in `engine.t
 `toast()` in `main.ts` routes messages matching `isErrorToastMsg` to `#errorStrip`, replacing any active banner and its Share details button. Keep non-blocking fallback toasts from starting with `"Could not"`, `"Offline"`, etc., and keep error report diagnostics free of PINs, invite codes, and cast names.
 
 Do not use em dashes in UI copy.
+
+## UI & Taste Notes
+- **Headers & quiet controls:** Prefer warm serif titles (`var(--title)`, `#f4dfb6`) and inline `.goldLink` text links over uppercase eyebrow labels or bubbly pill buttons.
+- **Inline link specificity:** When styling container buttons (e.g. `.epWelcome button`), exclude `.goldLink` with `:not(.goldLink)` so inline links never inherit button padding or `min-height`.
+- **Smooth, restrained motion:** Animate disclosures, drawers, and dismissals smoothly (prefer `grid-template-rows` for collapsible sections and `inert` on collapsed panels). Watch for `animation-fill-mode: both` overriding close transitions, and suppress sticky touch hover/focus artifacts on mobile.
+- **Progressive, mobile-first UI:** Keep nav and headings single-line on narrow phones, account for sticky bars overlapping scrolled content, align status/score columns cleanly, and hide elements before they are meaningful (e.g. `+/-` diffs until 2+ eps, unchanged save bar, Ep 1 copy on later episodes, and repeated onboarding reminders).
+- **Calm & spoiler-free copy:** Plain English, friendly tone, no jargon or error codes upfront, and no spoilers in shared cards or diagnostics.
+- **Markup & DOM hygiene:** Use explicit `type="button"` on non-submit buttons, `replaceChildren()` instead of clearing `innerHTML`, and `toSorted()` instead of mutating arrays in place.
+
