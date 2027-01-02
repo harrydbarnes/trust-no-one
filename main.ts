@@ -1900,7 +1900,9 @@ function setupSteps(resume = 0) {
   });
   show(resume >= 0 && resume <= lastStep ? resume : 0, false);
 }
-function extras() {
+let extrasTimer: number | undefined;
+let extrasSwapTimer: number | undefined;
+function extras(animate = false) {
   const box = document.getElementById("extras");
   if (!box) return;
   let e = next(),
@@ -1914,7 +1916,7 @@ function extras() {
     "Choose a rival. If you get the banishment right and they get it wrong, you gain 5. Each successful attacker earns 5, but your rival loses at most 10 to Betrayals per episode. Safe Passage blocks the attack. If they skip, you get the chip back.",
     "Play once per series (not in the Final). Pick one rival and get either departure right to halve their positive episode score (capped at 15 lost, rounded in their favour). Multiple Chalices don’t stack, and two players can poison each other.",
   ];
-  box.innerHTML =
+  const nextHtml =
     (k >= 0
       ? '<p class="example"><strong>' +
         esc(c) +
@@ -1950,6 +1952,80 @@ function extras() {
             true,
           )
         : "");
+  const reduced =
+    typeof matchMedia === "function" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+  clearTimeout(extrasTimer);
+  clearTimeout(extrasSwapTimer);
+  if (!animate || reduced) {
+    box.classList.remove("extrasExit", "extrasEnter");
+    box.style.height = "";
+    box.style.transition = "";
+    box.style.overflow = "";
+    box.innerHTML = nextHtml;
+    return;
+  }
+  const hasOld = box.innerHTML.trim().length > 0;
+  const hasNew = nextHtml.trim().length > 0;
+  const runHeightTransition = (endH: number) => {
+    const curH = box.getBoundingClientRect().height;
+    box.style.overflow = "hidden";
+    box.style.height = curH + "px";
+    void box.offsetHeight;
+    box.style.transition = "height 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+    box.style.height = endH + "px";
+    const done = () => {
+      clearTimeout(extrasTimer);
+      box.style.height = "";
+      box.style.transition = "";
+      box.style.overflow = "";
+      box.removeEventListener("transitionend", onEnd);
+    };
+    const onEnd = (ev: TransitionEvent) => {
+      if (ev.target === box && ev.propertyName === "height") done();
+    };
+    box.addEventListener("transitionend", onEnd);
+    extrasTimer = window.setTimeout(done, 290);
+  };
+  if (hasOld && !hasNew) {
+    box.classList.remove("extrasEnter");
+    box.classList.add("extrasExit");
+    runHeightTransition(0);
+    extrasSwapTimer = window.setTimeout(() => {
+      box.innerHTML = "";
+      box.classList.remove("extrasExit");
+    }, 180);
+    return;
+  }
+  if (!hasOld && hasNew) {
+    const startH = box.getBoundingClientRect().height;
+    box.classList.remove("extrasExit");
+    box.innerHTML = nextHtml;
+    box.style.height = "auto";
+    const endH = box.scrollHeight;
+    box.style.height = startH + "px";
+    box.classList.add("extrasEnter");
+    runHeightTransition(endH);
+    extrasSwapTimer = window.setTimeout(() => {
+      box.classList.remove("extrasEnter");
+    }, 260);
+    return;
+  }
+  const startH = box.getBoundingClientRect().height;
+  box.classList.remove("extrasEnter");
+  box.classList.add("extrasExit");
+  extrasSwapTimer = window.setTimeout(() => {
+    box.innerHTML = nextHtml;
+    box.classList.remove("extrasExit");
+    box.classList.add("extrasEnter");
+    box.style.height = "auto";
+    const endH = box.scrollHeight;
+    box.style.height = startH + "px";
+    runHeightTransition(endH);
+    extrasSwapTimer = window.setTimeout(() => {
+      box.classList.remove("extrasEnter");
+    }, 260);
+  }, 110);
 }
 function seal() {
   const curEp = next();
@@ -6450,7 +6526,7 @@ app.addEventListener("change", (ev) => {
     }
   }
   if (el.name === "chip") {
-    extras();
+    extras(true);
     remember(app.querySelector<HTMLFormElement>("#picks")!);
     if ((ev.target as HTMLSelectElement).value === "Dagger") {
       app.classList.add("strike");
