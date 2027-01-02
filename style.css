@@ -1842,16 +1842,17 @@ dialog::backdrop {
 }
 .introStrip {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
-  margin-bottom: 12px;
-  border: 1px solid rgba(217, 197, 156, 0.2);
-  border-radius: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  margin: 8px 0 12px;
+  border: 0;
+  border-radius: 10px;
   background: #1c3532;
   font-size: 14px;
   overflow: hidden;
-  transition: max-height 0.25s ease, opacity 0.22s ease, margin 0.25s ease, padding 0.25s ease, border-color 0.2s ease;
+  transition: max-height 0.25s ease, opacity 0.22s ease, margin 0.25s ease, padding 0.25s ease;
 }
 .introStrip.is-dismissing {
   max-height: 0 !important;
@@ -1860,37 +1861,35 @@ dialog::backdrop {
   margin-bottom: 0;
   padding-top: 0;
   padding-bottom: 0;
-  border-color: transparent;
+}
+.introStrip .introBody {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.introStrip .introBody strong {
+  font-family: var(--title);
+  font-size: 1.08rem;
+  color: #f4dfb6;
 }
 .introStrip .introBody p {
-  margin: 4px 0 0;
-  font-size: 0.92rem;
+  margin: 0;
+  font-size: 0.88rem;
   line-height: 1.45;
-  color: #ece7dc;
+  color: #d6deda;
 }
-.introStrip .introActions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.introStrip .introHelp {
-  background: #122422;
-  border: 1px solid rgba(217, 197, 156, 0.45);
-  color: var(--gold);
-  padding: 7px 14px;
-  border-radius: 999px;
-  font-weight: 600;
+.introStrip .introBody p.epWelcomePs {
+  font-size: 0.82rem;
+  color: #9fb0ab;
 }
 .introStrip .introDismiss {
+  flex-shrink: 0;
   color: #9eb3ad;
-  padding: 7px 10px;
-  font-weight: 500;
-}
-.introStrip button {
+  min-height: 36px;
+  padding: 6px 12px;
   margin: 0;
-  padding: 4px 10px;
+  font-weight: 500;
   font-size: 13px;
 }
 .introStrip .row {
@@ -3962,7 +3961,7 @@ dialog.shareDialog .dialogHead h3 {
   font-size: 0.88rem;
   color: #ece7dc;
 }
-.epWelcome button {
+.epWelcome button:not(.goldLink) {
   flex-shrink: 0;
   min-height: 36px;
   padding: 6px 12px;
