@@ -496,6 +496,10 @@ nav .active {
   min-height: 0;
   margin: 0;
 }
+@keyframes notifUp {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-6px); }
+}
 .historyDrawer {
   position: fixed;
   top: calc(56px + env(safe-area-inset-top, 0px));
@@ -510,11 +514,9 @@ nav .active {
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
   overflow: hidden;
   animation: notifDrop 160ms ease-out both;
-  transition: opacity 180ms ease, transform 180ms ease;
 }
 .historyDrawer.isClosing {
-  opacity: 0;
-  transform: translateY(-6px);
+  animation: notifUp 180ms ease-in forwards;
   pointer-events: none;
 }
 .historyDrawer[hidden] { display: none; }
