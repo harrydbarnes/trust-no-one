@@ -430,6 +430,16 @@ nav .active {
   animation: notifDrop 180ms ease-out both;
 }
 #errorStrip[hidden] { display: none; }
+#errorStrip .stripMsg {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+#errorStrip .stripActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
 #errorStrip button {
   background: none;
   border: 0;
@@ -443,6 +453,100 @@ nav .active {
   margin: 0;
   white-space: nowrap;
   flex-shrink: 0;
+}
+#errorStrip button.stripShareBtn {
+  background: rgba(251, 236, 238, 0.14);
+  border: 1px solid rgba(251, 236, 238, 0.34);
+  border-radius: 7px;
+  color: #fbecee;
+  text-decoration: none;
+  padding: 5px 9px;
+}
+#reportDialog {
+  width: min(92vw, 380px);
+  max-width: 380px;
+  background: #13261f;
+  color: #e8e1d1;
+  border: 1px solid rgba(236, 214, 169, 0.32);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+#reportDialog::backdrop {
+  background: rgba(4, 10, 8, 0.72);
+  backdrop-filter: blur(2px);
+}
+#reportDialog .reportEyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(236, 214, 169, 0.8);
+  margin-bottom: 4px;
+}
+#reportDialog h2 {
+  font-family: "Bodoni Moda", Georgia, serif;
+  font-size: 1.4rem;
+  margin: 0 0 6px;
+  color: #f3ebd9;
+}
+#reportDialog .reportLead {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: rgba(232, 225, 209, 0.86);
+}
+#reportDialog .reportBox {
+  background: #0b1913;
+  border: 1px solid rgba(236, 214, 169, 0.2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 7px;
+  font-size: 0.8rem;
+}
+#reportDialog .reportRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+#reportDialog .reportRow span {
+  color: rgba(232, 225, 209, 0.65);
+  flex-shrink: 0;
+}
+#reportDialog .reportRow strong {
+  text-align: right;
+  font-weight: 600;
+  color: #f3ebd9;
+  word-break: break-word;
+}
+#reportDialog .reportRow strong.reportIssue {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  color: #f1a5ac;
+}
+#reportDialog .reportPrivacy {
+  margin: 10px 0 14px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: rgba(232, 225, 209, 0.62);
+}
+#reportDialog .reportActions {
+  display: grid;
+  gap: 8px;
+}
+#reportDialog .reportActions button.primary {
+  width: 100%;
+  margin: 0;
+}
+#reportDialog .reportSubActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#reportDialog .reportSubActions button {
+  margin: 0;
+  width: 100%;
 }
 #activityToast {
   position: fixed;

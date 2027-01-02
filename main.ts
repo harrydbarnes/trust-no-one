@@ -587,6 +587,172 @@ function pushAdminEvent(text: string) {
     el.hidden = true;
   }, 5500);
 }
+declare const __APP_BUILD__: string;
+type ErrorCtx = {
+  action?: string;
+  ep?: string;
+  mode?: string;
+  chip?: string;
+  target?: string;
+};
+let lastErrorCtx: ErrorCtx = {};
+
+function appBuildId(): string {
+  try {
+    return typeof __APP_BUILD__ === "string" && __APP_BUILD__ ? __APP_BUILD__ : "dev";
+  } catch {
+    return "dev";
+  }
+}
+function deviceSummary(): string {
+  const ua = navigator.userAgent || "";
+  const os = /Android/i.test(ua)
+    ? "Android"
+    : /iPhone|iPad|iPod/i.test(ua)
+      ? "iOS"
+      : /Mac OS X/i.test(ua)
+        ? "macOS"
+        : /Windows/i.test(ua)
+          ? "Windows"
+          : /Linux/i.test(ua)
+            ? "Linux"
+            : "Unknown OS";
+  const browser = /Edg\//i.test(ua)
+    ? "Edge"
+    : /Firefox\//i.test(ua)
+      ? "Firefox"
+      : /Chrome\//i.test(ua) && !/Edg\//i.test(ua)
+        ? "Chrome"
+        : /Safari\//i.test(ua)
+          ? "Safari"
+          : "Browser";
+  return `${os} ${browser}`;
+}
+function ukTimestampNow(): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+    return `${parts} UK`;
+  } catch {
+    return new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  }
+}
+function buildErrorReport(err: any, ctx: ErrorCtx) {
+  const code = String(err?.code || "client-error");
+  const rawMsg = String(err?.message || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  const player = s.id ? cap(s.id) : "Not signed in";
+  const leagueType = s.leagueId ? "private" : "legacy";
+  const league = s.leagueName ? `${s.leagueName} (${leagueType})` : `${leagueType} league`;
+  const action = ctx.action || `On ${page} page`;
+  const seenVal = s.id ? String(s.seen ?? 0) : "n/a";
+  const detailParts = [
+    ctx.ep ? `Ep ${ctx.ep}` : `Page: ${page}`,
+    `seen: ${seenVal}`,
+    ...(ctx.mode ? [`mode: ${ctx.mode}`] : []),
+  ];
+  const issueText =
+    rawMsg && !rawMsg.toLowerCase().includes(code.toLowerCase())
+      ? `${code} (${rawMsg})`
+      : code;
+  const rows: Array<[string, string]> = [
+    ["Player", player],
+    ["League", league],
+    ["Action", action],
+    ["Issue", issueText],
+    ["App / Time", `${appBuildId()} · ${ukTimestampNow()}`],
+    ["Details", detailParts.join(" · ")],
+    ...(ctx.chip !== undefined || ctx.target !== undefined
+      ? [["Chip / Target", `${ctx.chip || "None"} / ${ctx.target || "(blank)"}`] as [string, string]]
+      : []),
+    ["Connection", `${navigator.onLine ? "Online" : "Offline"} (${deviceSummary()})`],
+  ];
+  const lines = [
+    "Hey Harry, I hit an issue on Trust No One:",
+    "",
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+  ];
+  return { rows, text: lines.join("\n") };
+}
+async function copyReportText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.append(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+function openErrorReportDialog(report: { rows: Array<[string, string]>; text: string }) {
+  document.getElementById("reportDialog")?.remove();
+  const dlg = document.createElement("dialog");
+  dlg.id = "reportDialog";
+  dlg.className = "reportDialog";
+  dlg.setAttribute("aria-labelledby", "reportTitle");
+  dlg.innerHTML =
+    `<div class="reportEyebrow">Report an issue</div>` +
+    `<h2 id="reportTitle">Hold tight</h2>` +
+    `<p class="reportLead">Your picks are still saved as a draft on this device. Send these basic details so Harry can take a quick look.</p>` +
+    `<div class="reportBox">${report.rows
+      .map(
+        ([k, v]) =>
+          `<div class="reportRow"><span>${esc(k)}</span><strong${k === "Issue" ? ' class="reportIssue"' : ""}>${esc(v)}</strong></div>`,
+      )
+      .join("")}</div>` +
+    `<p class="reportPrivacy">No PINs, invite codes, or your actual picks are included.</p>` +
+    `<div class="reportActions">` +
+    `<button type="button" class="primary" data-report-share="1">Send this to Harry on WhatsApp</button>` +
+    `<div class="reportSubActions">` +
+    `<button type="button" class="quiet" data-report-copy="1">Copy details</button>` +
+    `<button type="button" class="quiet" data-report-close="1">Close</button>` +
+    `</div></div>`;
+  const close = () => {
+    dlg.close();
+    dlg.remove();
+  };
+  dlg.querySelector("[data-report-close]")?.addEventListener("click", close);
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.addEventListener("click", (ev) => {
+    if (ev.target === dlg) close();
+  });
+  dlg.querySelector("[data-report-copy]")?.addEventListener("click", async () => {
+    const ok = await copyReportText(report.text);
+    toast(ok ? "Details copied. Paste into WhatsApp." : "Could not copy automatically. Select the text above.");
+  });
+  dlg.querySelector("[data-report-share]")?.addEventListener("click", async () => {
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ text: report.text });
+        close();
+        return;
+      } catch (shareErr: any) {
+        if (shareErr?.name === "AbortError") return;
+      }
+    }
+    const ok = await copyReportText(report.text);
+    toast(ok ? "Details copied. Paste into WhatsApp." : "Could not open share. Please copy the details manually.");
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+}
 function hideErrorStrip() {
   const strip = document.getElementById("errorStrip");
   if (!strip) return;
@@ -597,12 +763,25 @@ function showErrorStrip(
   msg: string,
   actionLabel = "Dismiss",
   onAction?: () => void,
+  secondaryLabel?: string,
+  onSecondary?: () => void,
 ) {
   const strip = document.getElementById("errorStrip");
   if (!strip) return;
   strip.replaceChildren();
   const span = document.createElement("span");
+  span.className = "stripMsg";
   span.textContent = msg;
+  const actions = document.createElement("div");
+  actions.className = "stripActions";
+  if (secondaryLabel && onSecondary) {
+    const secBtn = document.createElement("button");
+    secBtn.type = "button";
+    secBtn.className = "stripShareBtn";
+    secBtn.textContent = secondaryLabel;
+    secBtn.addEventListener("click", () => onSecondary());
+    actions.append(secBtn);
+  }
   const btnEl = document.createElement("button");
   btnEl.type = "button";
   btnEl.textContent = actionLabel;
@@ -610,7 +789,8 @@ function showErrorStrip(
     hideErrorStrip();
     if (onAction) onAction();
   });
-  strip.append(span, btnEl);
+  actions.append(btnEl);
+  strip.append(span, actions);
   strip.hidden = false;
 }
 function isErrorToastMsg(msg: string) {
@@ -659,11 +839,19 @@ async function run(fn: () => Promise<any>) {
     return;
   }
   busy = true;
+  lastErrorCtx = {};
   try {
     await fn();
   } catch (err: any) {
     console.error(err);
-    showErrorStrip(friendlyErrorMessage(err), "Dismiss");
+    const report = buildErrorReport(err, lastErrorCtx);
+    showErrorStrip(
+      friendlyErrorMessage(err),
+      "Dismiss",
+      undefined,
+      "Share details",
+      () => openErrorReportDialog(report),
+    );
   } finally {
     busy = false;
   }
@@ -4348,6 +4536,7 @@ function onGamesHistoryReady() {
   }
 }
 async function refresh() {
+  lastErrorCtx = { action: "Load / refresh" };
   if (cloud) {
     try {
       if (!(await cloud.load(s, onGamesHistoryReady))) s = blank();
@@ -4365,6 +4554,7 @@ let playOnRecap = false;
 let stopReveal: (() => void) | undefined;
 async function unlock() {
   const opened = next();
+  lastErrorCtx = { action: opened ? `Break Ep ${opened.id} seal` : "Break seal", ep: opened ? `${opened.id}` : undefined };
   toast("");
   sfx("reveal");
   if (cloud) await cloud.seen(s.id, s.seen + 1, s.leagueId);
@@ -5918,6 +6108,31 @@ async function form(f: HTMLFormElement) {
       f.setAttribute("aria-busy", "true");
       f.inert = true;
       try {
+        const epFlags = e.final
+          ? "final"
+          : e.noBan && e.closed
+            ? "noBan+closed"
+            : e.noBan
+              ? "noBan"
+              : e.closed
+                ? "closed"
+                : "open";
+        const isLateArrival =
+          +e.id === 2 && !e.final && !s.ps["1"]?.[s.id] && !visible().some((a) => s.ps[a.id]?.[s.id]);
+        const mode = isCatchUp
+          ? "catch-up"
+          : isLateArrival
+            ? "late arrival"
+            : s.ps[e.id]?.[s.id]
+              ? "edit"
+              : "new";
+        lastErrorCtx = {
+          action: `Save Ep ${e.id} picks`,
+          ep: `${e.id} (${epFlags})`,
+          mode,
+          chip: `${p.chip || "None"}${p.personalShield ? " + Safe Passage" : ""}`,
+          target: p.target || "(blank)",
+        };
         await cloud.save(
           e,
           s.id,
