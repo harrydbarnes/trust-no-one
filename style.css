@@ -1864,6 +1864,36 @@ dialog::backdrop {
 .decision button {
   flex: 1;
 }
+.decisionList {
+  margin: 0.95rem 0 1.25rem;
+  padding: 0;
+  border-top: 1px solid rgba(217, 197, 156, 0.16);
+}
+.decisionList[hidden] {
+  display: none;
+}
+.decisionList > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid rgba(217, 197, 156, 0.12);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.decisionList dt {
+  color: #9fb0ab;
+  flex: 0 0 auto;
+}
+.decisionList dd {
+  margin: 0;
+  color: #ece7dc;
+  font-weight: 600;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .letterKeys > div {
   display: flex;
   justify-content: center;

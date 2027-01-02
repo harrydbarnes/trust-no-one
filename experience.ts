@@ -1,12 +1,33 @@
 import { day, week, opening, bestDays } from "./engine.ts";
-export function ask(message: string): Promise<boolean> {
+export interface AskOptions {
+  title?: string;
+  rows?: Array<{ label: string; value: string }>;
+  confirmLabel?: string;
+}
+export function ask(message: string, options?: AskOptions): Promise<boolean> {
   const d = document.createElement("dialog");
   d.className = "decision";
   d.setAttribute("closedby", "any");
   d.setAttribute("aria-label", "Confirm decision");
   d.innerHTML =
-    '<form method="dialog"><h2>Are you sure?</h2><p></p><div class="row"><button autofocus value="cancel">Cancel</button><button class="primary" value="yes">Confirm</button></div></form>';
+    '<form method="dialog"><h2></h2><p></p><dl class="decisionList" hidden></dl><div class="row"><button autofocus value="cancel">Cancel</button><button class="primary" value="yes"></button></div></form>';
+  d.querySelector("h2")!.textContent = options?.title || "Are you sure?";
   d.querySelector("p")!.textContent = message;
+  d.querySelector<HTMLButtonElement>('button[value="yes"]')!.textContent =
+    options?.confirmLabel || "Confirm";
+  const list = d.querySelector<HTMLDListElement>(".decisionList")!;
+  if (options?.rows?.length) {
+    for (const row of options.rows) {
+      const div = document.createElement("div");
+      const dt = document.createElement("dt");
+      dt.textContent = row.label;
+      const dd = document.createElement("dd");
+      dd.textContent = row.value;
+      div.append(dt, dd);
+      list.append(div);
+    }
+    list.hidden = false;
+  }
   if (!("closedBy" in HTMLDialogElement.prototype)) {
     d.addEventListener("click", (event) => {
       if (event.target !== d) return;

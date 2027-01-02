@@ -5499,11 +5499,77 @@ async function form(f: HTMLFormElement) {
     }
     if (invalidNames(p).length)
       throw Error("Someone has left. Review your picks.");
+    const sealRows: Array<{ label: string; value: string }> = [];
+    if (e.id === "1") {
+      sealRows.push({
+        label: `Starting Traitors (${p.count})`,
+        value: p.original.length
+          ? p.original.join(", ")
+          : p.dice?.length
+            ? p.dice.map((n) => `Seat #${n}`).join(", ")
+            : "None",
+      });
+      sealRows.push({ label: "Traitors removed", value: String(p.removed) });
+      for (const t of twistList) {
+        const val =
+          t.key === "earlyRemoval"
+            ? earlyRemovalLabel(p[t.key]) || ""
+            : (p[t.key] as string) || "";
+        if (val) sealRows.push({ label: t.short, value: val });
+      }
+    }
+    if (!e.noBan && f.querySelector('[name="ban"]')) {
+      sealRows.push({ label: "Banished", value: p.ban || "None" });
+    }
+    if (!e.closed && f.querySelector('[name="kill"]')) {
+      sealRows.push({ label: "Murdered", value: p.kill || "None" });
+    }
+    if (!e.final && !isCatchUp && !(e.noBan && e.closed)) {
+      const chipDetail = p.chip
+        ? p.chip +
+          (p.chip === "Dagger"
+            ? ` · ${p.target === "kill" ? "Murder" : "Banishment"}`
+            : p.chip === "Split Vote"
+              ? ` · ${p.target === "kill" ? "Murder" : "Banishment"}${p.extra ? ` (+ ${p.extra})` : ""}`
+              : p.chip === "Betrayal" && p.rival
+                ? ` · vs ${cap(p.rival)}`
+                : p.chip === "Poisoned Chalice" && p.rival
+                  ? ` · ${cap(p.rival)}`
+                  : "")
+        : "None";
+      sealRows.push({ label: "Chip", value: chipDetail });
+      if (p.personalShield) {
+        sealRows.push({ label: "Safe Passage", value: "Active" });
+      }
+    }
+    if (e.id !== "1" && !e.final && f.querySelector('[name="shield"]')) {
+      sealRows.push({ label: "Shield", value: p.shield || "None" });
+    }
+    if (p.offer) {
+      sealRows.push({ label: "Recruitment", value: p.offer });
+    }
+    if (e.final) {
+      sealRows.push({
+        label: "All In",
+        value: `${p.side} (${p.stake} pts)`,
+      });
+      sealRows.push({
+        label: "Prize winners",
+        value: p.last.join(", ") || "None",
+      });
+    }
     if (
       !(await ask(
         isCatchUp
-          ? `Seal your Episode ${e.id} catch-up picks? Only submit before watching.`
-          : `Seal your Episode ${e.id} predictions? You can still change them anytime before ${fmtLockTime(lock(e))}.`,
+          ? "Only submit before watching."
+          : `You can still change them anytime before ${fmtLockTime(lock(e))}.`,
+        {
+          title: isCatchUp
+            ? `Seal Episode ${e.id} catch-up picks?`
+            : `Seal Episode ${e.id} predictions?`,
+          rows: sealRows,
+          confirmLabel: "Seal picks",
+        },
       ))
     )
       return;
