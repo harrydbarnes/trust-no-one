@@ -2689,48 +2689,36 @@ function league() {
                       "quiet",
                     )
                   : "";
-              const tags = [
-                p.ban && "Banished: " + p.ban,
-                p.kill && "Murdered: " + p.kill,
-                p.offer && "Recruitment: " + p.offer,
-                p.shield && "Shield: " + p.shield,
-                ["Dagger", "Split Vote"].includes(p.chip)
-                  ? p.chip + " (" + labels[p.target] + ")"
-                  : p.chip,
-                p.extra && "2nd: " + p.extra,
-                [chips[3], chips[4]].includes(p.chip) && p.rival && "vs " + cap(p.rival),
-                p.personalShield && !e.final && "Safe Passage",
-                r &&
-                  linesFor(i, e).some(
-                    (l) => l.label === "Safe Passage did its job!",
-                  ) &&
-                  "Safe Passage blocked attack",
-                resolveOriginalTraitors(p, seatOrder()).names.length
-                  ? "Traitors: " + resolveOriginalTraitors(p, seatOrder()).names.join(", ")
-                  : "",
-                e.id === "1" && "Count: " + p.count,
-                e.id === "1" && "Removed: " + p.removed,
-                ...(e.id === "1"
-                  ? twistList
-                      .filter((t) => p[t.key])
-                      .map(
-                        (t) =>
-                          t.short +
-                          ": " +
-                          (t.key === "earlyRemoval"
-                            ? earlyRemovalLabel(p[t.key])
-                            : p[t.key]),
-                      )
-                  : []),
-                e.final &&
-                  p.side + " " + p.stake + " · " + p.last.join(", "),
-                !e.final &&
-                  refund(p, r, e, Object.keys(s.ps[e.id] || {})) &&
-                  "Chip returned",
-                !e.final &&
-                  refundShield(p, r, e) &&
-                  "Safe Passage returned",
-              ].filter((x): x is string => !!x);
+              const origNames = resolveOriginalTraitors(p, seatOrder()).names;
+              const mainCells: Array<[string, string]> = [];
+              if (p.ban) mainCells.push(["Banished", p.ban]);
+              if (p.kill) mainCells.push(["Murdered", p.kill]);
+              if (p.offer) mainCells.push(["Recruitment", p.offer]);
+              if (p.shield) mainCells.push(["Shield", p.shield]);
+              if (p.chip) {
+                const chipTxt = ["Dagger", "Split Vote"].includes(p.chip)
+                  ? `${p.chip} (${labels[p.target]})`
+                  : [chips[3], chips[4]].includes(p.chip) && p.rival
+                    ? `${p.chip} (vs ${cap(p.rival)})`
+                    : p.chip;
+                mainCells.push(["Chip", chipTxt]);
+              }
+              if (p.extra) mainCells.push(["2nd Guess", p.extra]);
+              if (p.personalShield && !e.final) mainCells.push(["Protection", "Safe Passage"]);
+              if (origNames.length) mainCells.push(["Traitors", origNames.join(", ")]);
+              if (e.id === "1") mainCells.push(["Count · Removed", `${p.count} · ${p.removed}`]);
+              if (e.final) mainCells.push(["All In", `${p.side} (${p.stake} pts)`]);
+              if (e.final && p.last.length) mainCells.push(["Prize Winners", p.last.join(", ")]);
+
+              const twistCells = e.id === "1"
+                ? twistList
+                    .filter((t) => p[t.key])
+                    .map(
+                      (t) =>
+                        `<div class="revCell"><span class="revLbl">${esc(t.short)}</span><strong class="revVal resValSm">${esc(t.key === "earlyRemoval" ? earlyRemovalLabel(p[t.key]) : p[t.key])}</strong></div>`,
+                    )
+                    .join("")
+                : "";
               return (
                 '<div class="resPlayerCard"><div class="resPlayerHead"><span>' +
                 badge(i) +
@@ -2743,7 +2731,17 @@ function league() {
                     : "…") +
                 "</strong></div>" +
                 approveBtn +
-                `<div class="resPickTags">${tags.map((t) => `<span class="resTag">${esc(t)}</span>`).join("")}</div>` +
+                (mainCells.length
+                  ? `<div class="reviewSummaryGrid resGrid">${mainCells
+                      .map(
+                        ([l, v]) =>
+                          `<div class="revCell"><span class="revLbl">${esc(l)}</span><strong class="revVal resValSm">${esc(v)}</strong></div>`,
+                      )
+                      .join("")}</div>`
+                  : "") +
+                (twistCells
+                  ? `<details class="resTwistDrop"><summary>Series twists</summary><div class="reviewSummaryGrid resGrid">${twistCells}</div></details>`
+                  : "") +
                 (r && !excluded
                   ? "<details><summary>How this scored</summary>" +
                         breakdown(linesFor(i, e)) +
@@ -4175,32 +4173,39 @@ function results(e: Episode) {
             s.players
               .map((i) => {
                 const p = s.ps[e.id]?.[i];
-                let text = "No pick";
-                let hitMark = "";
+                const cells: Array<[string, string]> = [];
                 if (p) {
                   if (e.noBan && e.closed) {
-                    const bits = [
-                      p.earlyRemoval &&
-                        "Early removal: " + earlyRemovalLabel(p.earlyRemoval),
-                      p.offer && "Recruitment: " + p.offer,
-                      p.shield && "Shield: " + p.shield,
-                    ].filter(Boolean);
-                    text = bits.join(" · ") || "Series picks locked";
+                    if (p.earlyRemoval)
+                      cells.push(["Early removal", earlyRemovalLabel(p.earlyRemoval)]);
+                    if (p.offer) cells.push(["Recruitment", p.offer]);
+                    if (p.shield) cells.push(["Shield", p.shield]);
+                    if (!cells.length) cells.push(["Status", "Series picks locked"]);
                   } else if (e.noBan) {
-                    text = p.kill || "No pick";
-                    hitMark = r.kill.includes(p.kill || "") ? " ✓" : "";
+                    cells.push([
+                      "Murdered",
+                      (p.kill || "No pick") + (r.kill.includes(p.kill || "") ? " ✓" : ""),
+                    ]);
                   } else {
-                    text = p.ban || "No pick";
-                    hitMark = r.ban.includes(p.ban || "") ? " ✓" : "";
+                    cells.push([
+                      "Banished",
+                      (p.ban || "No pick") + (r.ban.includes(p.ban || "") ? " ✓" : ""),
+                    ]);
                   }
+                } else {
+                  cells.push(["Pick", "No pick"]);
                 }
                 return (
-                  '<div class="calledRow"><span class="calledName">' +
-                  esc(cap(i)) +
-                  '</span><span class="calledVal">' +
-                  esc(text) +
-                  hitMark +
-                  "</span></div>"
+                  '<div class="calledRow"><div class="calledName">' +
+                  badge(i) +
+                  '</div><div class="reviewSummaryGrid resGrid">' +
+                  cells
+                    .map(
+                      ([l, v]) =>
+                        `<div class="revCell"><span class="revLbl">${esc(l)}</span><strong class="revVal resValSm">${esc(v)}</strong></div>`,
+                    )
+                    .join("") +
+                  "</div></div>"
                 );
               })
               .join(""),
