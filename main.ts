@@ -322,7 +322,7 @@ const AVATAR_TINTS = ["emerald", "wine", "midnight", "bronze", "slate"] as const
 function avatarBadgeHtml(name: string, val?: string, extraClass = "") {
   const cls = "badge" + (extraClass ? " " + extraClass : "");
   if (val && /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(val)) {
-    return `<span class="${cls} badgePhoto"><img src="${val}" alt=""></span>`;
+    return `<span class="${cls} badgePhoto"><img src="${val}" alt="" decoding="async"></span>`;
   }
   const m = val && val.match(/^crest:([a-z]+):([a-z]+)$/);
   if (m) {
@@ -1442,7 +1442,7 @@ function scenePick(key: "ban" | "kill", cast: string[], value: string) {
   const ban = key === "ban";
   const photo = value ? s.castPhotos?.[value] : "";
   const rightHtml = value && photo
-    ? `<img class="portalAvatar" src="${esc(photo)}" alt="${esc(value)}" loading="lazy">`
+    ? `<img class="portalAvatar" src="${esc(photo)}" alt="${esc(value)}" width="48" height="48" loading="lazy" decoding="async">`
     : `<span class="portalCta">${ban ? "Write slate ›" : "Seal letter ›"}</span>`;
   return `<div class="scenePick">${field}<button type="button" class="enterRoom" data-room="${key}" aria-haspopup="dialog">
     <span class="portalLeft"><span class="portalKicker">${ban ? "The Round Table" : "The Turret"}</span><span class="portalTitle">${ban ? "Banished" : "Murdered"}</span><span class="portalPick">${value ? esc(value) + " · Tap to change" : ban ? "No name written yet" : "No letter sealed yet"}</span></span>
@@ -1679,7 +1679,7 @@ function picks(isCatchUp = false) {
              .map((name) => {
                const photo = s.castPhotos?.[name];
                const active = p.offer === name;
-               return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-offer-pick="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
+               return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-offer-pick="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ""}<span>${esc(name)}</span></button>`;
              })
              .join("")}</div>`
          : '<div class="grid">' +
@@ -1736,7 +1736,7 @@ function picks(isCatchUp = false) {
                    .map((name) => {
                      const photo = s.castPhotos?.[name];
                      const active = val === name;
-                     return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-single-pick="${fieldName}" data-single-name="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(name)}</span></button>`;
+                     return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-single-pick="${fieldName}" data-single-name="${esc(name)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ""}<span>${esc(name)}</span></button>`;
                    })
                    .join("")}</div>` +
                  `</div></div></div>`
@@ -2115,7 +2115,7 @@ function seal() {
         <div class="eyebrow">Episode ${esc(curEp.id)} · ${esc(s.leagueName)}</div>
         <h1>${sealTitle}</h1>
         <p>${sealSub}</p>${chipTease}${hint}
-        ${airing ? "" : '<button class="primary" id="hold" aria-describedby="holdHelp">Hold to break the seal</button><small id="holdHelp">Once you’ve watched, hold for one second.</small>'}
+        ${airing ? "" : '<button type="button" class="primary" id="hold" aria-describedby="holdHelp">Hold to break the seal</button><small id="holdHelp">Once you’ve watched, hold for one second.</small>'}
         ${catchUpOffer}
       </div></section>` +
     (canRevealAll() ? btn("catchup", "I’m fully caught up") : "") +
@@ -2182,7 +2182,7 @@ function gameRankings() {
   const hasResults = s.games.some(g => g.date >= start && g.date <= d &&
     (field === "daily" || g.date >= "2027-01-01") && s.players.includes(g.id));
   const tabs = scoring ? `<div class="gamePeriods" role="group" aria-label="League standings">${Object.entries(gamePeriods).map(([key,label]) =>
-    `<button data-act="period:${key}" aria-pressed="${key===field}">${label}</button>`).join("")}</div>` : "";
+    `<button type="button" data-act="period:${key}" aria-pressed="${key===field}">${label}</button>`).join("")}</div>` : "";
   const trialLabels: Record<string, string> = {
     word: "Traitor Tile",
     cipher: "Cipher",
@@ -3476,7 +3476,7 @@ function admin() {
                           .map((n: string) => {
                             const photo = s.castPhotos?.[n];
                             const active = selList.includes(n);
-                            return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-pick-target="${field}" data-pick-name="${esc(n)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span>${esc(n)}</span></button>`;
+                            return `<button type="button" class="castTile${active ? " active" : ""}${photo ? " hasPhoto" : ""}" data-pick-target="${field}" data-pick-name="${esc(n)}" aria-pressed="${active}">${photo ? `<img class="castPhoto" src="${esc(photo)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ""}<span>${esc(n)}</span></button>`;
                           })
                           .join("")}</div>`
                       );
@@ -4287,9 +4287,9 @@ function revealIntro(e: Episode, summary: string, beats: Beat[]) {
     ${hits.length ? slide("letter", "You called it", hits.join("<br>")) : ""}
     ${beats.map((b) => slide(b.art, b.title, esc(b.detail), beatValue(b))).join("")}
     </div><div class="beatProgress" aria-hidden="true"><span></span></div>
-    <div class="beatControls"><button class="pauseBeat">Pause</button>
-    <span class="beatPosition"></span><button class="advanceBeat primary">Next</button></div>
-    <button class="skipBeats">Skip to results</button></section>`;
+    <div class="beatControls"><button type="button" class="pauseBeat">Pause</button>
+    <span class="beatPosition"></span><button type="button" class="advanceBeat primary">Next</button></div>
+    <button type="button" class="skipBeats">Skip to results</button></section>`;
 }
 function results(e: Episode) {
   const r = s.rs[e.id];
@@ -6204,7 +6204,7 @@ function openPortraitZoom(name: string, src: string) {
   const d = document.createElement("dialog");
   d.className = "portraitZoom";
   d.setAttribute("aria-label", name);
-  d.innerHTML = `<img src="${esc(src)}" alt="${esc(name)}"><p><strong>${esc(name)}</strong><br><small>Tap anywhere to close</small></p>`;
+  d.innerHTML = `<img src="${esc(src)}" alt="${esc(name)}" decoding="async"><p><strong>${esc(name)}</strong><br><small>Tap anywhere to close</small></p>`;
   const openedAt = performance.now();
   d.addEventListener("click", () => {
     if (performance.now() - openedAt < 250) return;
@@ -6638,7 +6638,7 @@ app.addEventListener("change", (ev) => {
       if (pickEl) pickEl.textContent = val ? val + " · Tap to change" : ban ? "No name written yet" : "No letter sealed yet";
       if (rightEl) {
         rightEl.innerHTML = val && photo
-          ? `<img class="portalAvatar" src="${esc(photo)}" alt="${esc(val)}" loading="lazy">`
+          ? `<img class="portalAvatar" src="${esc(photo)}" alt="${esc(val)}" width="48" height="48" loading="lazy" decoding="async">`
           : `<span class="portalCta">${ban ? "Write slate ›" : "Seal letter ›"}</span>`;
       }
     }
