@@ -51,7 +51,7 @@ import {
   type ScoreLine,
   type TwistKey,
 } from "./engine";
-import { ask, saveCard, saveInvitation } from "./experience";
+import { ask, askTarget, saveCard, saveInvitation } from "./experience";
 let rooms: typeof import("./games") | undefined;
 async function loadRooms() {
   return (rooms ??= await import("./games"));
@@ -1933,13 +1933,18 @@ function extras(animate = false) {
         "</p>"
       : "") +
     ([0, 1].includes(k)
-      ? sel(
-          "target",
-          "Apply to",
-          e.closed ? ["ban"] : e.noBan ? ["kill"] : ["ban", "kill"],
-          e.closed ? "ban" : e.noBan ? "kill" : p.target || "",
-          false,
-        )
+      ? e.closed
+        ? `<label for="${fieldId("target")}">Apply to<select id="${fieldId("target")}" name="target"><option value="ban" selected>Banishment</option></select></label>`
+        : e.noBan
+          ? `<label for="${fieldId("target")}">Apply to<select id="${fieldId("target")}" name="target"><option value="kill" selected>Murder</option></select></label>`
+          : (() => {
+              const cur =
+                p.chip === c && (p.target === "ban" || p.target === "kill")
+                  ? p.target
+                  : "";
+              const id = fieldId("target");
+              return `<label for="${id}">Apply to<select id="${id}" name="target"><option value=""${cur === "" ? " selected" : ""}>Choose…</option><option value="ban"${cur === "ban" ? " selected" : ""}>Banishment</option><option value="kill"${cur === "kill" ? " selected" : ""}>Murder</option></select></label>`;
+            })()
       : "") +
     (k === 1
       ? sel("extra", "Second name", remaining(), p.extra, true)
@@ -5528,7 +5533,7 @@ async function form(f: HTMLFormElement) {
           : Boolean(d.personalShield),
       ...(isCatchUp ? { catchUp: true } : {}),
       side: d.side || "Faithful",
-      target: e.closed ? "ban" : e.noBan ? "kill" : d.target || "ban",
+      target: e.closed ? "ban" : e.noBan ? "kill" : d.target || "",
       stake: +d.stake || 0,
       removed: +d.removed || 0,
       count: +d.count || 0,
@@ -5547,6 +5552,22 @@ async function form(f: HTMLFormElement) {
       (!p.rival || p.rival === s.id || !s.players.includes(p.rival))
     )
       throw Error("Choose another player to target with the Poisoned Chalice.");
+    if (
+      (p.chip === chips[0] || p.chip === chips[1]) &&
+      !e.closed &&
+      !e.noBan &&
+      p.target !== "ban" &&
+      p.target !== "kill"
+    ) {
+      const chosen = await askTarget(p.chip, p.ban, p.kill);
+      if (!chosen) return;
+      p.target = chosen;
+      const targetEl = f.querySelector<HTMLSelectElement>('select[name="target"]');
+      if (targetEl) {
+        targetEl.value = chosen;
+        targetEl.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
     if (
       new Set(p.original).size !== p.original.length ||
       new Set(p.last).size !== p.last.length ||
@@ -6023,6 +6044,7 @@ app.addEventListener("click", (ev) => {
     st.setAttribute("aria-pressed", String(nextOn));
     inp.dispatchEvent(new Event("input", { bubbles: true }));
     inp.dispatchEvent(new Event("change", { bubbles: true }));
+    if (nextOn) triggerChipFx("Safe Passage");
     return;
   }
   const sp = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-single-pick]");
@@ -6528,12 +6550,54 @@ app.addEventListener("change", (ev) => {
   if (el.name === "chip") {
     extras(true);
     remember(app.querySelector<HTMLFormElement>("#picks")!);
-    if ((ev.target as HTMLSelectElement).value === "Dagger") {
-      app.classList.add("strike");
-      setTimeout(() => app.classList.remove("strike"), 650);
-    }
+    const val = (ev.target as HTMLSelectElement).value;
+    if (val) triggerChipFx(val);
   }
 });
+const CHIP_FX_SVGS: Record<string, { cls: string; svg: string }> = {
+  Dagger: {
+    cls: "fx-dagger",
+    svg: '<path d="M14.5 3.5l6 6-11 11-5.5 1.5 1.5-5.5 9-13zM12 6l6 6"/>',
+  },
+  "Split Vote": {
+    cls: "fx-split",
+    svg: '<path d="M12 20V10M12 10L6 4M12 10l6-6M6 8V4h4M18 8V4h-4"/>',
+  },
+  "Clean Sweep": {
+    cls: "fx-sweep",
+    svg: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/>',
+  },
+  Betrayal: {
+    cls: "fx-betrayal",
+    svg: '<path d="M3 10c2.5-3 6-4 9-1 3-3 6.5-2 9 1-1.5 5-5 7-9 5-4 2-7.5 0-9-5z"/>',
+  },
+  "Poisoned Chalice": {
+    cls: "fx-chalice",
+    svg: '<path d="M7 4h10v4a5 5 0 0 1-10 0V4zM12 13v6M8 20h8"/>',
+  },
+  "Safe Passage": {
+    cls: "fx-shield",
+    svg: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/>',
+  },
+};
+let chipFxTimer: number | undefined;
+function triggerChipFx(name: string) {
+  const fx = CHIP_FX_SVGS[name];
+  if (!fx) return;
+  if (
+    typeof matchMedia === "function" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  document.querySelector(".chipFxOverlay")?.remove();
+  clearTimeout(chipFxTimer);
+  const el = document.createElement("div");
+  el.className = `chipFxOverlay ${fx.cls}`;
+  el.setAttribute("aria-hidden", "true");
+  el.innerHTML = `<svg viewBox="0 0 24 24">${fx.svg}</svg>`;
+  document.body.append(el);
+  chipFxTimer = window.setTimeout(() => el.remove(), 750);
+}
 let holding: ReturnType<typeof setTimeout> | undefined;
 function cancelHold() {
   clearTimeout(holding);

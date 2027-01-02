@@ -49,6 +49,74 @@ export function ask(message: string, options?: AskOptions): Promise<boolean> {
     d.showModal();
   });
 }
+export function askTarget(
+  chipName: string,
+  banName: string,
+  killName: string,
+): Promise<"ban" | "kill" | null> {
+  const d = document.createElement("dialog");
+  d.className = "decision decisionTarget";
+  d.setAttribute("closedby", "any");
+  d.setAttribute("aria-label", `Choose target for ${chipName}`);
+  const form = document.createElement("form");
+  form.method = "dialog";
+  const h2 = document.createElement("h2");
+  h2.textContent = `Apply ${chipName} to…`;
+  const p = document.createElement("p");
+  p.textContent = `Which prediction should your ${chipName} apply to this episode?`;
+  const choices = document.createElement("div");
+  choices.className = "decisionChoices";
+  const mkChoice = (val: "ban" | "kill", label: string, pick: string) => {
+    const b = document.createElement("button");
+    b.type = "submit";
+    b.value = val;
+    b.className = "decisionChoice";
+    const title = document.createElement("strong");
+    title.textContent = label;
+    b.append(title);
+    if (pick) {
+      const sub = document.createElement("small");
+      sub.textContent = pick;
+      b.append(sub);
+    }
+    return b;
+  };
+  choices.append(
+    mkChoice("ban", "Banishment", banName),
+    mkChoice("kill", "Murder", killName),
+  );
+  const actions = document.createElement("div");
+  actions.className = "decisionBackRow";
+  const back = document.createElement("button");
+  back.type = "submit";
+  back.value = "back";
+  back.className = "quiet";
+  back.textContent = "Back";
+  actions.append(back);
+  form.append(h2, p, choices, actions);
+  d.append(form);
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    d.addEventListener("click", (event) => {
+      if (event.target !== d) return;
+      const rect = d.getBoundingClientRect();
+      const inside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!inside) d.close("back");
+    });
+  }
+  document.body.append(d);
+  return new Promise((resolve) => {
+    d.onclose = () => {
+      const val = d.returnValue;
+      d.remove();
+      resolve(val === "ban" || val === "kill" ? val : null);
+    };
+    d.showModal();
+  });
+}
 export function trials(rows: any[], id: string, now: number, closed: boolean) {
   const today = day(now);
   const start = week(today);
