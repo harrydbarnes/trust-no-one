@@ -490,6 +490,24 @@ function syncAdminBell() {
     badge.textContent = unread > 9 ? "9+" : String(unread);
   }
 }
+let historyCloseTimer: any;
+function closeActivityHistory() {
+  const drawer = document.getElementById("activityHistory");
+  if (!drawer || drawer.hidden || drawer.classList.contains("isClosing")) return;
+  if (
+    typeof matchMedia === "function" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    drawer.hidden = true;
+    return;
+  }
+  drawer.classList.add("isClosing");
+  clearTimeout(historyCloseTimer);
+  historyCloseTimer = setTimeout(() => {
+    drawer.classList.remove("isClosing");
+    drawer.hidden = true;
+  }, 190);
+}
 function renderActivityHistory() {
   const drawer = document.getElementById("activityHistory");
   if (!drawer) return;
@@ -507,7 +525,7 @@ function renderActivityHistory() {
           .join("")}</div>`
       : `<div class="historyEmpty">No recent updates yet.</div>`);
   drawer.querySelector("[data-hist-close]")?.addEventListener("click", () => {
-    drawer.hidden = true;
+    closeActivityHistory();
   });
   drawer.querySelector("[data-hist-clear]")?.addEventListener("click", () => {
     saveAdminLog([]);
@@ -519,6 +537,8 @@ function renderActivityHistory() {
 function openActivityHistory() {
   const drawer = document.getElementById("activityHistory");
   if (!drawer) return;
+  clearTimeout(historyCloseTimer);
+  drawer.classList.remove("isClosing");
   setAdminUnread(0);
   syncAdminBell();
   renderActivityHistory();
@@ -4118,10 +4138,25 @@ function draw() {
       : "") +
     `<nav class="primaryNav sliding" aria-label="Primary"><span class="navIndicator" aria-hidden="true"${prevNavIndicator ? ` style="transition:none;width:${prevNavIndicator.width}px;height:${prevNavIndicator.height}px;transform:translate3d(${prevNavIndicator.left}px,${prevNavIndicator.top}px,0)"` : ""}></span>` +
     tabs
-      .map(
-        (t) =>
-          `<button type="button" data-act="${esc(t === "Recap" && latestRecap ? "replay:" + latestRecap.id : t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${esc(t)}${t === "Games" && hasSavedEp1 && !closedGames() ? `<small class="navCount"> ${completed}/4</small>` : ""}</button>`,
-      )
+      .map((t) => {
+        const iconMap: Record<string, string> = {
+          Picks:
+            '<path d="M12 3c4.5 0 8 3.2 8 7.5 0 5-5 9-8 10.5C9 19.5 4 15.5 4 10.5 4 6.2 7.5 3 12 3z"/><circle cx="12" cy="10.5" r="2.2"/>',
+          League:
+            '<path d="M6 9H4a2 2 0 0 1 0-4h2M18 9h2a2 2 0 0 0 0-4h-2M6 4h12v5a6 6 0 0 1-12 0V4zM12 15v4M8.5 19h7"/>',
+          Games:
+            '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+          Invite:
+            '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+          Admin:
+            '<circle cx="9" cy="12" r="4"/><path d="M13 12h8M18 12v3M21 12v2"/>',
+          Recap: '<polygon points="6 4 20 12 6 20 6 4"/>',
+        };
+        const iconSvg = iconMap[t]
+          ? `<svg class="navIcon" viewBox="0 0 24 24" aria-hidden="true">${iconMap[t]}</svg>`
+          : "";
+        return `<button type="button" data-act="${esc(t === "Recap" && latestRecap ? "replay:" + latestRecap.id : t)}" class="${page === t ? "active" : ""}"${page === t ? ' aria-current="page"' : ""}>${iconSvg}<span class="navLabel">${esc(t)}${t === "Games" && hasSavedEp1 && !closedGames() ? `<small class="navCount"> ${completed}/4</small>` : ""}</span></button>`;
+      })
       .join("") +
     "</nav>" +
     (page === "Picks" && !sealed() && !s.avatars?.[s.id] && lsGet("tno_avatarPromptDismissed") !== "1"
@@ -7989,8 +8024,8 @@ document.getElementById("adminBell")?.addEventListener("click", (ev) => {
   ev.stopPropagation();
   const drawer = document.getElementById("activityHistory");
   if (!drawer) return;
-  if (drawer.hidden) openActivityHistory();
-  else drawer.hidden = true;
+  if (drawer.hidden || drawer.classList.contains("isClosing")) openActivityHistory();
+  else closeActivityHistory();
 });
 document.addEventListener("click", (ev) => {
   const drawer = document.getElementById("activityHistory");
@@ -8001,7 +8036,7 @@ document.addEventListener("click", (ev) => {
     !drawer.contains(target) &&
     !document.getElementById("adminBell")?.contains(target)
   ) {
-    drawer.hidden = true;
+    closeActivityHistory();
   }
 });
 let chartResizeTimer: any;

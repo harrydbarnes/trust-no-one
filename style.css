@@ -510,6 +510,12 @@ nav .active {
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
   overflow: hidden;
   animation: notifDrop 160ms ease-out both;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.historyDrawer.isClosing {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
 }
 .historyDrawer[hidden] { display: none; }
 .historyHead {
@@ -4609,28 +4615,118 @@ body > header.updateReady {
   padding-left: 2px;
 }
 
+main nav.primaryNav {
+  background: #0b1615;
+  border-top: 1px solid rgba(137, 118, 83, 0.35);
+}
 main nav.primaryNav button {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  border: 0;
+  color: #829792;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  min-height: 48px;
+  padding: 5px 4px;
+  transition: color 0.2s ease;
 }
+main nav.primaryNav button .navIcon {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+main nav.primaryNav button .navLabel {
+  font-size: 0.68rem;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+main nav.primaryNav button .navCount {
+  font-size: 0.62rem;
+  opacity: 0.78;
+}
+main nav.primaryNav button.active,
 main nav.primaryNav.sliding button.active {
   background: transparent;
   border-color: transparent;
+  color: #f4dfb6;
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  main nav.primaryNav button:hover {
+    background: transparent;
+    border-color: transparent;
+    color: #d9c59c;
+  }
 }
 main nav.primaryNav .navIndicator {
   position: absolute;
   top: 0;
   left: 0;
-  border-radius: 10px;
-  box-sizing: border-box; background: #24423e;
-  border: 1px solid #55716c;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: 2;
   will-change: transform, width, height;
   transition:
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+main nav.primaryNav .navIndicator::after {
+  content: "";
+  width: 44%;
+  height: 2px;
+  margin-top: -5px;
+  border-radius: 2px;
+  background: var(--gold);
+}
+@media (max-width: 799px) {
+  main nav.primaryNav {
+    padding: 4px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(137, 118, 83, 0.35);
+    border-bottom: 0;
+  }
+  main nav.primaryNav .navIndicator::after {
+    margin-top: -5px;
+  }
+}
+@media (min-width: 800px) {
+  main nav.primaryNav button {
+    flex-direction: row;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+  main nav.primaryNav button .navIcon {
+    width: 16px;
+    height: 16px;
+  }
+  main nav.primaryNav button .navLabel {
+    font-size: 0.85rem;
+  }
+  main nav.primaryNav .navIndicator {
+    align-items: flex-end;
+  }
+  main nav.primaryNav .navIndicator::after {
+    width: 70%;
+    margin-top: 0;
+    margin-bottom: -1px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   main nav.primaryNav .navIndicator {
