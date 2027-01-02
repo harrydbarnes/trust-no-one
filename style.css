@@ -244,11 +244,17 @@ button {
     background 0.2s,
     border-color 0.2s;
 }
-button:hover,
 button.active {
   background: #2b4b47;
   border-color: var(--gold);
   color: #ece7dc;
+}
+@media (hover: hover) and (pointer: fine) {
+  button:hover {
+    background: #2b4b47;
+    border-color: var(--gold);
+    color: #ece7dc;
+  }
 }
 button:disabled {
   opacity: 0.54;
@@ -3954,7 +3960,7 @@ body > header.updateReady {
 
 /* Keep guide controls reachable as content grows. */
 #lesson:not([hidden]) {display:flex;overflow:visible}
-#lesson .storyTrack {flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+#lesson .storyTrack {flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
 .storyDeck .storySlide {padding:4px 4px 6px}
 .storyDeck .storySlide h2 {font-size:1.35rem;margin-bottom:10px;line-height:1.2}
 .storyDeck .storySlide p,.storyDeck .pointList {font-size:.94rem;line-height:1.4}

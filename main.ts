@@ -1085,6 +1085,19 @@ function restoreForm() {
   }
   restoreOrigGrid(form);
   extras();
+  const chipVal = form.querySelector<HTMLInputElement>('input[name="chip"]')?.value || "";
+  form.querySelectorAll<HTMLButtonElement>("[data-chip-pick]").forEach((b) => {
+    const on = b.dataset.chipPick === chipVal;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  const shieldOn =
+    form.querySelector<HTMLInputElement>('input[name="personalShield"]')?.value === "1";
+  const shieldBtn = form.querySelector<HTMLButtonElement>("[data-shield-toggle]");
+  if (shieldBtn) {
+    shieldBtn.classList.toggle("active", shieldOn);
+    shieldBtn.setAttribute("aria-pressed", String(shieldOn));
+  }
   const box = form.querySelector("#extras");
   if (box) fill(box);
   editing = !!d;
@@ -1903,7 +1916,9 @@ function extras() {
   ];
   box.innerHTML =
     (k >= 0
-      ? '<p class="example">' +
+      ? '<p class="example"><strong>' +
+        esc(c) +
+        ":</strong> " +
         examples[k] +
         " " +
         (k === 4
@@ -7206,6 +7221,42 @@ function initStoryDecks(root: ParentNode) {
     const total = dots.length || 4;
     const isGuide = deck.dataset.story === "guide";
     let current = 0;
+    let heightTimer: number | undefined;
+    const prefersReducedMotion = () =>
+      typeof matchMedia === "function" &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const transitionTrackHeight = (update: () => void) => {
+      if (!isGuide || !track || prefersReducedMotion()) {
+        update();
+        return;
+      }
+      const startH = track.getBoundingClientRect().height;
+      clearTimeout(heightTimer);
+      track.style.transition = "none";
+      track.style.height = "";
+      update();
+      const endH = track.getBoundingClientRect().height;
+      if (Math.abs(endH - startH) < 2) {
+        track.style.transition = "";
+        return;
+      }
+      track.style.height = startH + "px";
+      void track.offsetHeight;
+      track.style.transition = "height 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+      track.style.height = endH + "px";
+      const cleanup = () => {
+        clearTimeout(heightTimer);
+        track.style.height = "";
+        track.style.transition = "";
+        track.removeEventListener("transitionend", onEnd);
+      };
+      const onEnd = (ev: TransitionEvent) => {
+        if (ev.target === track && ev.propertyName === "height") cleanup();
+      };
+      track.addEventListener("transitionend", onEnd);
+      heightTimer = window.setTimeout(cleanup, 320);
+    };
 
     const syncUI = (idx: number) => {
       current = Math.max(0, Math.min(total - 1, idx));
@@ -7238,10 +7289,12 @@ function initStoryDecks(root: ParentNode) {
     const go = (idx: number) => {
       if (!track) return;
       const clamped = Math.max(0, Math.min(total - 1, idx));
-      syncUI(clamped);
-      track.scrollTo({
-        left: clamped * track.clientWidth,
-        behavior: "auto",
+      transitionTrackHeight(() => {
+        syncUI(clamped);
+        track.scrollTo({
+          left: clamped * track.clientWidth,
+          behavior: "auto",
+        });
       });
       focusSlide();
     };
@@ -7252,7 +7305,9 @@ function initStoryDecks(root: ParentNode) {
         if (!track.clientWidth) return;
         const idx = Math.round(track.scrollLeft / track.clientWidth);
         if (idx !== current) {
-          syncUI(idx);
+          transitionTrackHeight(() => {
+            syncUI(idx);
+          });
           track.scrollTop=0;
           if(track.getBoundingClientRect().top<0)focusSlide();
         }
