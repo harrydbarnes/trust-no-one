@@ -1393,7 +1393,7 @@ function homeStandingsPeek(allScores: ReturnType<typeof scores>) {
   return panel(
     `<div class="peekHead"><span class="eyebrow">League snapshot</span><strong>${esc(gapLabel)}</strong></div>` +
       `<ol class="board peekBoard">${topFive.map(rowHtml).join("")}${meRow ? `<li class="peekBreak" aria-hidden="true"><span>···</span></li>` + rowHtml(meRow) : ""}</ol>` +
-      btn("League", "Full standings & chart →", "quiet"),
+      `<div class="peekAction">${btn("League", "Full standings & chart →", "peekBtn")}</div>`,
   );
 }
 function scenePick(key: "ban" | "kill", cast: string[], value: string) {
@@ -1493,7 +1493,7 @@ function picks(isCatchUp = false) {
     : resultLabel || ("Episode " + esc(e.id) + (e.final ? " · Final" : ""));
   const picksHeader =
     `<section class="picksHeader">` +
-    `<div class="picksMeta"><span>Welcome back, ${esc(cap(s.id))}</span><span class="picksLeague">${esc(s.leagueName)}${hasResults ? " · #" + rank : ""}</span></div>` +
+    `<div class="picksMeta"><span>Welcome back, ${esc(cap(s.id))}</span><span class="picksLeague">${esc(s.leagueName)}</span></div>` +
     `<div class="picksKicker">${episodeLabel}</div>` +
     `<h1>${isCatchUp ? "Catch-up picks" : homeStateHeading(e, old, d, cast.length, justGotResults, !!waiting.length)}</h1>` +
     `</section>`;
@@ -2095,7 +2095,6 @@ function ranking(field: string, title: string, extraHead = "", eyebrow = "") {
   let all = scores();
   const tag = field === "total" ? "h1" : "h2";
   const scoredList = visible().filter((e) => !!s.rs[e.id]);
-  const latestEp = scoredList[scoredList.length - 1];
   const prevEps = scoredList.slice(0, -1);
   const prevAll =
     field === "total" && prevEps.length
@@ -2115,17 +2114,14 @@ function ranking(field: string, title: string, extraHead = "", eyebrow = "") {
           const curRank = rankOf(all, i);
           let moveHtml = "";
           let deltaHtml = "";
-          if (field === "total" && latestEp) {
-            const prevTot = prevAll ? prevAll[i].total : 0;
-            const epDiff = all[i].total - prevTot;
+          if (field === "total" && prevAll) {
+            const epDiff = all[i].total - prevAll[i].total;
             if (epDiff > 0) deltaHtml = `<em class="pubDelta">+${epDiff}</em>`;
             else if (epDiff < 0) deltaHtml = `<em class="pubDelta neg">${epDiff}</em>`;
             else deltaHtml = `<em class="pubDelta"></em>`;
-            if (prevAll) {
-              const rDiff = rankOf(prevAll, i) - curRank;
-              if (rDiff > 0) moveHtml = `<span class="rankMove up" aria-label="Up ${rDiff}">▲${rDiff}</span>`;
-              else if (rDiff < 0) moveHtml = `<span class="rankMove down" aria-label="Down ${-rDiff}">▼${-rDiff}</span>`;
-            }
+            const rDiff = rankOf(prevAll, i) - curRank;
+            if (rDiff > 0) moveHtml = `<span class="rankMove up" aria-label="Up ${rDiff}">▲${rDiff}</span>`;
+            else if (rDiff < 0) moveHtml = `<span class="rankMove down" aria-label="Down ${-rDiff}">▼${-rDiff}</span>`;
           }
           return `<div class="row line${i === s.id ? " isYouRow" : ""}"><span>${curRank}.　${badge(i)}${moveHtml}${field === "total" ? catchUpRowBadge(i, all[i]) : ""}</span><strong class="standingsScore"><span>${(all[i] as any)[field]} pts</span>${deltaHtml}</strong></div>`;
         })
