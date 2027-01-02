@@ -5821,6 +5821,7 @@ async function form(f: HTMLFormElement) {
         targetEl.dispatchEvent(new Event("change", { bubbles: true }));
       }
     }
+    if (p.target !== "ban" && p.target !== "kill") p.target = "ban";
     if (
       new Set(p.original).size !== p.original.length ||
       new Set(p.last).size !== p.last.length ||
