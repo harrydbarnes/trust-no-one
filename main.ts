@@ -1420,8 +1420,7 @@ function picks(isCatchUp = false) {
     "Welcome back, " +
     esc(cap(s.id)) +
     " · " +
-    esc(s.leagueName) +
-    (hasResults ? " · #" + rank : "");
+    esc(s.leagueName);
   const { html: sincePanel, results } = isCatchUp
     ? { html: "", results: [] } : sinceLastVisit(points, rank, e?.id || "");
   const justGotResults = results.length > 0;
@@ -2063,7 +2062,34 @@ function gameRankings() {
     (field === "daily" || g.date >= "2027-01-01") && s.players.includes(g.id));
   const tabs = scoring ? `<div class="gamePeriods" role="group" aria-label="League standings">${Object.entries(gamePeriods).map(([key,label]) =>
     `<button data-act="period:${key}" aria-pressed="${key===field}">${label}</button>`).join("")}</div>` : "";
-  return `<section id="gameRanks">${tabs}<section class="panel"><h2>${gamePeriods[field]}</h2>${hasResults?standings(rows,field,d,badge):"<p>No scores yet for this period.</p>"}</section>${scoring?trophies(rows,d,end,badge,s.id, Number(lsGet(trophyKey()))):""}</section>`;
+  const trialLabels: Record<string, string> = {
+    word: "Traitor Tile",
+    cipher: "Cipher",
+    chest: "Chest",
+    council: "Council",
+  };
+  const periodRows = rows.filter((g) => g.date >= start && g.date <= d);
+  const bestByTrial = Object.entries(trialLabels)
+    .map(([tk, label]) => {
+      const byPlayer = new Map<string, number>();
+      for (const g of periodRows) {
+        if (g.game === tk) byPlayer.set(g.id, (byPlayer.get(g.id) || 0) + (g.score || 0));
+      }
+      if (!byPlayer.size) return null;
+      const top = Math.max(...byPlayer.values());
+      if (top <= 0) return null;
+      const winners = [...byPlayer.entries()]
+        .filter(([, v]) => v === top)
+        .map(([id]) => cap(id))
+        .join(", ");
+      return `<div class="revCell"><span class="revLbl">${esc(label)}</span><strong class="revVal resValSm">${esc(winners)} <small style="color:#9fb0ab;font-family:var(--sans);font-size:0.74rem">(${top})</small></strong></div>`;
+    })
+    .filter(Boolean)
+    .join("");
+  const bestPanel = bestByTrial
+    ? `<section class="panel"><div class="eyebrow">League leaders · ${esc(gamePeriods[field])}</div><h2>Best at each trial</h2><div class="reviewSummaryGrid resGrid">${bestByTrial}</div></section>`
+    : "";
+  return `<section id="gameRanks">${tabs}<section class="panel"><h2>${gamePeriods[field]}</h2>${hasResults?standings(rows,field,d,badge):"<p>No scores yet for this period.</p>"}</section>${bestPanel}${scoring?trophies(rows,d,end,badge,s.id, Number(lsGet(trophyKey()))):""}</section>`;
 }
 function ranking(field: string, title: string, extraHead = "", eyebrow = "") {
   let all = scores();
