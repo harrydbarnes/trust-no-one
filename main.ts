@@ -2731,8 +2731,12 @@ function league() {
               }
               if (p.extra) mainCells.push(["2nd Guess", p.extra]);
               if (p.personalShield && !e.final) mainCells.push(["Protection", "Safe Passage"]);
-              if (origNames.length) mainCells.push(["Traitors", origNames.join(", ")]);
-              if (e.id === "1") mainCells.push(["Count · Removed", `${p.count} · ${p.removed}`]);
+              if (origNames.length) mainCells.push(["Starting Traitors", origNames.join(", ")]);
+              if (e.id === "1") {
+                const countHit = r?.original?.length ? (p.count === r.original.length ? " ✓" : " ✗") : "";
+                mainCells.push(["Starting Count", `${p.count}${countHit}`]);
+                mainCells.push(["Traitors Removed (Series)", `${p.removed} · Final`]);
+              }
               if (e.final) mainCells.push(["All In", `${p.side} (${p.stake} pts)`]);
               if (e.final && p.last.length) mainCells.push(["Prize Winners", p.last.join(", ")]);
 
@@ -2766,7 +2770,7 @@ function league() {
                       .join("")}</div>`
                   : "") +
                 (twistCells
-                  ? `<details class="resTwistDrop"><summary>Series twists</summary><div class="reviewSummaryGrid resGrid">${twistCells}</div></details>`
+                  ? `<details class="resTwistDrop"><summary>Series twists (${twistList.filter((t) => p[t.key]).length})</summary><div class="reviewSummaryGrid resGrid">${twistCells}</div></details>`
                   : "") +
                 (r && !excluded
                   ? "<details><summary>How this scored</summary>" +
@@ -4202,10 +4206,34 @@ function results(e: Episode) {
                 const cells: Array<[string, string]> = [];
                 if (p) {
                   if (e.noBan && e.closed) {
-                    if (p.earlyRemoval)
-                      cells.push(["Early removal", earlyRemovalLabel(p.earlyRemoval)]);
+                    const orig = resolveOriginalTraitors(p, seatOrder()).names;
+                    if (orig.length) {
+                      const hits = r.original.length
+                        ? orig.filter((n) => r.original.includes(n)).length
+                        : 0;
+                      cells.push([
+                        "Starting Traitors",
+                        orig.join(", ") + (hits > 0 ? ` (${hits} ✓)` : ""),
+                      ]);
+                    }
+                    if (p.count) {
+                      cells.push([
+                        "Starting Count",
+                        `${p.count}${r.original.length ? (p.count === r.original.length ? " ✓" : " ✗") : ""}`,
+                      ]);
+                    }
+                    if (r.twists?.length) {
+                      for (const tk of r.twists) {
+                        const tw = twistList.find((t) => t.key === tk);
+                        if (tw && p[tw.key]) {
+                          cells.push([
+                            tw.short,
+                            `${p[tw.key]}${p[tw.key] === "Yes" ? " ✓" : " ✗"}`,
+                          ]);
+                        }
+                      }
+                    }
                     if (p.offer) cells.push(["Recruitment", p.offer]);
-                    if (p.shield) cells.push(["Shield", p.shield]);
                     if (!cells.length) cells.push(["Status", "Series picks locked"]);
                   } else if (e.noBan) {
                     cells.push([
