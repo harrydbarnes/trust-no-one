@@ -634,6 +634,25 @@ function toast(msg: string) {
   clearTimeout(timer);
   timer = setTimeout(() => (box.textContent = ""), 2800);
 }
+function friendlyErrorMessage(err: any): string {
+  const code = String(err?.code || "");
+  if (code.includes("auth/")) {
+    return "Sign-in failed. Check your PIN or try again later.";
+  }
+  if (!navigator.onLine || code === "unavailable") {
+    return "You look offline. Check your signal and try again. Your draft is safe.";
+  }
+  if (code === "deadline-exceeded") {
+    return "That took too long. Check your signal and try again.";
+  }
+  if (code === "permission-denied") {
+    return "Could not save or load right now. If you were saving picks, your draft is still safe.";
+  }
+  if (code) {
+    return "Could not save or load. Check your connection and try again.";
+  }
+  return err?.message || "Something went wrong. Please try again.";
+}
 async function run(fn: () => Promise<any>) {
   if (busy) {
     toast("Still saving or loading. Please try again in a moment.");
@@ -644,14 +663,7 @@ async function run(fn: () => Promise<any>) {
     await fn();
   } catch (err: any) {
     console.error(err);
-    showErrorStrip(
-      err.code?.includes("auth/")
-        ? "Sign-in failed. Check your PIN or try again later."
-        : err.code
-          ? "Could not save or load. Check the deadline, connection and permissions."
-          : err.message,
-      "Dismiss",
-    );
+    showErrorStrip(friendlyErrorMessage(err), "Dismiss");
   } finally {
     busy = false;
   }
@@ -5768,6 +5780,11 @@ async function form(f: HTMLFormElement) {
       if (!f) return;
     }
     let p: PickRow = { ...empty(), ...buildPickPayload(e, d, isCatchUp) };
+    if (
+      p.chip === chips[3] &&
+      (!p.rival || p.rival === s.id || !s.players.includes(p.rival))
+    )
+      throw Error("Choose another player as your rival for Betrayal.");
     if (
       p.chip === chips[4] &&
       (!p.rival || p.rival === s.id || !s.players.includes(p.rival))
