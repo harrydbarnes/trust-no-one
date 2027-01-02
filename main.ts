@@ -735,7 +735,7 @@ function openErrorReportDialog(report: { rows: Array<[string, string]>; text: st
   });
   dlg.querySelector("[data-report-copy]")?.addEventListener("click", async () => {
     const ok = await copyReportText(report.text);
-    toast(ok ? "Details copied. Paste into WhatsApp." : "Could not copy automatically. Select the text above.");
+    toast(ok ? "Details copied. Paste into WhatsApp." : "Copy unavailable. Please select the details above.");
   });
   dlg.querySelector("[data-report-share]")?.addEventListener("click", async () => {
     if (typeof navigator.share === "function") {
@@ -748,7 +748,7 @@ function openErrorReportDialog(report: { rows: Array<[string, string]>; text: st
       }
     }
     const ok = await copyReportText(report.text);
-    toast(ok ? "Details copied. Paste into WhatsApp." : "Could not open share. Please copy the details manually.");
+    toast(ok ? "Details copied. Paste into WhatsApp." : "Share unavailable. Please copy the details above.");
   });
   document.body.append(dlg);
   dlg.showModal();
