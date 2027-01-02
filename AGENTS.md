@@ -15,4 +15,8 @@ Do not use em dashes in UI copy.
 - **Progressive, mobile-first UI:** Keep nav and headings single-line on narrow phones, account for sticky bars overlapping scrolled content, align status/score columns cleanly, and hide elements before they are meaningful (e.g. `+/-` diffs until 2+ eps, unchanged save bar, Ep 1 copy on later episodes, and repeated onboarding reminders).
 - **Calm & spoiler-free copy:** Plain English, friendly tone, no jargon or error codes upfront, and no spoilers in shared cards or diagnostics.
 - **Markup & DOM hygiene:** Use explicit `type="button"` on non-submit buttons, `replaceChildren()` instead of clearing `innerHTML`, and `toSorted()` instead of mutating arrays in place.
+- **UK timezone for deadlines:** Episode locks and displayed times are always UK time (`Europe/London`), handled via `ukDateTimeToMillis` and `millisToUkTime` in `engine.ts` rather than the device's local timezone.
+- **Rehearsal mode isolation:** Changes to onboarding, picks, or scheduling should keep `?rehearse` working locally without touching Firebase.
+- **Build SHA injection:** `vite.config.mjs` defines `__APP_BUILD__` for error reports. Keep it in `.mjs` and avoid Node-only imports in `.ts` config files (`tsconfig.json` does not include `@types/node`).
+
 
