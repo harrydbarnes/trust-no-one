@@ -2689,65 +2689,63 @@ function league() {
                       "quiet",
                     )
                   : "";
+              const tags = [
+                p.ban && "Banished: " + p.ban,
+                p.kill && "Murdered: " + p.kill,
+                p.offer && "Recruitment: " + p.offer,
+                p.shield && "Shield: " + p.shield,
+                ["Dagger", "Split Vote"].includes(p.chip)
+                  ? p.chip + " (" + labels[p.target] + ")"
+                  : p.chip,
+                p.extra && "2nd: " + p.extra,
+                [chips[3], chips[4]].includes(p.chip) && p.rival && "vs " + cap(p.rival),
+                p.personalShield && !e.final && "Safe Passage",
+                r &&
+                  linesFor(i, e).some(
+                    (l) => l.label === "Safe Passage did its job!",
+                  ) &&
+                  "Safe Passage blocked attack",
+                resolveOriginalTraitors(p, seatOrder()).names.length
+                  ? "Traitors: " + resolveOriginalTraitors(p, seatOrder()).names.join(", ")
+                  : "",
+                e.id === "1" && "Count: " + p.count,
+                e.id === "1" && "Removed: " + p.removed,
+                ...(e.id === "1"
+                  ? twistList
+                      .filter((t) => p[t.key])
+                      .map(
+                        (t) =>
+                          t.short +
+                          ": " +
+                          (t.key === "earlyRemoval"
+                            ? earlyRemovalLabel(p[t.key])
+                            : p[t.key]),
+                      )
+                  : []),
+                e.final &&
+                  p.side + " " + p.stake + " · " + p.last.join(", "),
+                !e.final &&
+                  refund(p, r, e, Object.keys(s.ps[e.id] || {})) &&
+                  "Chip returned",
+                !e.final &&
+                  refundShield(p, r, e) &&
+                  "Safe Passage returned",
+              ].filter((x): x is string => !!x);
               return (
-                '<div class="line">' +
+                '<div class="resPlayerCard"><div class="resPlayerHead"><span>' +
                 badge(i) +
                 pill +
-                "　<strong>" +
+                '</span><strong class="resPts">' +
                 (excluded
                   ? "Excluded (strict)"
                   : r
                     ? linesFor(i, e).reduce((t, l) => t + l.value, 0) + " pts"
                     : "…") +
-                "</strong>" +
+                "</strong></div>" +
                 approveBtn +
-                "<br>" +
-                    esc(
-                      [
-                        p.ban && "Banished " + p.ban,
-                        p.kill && "Murdered " + p.kill,
-                        p.offer && "Recruitment: " + p.offer,
-                        p.shield && "Shield " + p.shield,
-                        ["Dagger", "Split Vote"].includes(p.chip)
-                          ? p.chip + " (" + labels[p.target] + ")"
-                          : p.chip,
-                        p.extra,
-                        [chips[3], chips[4]].includes(p.chip) && p.rival,
-                        p.personalShield && !e.final && "Safe Passage",
-                        r &&
-                          linesFor(i, e).some(
-                            (l) => l.label === "Safe Passage did its job!",
-                          ) &&
-                          "Safe Passage did its job!",
-                        resolveOriginalTraitors(p, seatOrder()).names.join(", "),
-                        e.id === "1" &&
-                          "Originals " + p.count + " · Removed " + p.removed,
-                        ...(e.id === "1"
-                          ? twistList
-                              .filter((t) => p[t.key])
-                              .map(
-                                (t) =>
-                                  t.short +
-                                  " " +
-                                  (t.key === "earlyRemoval"
-                                    ? earlyRemovalLabel(p[t.key])
-                                    : p[t.key]),
-                              )
-                          : []),
-                        e.final &&
-                          p.side + " " + p.stake + " · " + p.last.join(", "),
-                        !e.final &&
-                          refund(p, r, e, Object.keys(s.ps[e.id] || {})) &&
-                          "Chip returned",
-                        !e.final &&
-                          refundShield(p, r, e) &&
-                          "Safe Passage returned",
-                      ]
-                        .filter(Boolean)
-                        .join(" · "),
-                    ) +
-                    (r && !excluded
-                      ? "<details><summary>How this scored</summary>" +
+                `<div class="resPickTags">${tags.map((t) => `<span class="resTag">${esc(t)}</span>`).join("")}</div>` +
+                (r && !excluded
+                  ? "<details><summary>How this scored</summary>" +
                         breakdown(linesFor(i, e)) +
                         "</details>"
                       : "") +
@@ -3004,8 +3002,15 @@ function admin() {
               : btn("adminTab:Results", "Enter Ep " + pendingEp.id + " results →", "primary")) +
             `</div>`,
         )
-      : (s.seen > 0 && nextOpenEp
-          ? `<div class="adminStatusPill">Ep ${esc(nextOpenEp.id)} Vote Now open</div>`
+      : (s.seen > 0
+          ? nextOpenEp
+            ? (() => {
+                const subCount = s.players.filter(
+                  (id) => s.submitted[id] === nextOpenEp.id || s.ps[nextOpenEp.id]?.[id],
+                ).length;
+                return `<div class="adminStatusPill">Ep ${esc(nextOpenEp.id)} Vote Now open · ${subCount} of ${s.players.length} submitted</div>`;
+              })()
+            : `<div class="adminStatusPill">Series complete ✓</div>`
           : `<details class="checklistDone"><summary>Host setup complete ✓</summary>${checklistBody}</details>`) +
         (() => {
           const lastScored = visible().filter((ep) => !!s.rs[ep.id]).pop();

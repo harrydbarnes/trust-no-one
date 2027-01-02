@@ -2155,6 +2155,41 @@ dialog::backdrop {
 .rankMove.down {
   color: #e4848c;
 }
+.resPlayerCard {
+  background: rgba(10, 20, 20, 0.72);
+  border: 1px solid rgba(217, 197, 156, 0.16);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin: 10px 0;
+}
+.resPlayerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.resPts {
+  font-family: var(--title);
+  font-size: 1.05rem;
+  color: #f4dfb6;
+}
+.resPickTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.resTag {
+  font-size: 0.76rem;
+  line-height: 1.3;
+  color: #d6deda;
+  background: rgba(24, 46, 44, 0.78);
+  border: 1px solid rgba(217, 197, 156, 0.18);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
 .standingsScore {
   display: inline-flex;
   align-items: baseline;
