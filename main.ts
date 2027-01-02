@@ -441,11 +441,176 @@ const split = (v: string) => [
   ),
 ];
 let timer: any;
+let activityTimer: any;
+type AdminEvent = { text: string; at: number };
+const adminLogKey = () => `tno_admin_log_${s.leagueId || "default"}`;
+const adminUnreadKey = () => `tno_admin_unread_${s.leagueId || "default"}`;
+function readAdminLog(): AdminEvent[] {
+  try {
+    const raw = JSON.parse(lsGet(adminLogKey()) || "[]");
+    return Array.isArray(raw) ? raw.slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+function saveAdminLog(list: AdminEvent[]) {
+  try {
+    localStorage.setItem(adminLogKey(), JSON.stringify(list.slice(0, 20)));
+  } catch {}
+}
+function getAdminUnread(): number {
+  return Math.max(0, Number(lsGet(adminUnreadKey()) || 0) || 0);
+}
+function setAdminUnread(n: number) {
+  try {
+    localStorage.setItem(adminUnreadKey(), String(Math.max(0, n)));
+  } catch {}
+}
+function fmtRelTime(ts: number) {
+  const diff = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (diff < 60) return "now";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
+function syncAdminBell() {
+  const bell = document.getElementById("adminBell");
+  if (!bell) return;
+  const visible = !!(s.admin && !demo && s.id && !sealed());
+  bell.hidden = !visible;
+  if (!visible) {
+    const drawer = document.getElementById("activityHistory");
+    if (drawer) drawer.hidden = true;
+    return;
+  }
+  const badge = bell.querySelector<HTMLElement>(".bellCount");
+  if (badge) {
+    const unread = getAdminUnread();
+    badge.hidden = unread <= 0;
+    badge.textContent = unread > 9 ? "9+" : String(unread);
+  }
+}
+function renderActivityHistory() {
+  const drawer = document.getElementById("activityHistory");
+  if (!drawer) return;
+  const list = readAdminLog();
+  drawer.innerHTML =
+    `<div class="historyHead"><span>League activity</span>` +
+    `<div class="historyHeadActions">${list.length ? '<button type="button" data-hist-clear="1">Clear</button>' : ""}` +
+    `<button type="button" data-hist-close="1">Close</button></div></div>` +
+    (list.length
+      ? `<div class="historyList">${list
+          .map(
+            (ev) =>
+              `<div class="historyRow"><span>${esc(ev.text)}</span><span class="time">${esc(fmtRelTime(ev.at))}</span></div>`,
+          )
+          .join("")}</div>`
+      : `<div class="historyEmpty">No recent updates yet.</div>`);
+  drawer.querySelector("[data-hist-close]")?.addEventListener("click", () => {
+    drawer.hidden = true;
+  });
+  drawer.querySelector("[data-hist-clear]")?.addEventListener("click", () => {
+    saveAdminLog([]);
+    setAdminUnread(0);
+    syncAdminBell();
+    renderActivityHistory();
+  });
+}
+function openActivityHistory() {
+  const drawer = document.getElementById("activityHistory");
+  if (!drawer) return;
+  setAdminUnread(0);
+  syncAdminBell();
+  renderActivityHistory();
+  drawer.hidden = false;
+  const toastEl = document.getElementById("activityToast");
+  if (toastEl) toastEl.hidden = true;
+}
+function pushAdminEvent(text: string) {
+  if (!s.admin) return;
+  const list = readAdminLog();
+  list.unshift({ text, at: Date.now() });
+  saveAdminLog(list);
+  const drawer = document.getElementById("activityHistory");
+  if (!drawer || drawer.hidden) {
+    setAdminUnread(getAdminUnread() + 1);
+  } else {
+    renderActivityHistory();
+  }
+  syncAdminBell();
+  const el = document.getElementById("activityToast");
+  if (!el) return;
+  el.replaceChildren();
+  const span = document.createElement("span");
+  span.className = "actText";
+  span.textContent = text;
+  const viewBtn = document.createElement("button");
+  viewBtn.type = "button";
+  viewBtn.className = "actView";
+  viewBtn.textContent = "View";
+  viewBtn.addEventListener("click", () => openActivityHistory());
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "actClose";
+  closeBtn.setAttribute("aria-label", "Dismiss");
+  closeBtn.textContent = "×";
+  closeBtn.addEventListener("click", () => {
+    clearTimeout(activityTimer);
+    el.hidden = true;
+  });
+  el.append(span, viewBtn, closeBtn);
+  el.hidden = false;
+  clearTimeout(activityTimer);
+  activityTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 5500);
+}
+function hideErrorStrip() {
+  const strip = document.getElementById("errorStrip");
+  if (!strip) return;
+  strip.hidden = true;
+  strip.replaceChildren();
+}
+function showErrorStrip(
+  msg: string,
+  actionLabel = "Dismiss",
+  onAction?: () => void,
+) {
+  const strip = document.getElementById("errorStrip");
+  if (!strip) return;
+  strip.replaceChildren();
+  const span = document.createElement("span");
+  span.textContent = msg;
+  const btnEl = document.createElement("button");
+  btnEl.type = "button";
+  btnEl.textContent = actionLabel;
+  btnEl.addEventListener("click", () => {
+    hideErrorStrip();
+    if (onAction) onAction();
+  });
+  strip.append(span, btnEl);
+  strip.hidden = false;
+}
+function isErrorToastMsg(msg: string) {
+  return /^(Could not|Couldn’t|Couldn't|Sign-in failed|Offline|Live sync paused|Still saving)/i.test(
+    msg,
+  );
+}
 function toast(msg: string) {
-  let box = document.getElementById("toast")!;
+  const box = document.getElementById("toast")!;
+  if (!msg) {
+    box.textContent = "";
+    clearTimeout(timer);
+    return;
+  }
+  if (isErrorToastMsg(msg)) {
+    const isReconnect = /live sync paused/i.test(msg);
+    showErrorStrip(msg, isReconnect ? "Reconnect" : "Dismiss", isReconnect ? () => location.reload() : undefined);
+    return;
+  }
   box.textContent = msg;
   clearTimeout(timer);
-  timer = setTimeout(() => (box.textContent = ""), 4000);
+  timer = setTimeout(() => (box.textContent = ""), 2800);
 }
 async function run(fn: () => Promise<any>) {
   if (busy) {
@@ -457,12 +622,13 @@ async function run(fn: () => Promise<any>) {
     await fn();
   } catch (err: any) {
     console.error(err);
-    toast(
+    showErrorStrip(
       err.code?.includes("auth/")
         ? "Sign-in failed. Check your PIN or try again later."
         : err.code
           ? "Could not save or load. Check the deadline, connection and permissions."
           : err.message,
+      "Dismiss",
     );
   } finally {
     busy = false;
@@ -3693,6 +3859,7 @@ window.addEventListener("resize", () => {
 });
 
 function render() {
+  syncAdminBell();
   // Retired practice results may still arrive from storage or other leagues.
   s.games = (s.games || []).filter(g =>
     ["TraitorTile", "Breakfast", "Spot", "ChestHunt"].includes(g.game));
@@ -3827,7 +3994,7 @@ function draw() {
         const joined = players.filter((p) => !prevPlayers.has(p));
         if (players.toSorted().join() !== s.players.toSorted().join()) {
           if (s.admin && joined.length) {
-            toast(
+            pushAdminEvent(
               joined.length === 1
                 ? `${cap(joined[0])} joined ${s.leagueName || "the league"}.`
                 : `${joined.length} new players joined ${s.leagueName || "the league"}.`,
@@ -3841,7 +4008,7 @@ function draw() {
         );
         if (s.admin && newlySubmitted.length) {
           const p = newlySubmitted[0];
-          toast(`${cap(p)} submitted Episode ${submitted[p]} picks.`);
+          pushAdminEvent(`${cap(p)} submitted Episode ${submitted[p]} picks.`);
         }
         const changed = players.some(
           (i) => (s.submitted[i] || "") !== submitted[i],
@@ -7818,6 +7985,25 @@ document.addEventListener("visibilitychange", () => {
 });
 setInterval(() => void checkSiteUpdate(55000), 60000);
 
+document.getElementById("adminBell")?.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  const drawer = document.getElementById("activityHistory");
+  if (!drawer) return;
+  if (drawer.hidden) openActivityHistory();
+  else drawer.hidden = true;
+});
+document.addEventListener("click", (ev) => {
+  const drawer = document.getElementById("activityHistory");
+  if (!drawer || drawer.hidden) return;
+  const target = ev.target as Node | null;
+  if (
+    target &&
+    !drawer.contains(target) &&
+    !document.getElementById("adminBell")?.contains(target)
+  ) {
+    drawer.hidden = true;
+  }
+});
 let chartResizeTimer: any;
 window.addEventListener("resize", () => {
   clearTimeout(chartResizeTimer);

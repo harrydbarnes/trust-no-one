@@ -126,11 +126,17 @@
   <body>
     <header>
       <span>Trust No One</span
+      ><button type="button" id="adminBell" class="headerBell" aria-label="League activity" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="bellCount" hidden></span>
+      </button
       ><button id="help" aria-label="How to play">
         <span class="helpSymbol">?</span><span class="helpLabel">How to play</span>
       </button>
       <button id="sound" aria-label="Toggle music" aria-pressed="true">♫ On</button>
     </header>
+    <div id="errorStrip" role="alert" hidden></div>
+    <div id="activityHistory" class="historyDrawer" role="region" aria-label="League activity history" hidden></div>
     <aside id="portraitTip">For a roomier view, turn your phone upright. Landscape works too.
       <button type="button" id="dismissPortrait" class="quiet">Dismiss</button>
     </aside>
@@ -141,6 +147,7 @@
         <p class="opening-screen__message">Opening the gates</p>
       </div>
     </main>
+    <div role="status" id="activityToast" aria-live="polite" hidden></div>
     <div role="status" id="toast"></div>
     <dialog id="guide" aria-labelledby="guideTitle" closedby="any">
       <div class="dialogHead">
