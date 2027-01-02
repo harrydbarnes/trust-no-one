@@ -825,3 +825,20 @@ export function finalizePickTarget(p: PickRow): PickRow {
   return p;
 }
 
+/** Shows the inline "How to play" reminder until 2 dismissals, then only on the first episode of each week (except Ep 3). */
+export function shouldShowHowToPlayReminder(
+  ep: Pick<Episode, "id" | "date">,
+  eps: Array<Pick<Episode, "id" | "date">>,
+  dismissedCount: number,
+): boolean {
+  if (dismissedCount < 2) return true;
+  if (ep.id === "3") return false;
+  if (!ep.date) return false;
+  const epWeek = week(ep.date);
+  const firstInWeek = eps
+    .filter((a) => a.date && week(a.date) === epWeek)
+    .toSorted((a, b) => +a.id - +b.id)[0];
+  return firstInWeek?.id === ep.id;
+}
+
+

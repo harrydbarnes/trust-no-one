@@ -1370,3 +1370,23 @@ test("buildPickPayload always produces a Firestore-valid target except Dagger/Sp
   assert.equal(finalizePickTarget({ ...late, target: "kill" }).target, "kill");
 });
 
+import { shouldShowHowToPlayReminder } from "./engine.ts";
+
+test("shouldShowHowToPlayReminder stops after 2 dismissals except first episode of each week (excluding Ep 3)", () => {
+  const eps = [
+    { id: "1", date: "2027-01-01" }, // Fri (week of 2026-12-28)
+    { id: "2", date: "2027-01-02" }, // Sat (week of 2026-12-28)
+    { id: "3", date: "2027-01-04" }, // Mon (week of 2027-01-04) - Ep 3 excluded
+    { id: "4", date: "2027-01-05" }, // Tue (week of 2027-01-04)
+    { id: "5", date: "2027-01-11" }, // Mon (week of 2027-01-11) - first in week
+    { id: "6", date: "2027-01-12" }, // Tue (week of 2027-01-11)
+  ];
+  assert.equal(shouldShowHowToPlayReminder(eps[1], eps, 0), true);
+  assert.equal(shouldShowHowToPlayReminder(eps[1], eps, 1), true);
+  assert.equal(shouldShowHowToPlayReminder(eps[2], eps, 2), false); // Ep 3 excluded
+  assert.equal(shouldShowHowToPlayReminder(eps[3], eps, 2), false); // 2nd ep of week
+  assert.equal(shouldShowHowToPlayReminder(eps[4], eps, 2), true);  // 1st ep of new week
+  assert.equal(shouldShowHowToPlayReminder(eps[5], eps, 3), false); // 2nd ep of new week
+});
+
+

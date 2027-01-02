@@ -43,6 +43,7 @@ import {
   refund,
   refundShield,
   resolveOriginalTraitors,
+  shouldShowHowToPlayReminder,
   tally,
   leagueAwards,
   twistList,
@@ -1787,9 +1788,16 @@ function epWelcomeBanner(e: Episode) {
   } else {
     msg = "";
   }
+  const dismissedCount =
+    (lsGet(guideKey()) ? 1 : 0) +
+    s.eps.filter((ep) => ep.id !== e.id && lsGet(epWelcomeKey(ep.id))).length;
+  const showPs = shouldShowHowToPlayReminder(e, s.eps, dismissedCount);
+  const psHtml = showPs
+    ? `<p class="epWelcomePs">P.S. tap <button type="button" class="goldLink" data-act="help">How to play</button> for a reminder on anything.</p>`
+    : "";
   const bodyHtml = msg
     ? `<p>${esc(msg)}</p>`
-    : `<div class="epWelcomeBody"><strong>Welcome to Episode ${esc(e.id)}</strong><p>Predict who gets banished and murdered before the lock.${e.id === "2" ? " Much quicker than Episode 1, you’ll be pleased to hear!" : ""}</p><p class="epWelcomePs">P.S. tap <button type="button" class="goldLink" data-act="help">How to play</button> for a reminder on anything.</p></div>`;
+    : `<div class="epWelcomeBody"><strong>Welcome to Episode ${esc(e.id)}</strong><p>Predict who gets banished and murdered before the lock.${e.id === "2" ? " Much quicker than Episode 1, you’ll be pleased to hear!" : ""}</p>${psHtml}</div>`;
   return `<div class="epWelcome" role="status">${bodyHtml}${btn("dismissEpWelcome:" + e.id, "Got it", "quiet", "Dismiss episode welcome")}</div>`;
 }
 function homeStandingsPeek(allScores: ReturnType<typeof scores>) {
