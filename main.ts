@@ -3170,17 +3170,20 @@ function admin() {
                 : false;
               const isMe = i === s.id;
               return (
-                '<div class="row line"><span>' +
+                '<div class="row line memberRow' +
+                (nextEp ? "" : " noStatus") +
+                '"><span class="memberName">' +
                 badge(i) +
                 (isMe ? " <small>(You)</small>" : "") +
+                "</span>" +
                 (nextEp
-                  ? ' <span class="statusPill ' +
+                  ? '<span class="statusPill ' +
                     (ready ? "ready" : "waiting") +
                     '">' +
-                    (ready ? "Submitted ✓" : "Pending") +
+                    (ready ? "Submitted" : "Pending") +
                     "</span>"
                   : "") +
-                "</span><span>" +
+                '<span class="memberAction">' +
                 (!isMe
                   ? btn("remove:" + i, "Remove", "quiet", "Remove " + cap(i))
                   : "") +

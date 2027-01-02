@@ -1741,23 +1741,35 @@ dialog::backdrop {
   border: 1px solid rgba(217, 197, 156, 0.12);
 }
 .statusPill {
-  display: inline-block;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  margin-left: 6px;
-  vertical-align: middle;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.statusPill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 .statusPill.ready {
-  background: #1e4239;
-  color: #b7e4c7;
-  border: 1px solid #3c7a69;
+  color: #88d4ab;
+}
+.statusPill.ready::before {
+  background: #88d4ab;
 }
 .statusPill.waiting {
-  background: #2b2418;
-  color: var(--gold);
-  border: 1px solid #6b5835;
+  color: #b7a98c;
+}
+.statusPill.waiting::before {
+  border: 1.5px solid #b7a98c;
+  background: transparent;
 }
 
 /* A gentle entrance and matching exit for the guide dialog. */
@@ -4690,6 +4702,37 @@ body.inviteFullscreen #castle iframe {
 }
 .memberList .row.line > span:first-child small {
   margin-left: 5px;
+}
+.memberList .row.line.memberRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 66px;
+  align-items: center;
+  gap: 8px;
+}
+.memberList .row.line.memberRow.noStatus {
+  grid-template-columns: minmax(0, 1fr) 66px;
+}
+.memberList .row.line.memberRow > .memberName {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memberList .row.line.memberRow > .memberName small {
+  margin-left: 5px;
+  color: #9fb0ab;
+}
+.memberList .memberAction {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+.memberList .memberAction button.quiet {
+  margin: 0;
+  padding: 6px 4px;
+  font-size: 0.85rem;
+  min-height: 36px;
 }
 .memberList .pill {
   min-width: 68px;
