@@ -138,7 +138,7 @@ export function possibleShields(readings: number[]) {
 export function chestBoard(index: number) {
   // Shuffle each run of 25 so that no square is favoured across the season.
   const block = Math.floor(index / cells.length);
-  const order = [...cells].sort(
+  const order = cells.toSorted(
     (a, b) =>
       seedOf("shield:" + block + ":" + a) -
         seedOf("shield:" + block + ":" + b) || a - b,

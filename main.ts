@@ -537,7 +537,7 @@ async function withFormProgress<T>(
     clearTimeout(slowTimer);
     clearTimeout(hardTimerId);
     if (isCurrent() && statusEl) {
-      statusEl.innerHTML = "";
+      statusEl.replaceChildren();
       statusEl.className = "formStatus";
     }
     return result;
@@ -1104,6 +1104,8 @@ function restoreForm() {
     if (!block) continue;
     const hasVal = !!val;
     block.classList.toggle("isOpen", hasVal);
+    const bodyEl = block.querySelector<HTMLElement>(".optPickBody");
+    if (bodyEl) bodyEl.inert = !hasVal;
     block.querySelector<HTMLButtonElement>("[data-opt-toggle]")?.setAttribute("aria-expanded", String(hasVal));
     block.querySelectorAll<HTMLButtonElement>("[data-opt-yesno]").forEach((btn) => {
       const active = (btn.dataset.optYesno === "yes") === hasVal;
@@ -1729,7 +1731,7 @@ function picks(isCatchUp = false) {
                  `<button type="button" class="${!open ? "active" : ""}" data-opt-yesno="no" data-opt-for="${fieldName}" aria-pressed="${!open}">No</button>` +
                  `<button type="button" class="${open ? "active" : ""}" data-opt-yesno="yes" data-opt-for="${fieldName}" aria-pressed="${open}">Yes</button>` +
                  `</div></div>` +
-                 `<div class="optPickBody"><div class="optPickInner">` +
+                 `<div class="optPickBody"${open ? "" : " inert"}><div class="optPickInner">` +
                  `<div class="origGrid" role="group" aria-label="${esc(title)}">${cast
                    .map((name) => {
                      const photo = s.castPhotos?.[name];
@@ -2035,7 +2037,7 @@ function extras(animate = false) {
   if (!hasNew) {
     box.classList.remove("extrasSwap", "isOpen");
     extrasClearTimer = window.setTimeout(() => {
-      if (!box.classList.contains("isOpen")) box.innerHTML = "";
+      if (!box.classList.contains("isOpen")) box.replaceChildren();
     }, 240);
     return;
   }
@@ -3823,7 +3825,7 @@ function draw() {
         markSynced();
         const prevPlayers = new Set(s.players);
         const joined = players.filter((p) => !prevPlayers.has(p));
-        if (players.slice().sort().join() !== s.players.slice().sort().join()) {
+        if (players.toSorted().join() !== s.players.toSorted().join()) {
           if (s.admin && joined.length) {
             toast(
               joined.length === 1
@@ -6102,6 +6104,8 @@ app.addEventListener("click", (ev) => {
     const block = optToggle.closest<HTMLElement>(".optPickBlock");
     if (!block) return;
     const isOpen = block.classList.toggle("isOpen");
+    const bodyEl = block.querySelector<HTMLElement>(".optPickBody");
+    if (bodyEl) bodyEl.inert = !isOpen;
     optToggle.setAttribute("aria-expanded", String(isOpen));
     return;
   }
@@ -6112,6 +6116,8 @@ app.addEventListener("click", (ev) => {
     const block = optYN.closest<HTMLElement>(".optPickBlock");
     if (!block) return;
     block.classList.toggle("isOpen", wantYes);
+    const bodyEl = block.querySelector<HTMLElement>(".optPickBody");
+    if (bodyEl) bodyEl.inert = !wantYes;
     block.querySelector<HTMLButtonElement>("[data-opt-toggle]")?.setAttribute("aria-expanded", String(wantYes));
     block.querySelectorAll<HTMLButtonElement>("[data-opt-yesno]").forEach((btn) => {
       const active = (btn.dataset.optYesno === "yes") === wantYes;

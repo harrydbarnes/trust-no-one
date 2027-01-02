@@ -292,7 +292,7 @@ export type Metric = {
   cursed?: boolean;
 };
 const median = (list: number[]) => {
-  const a = list.slice().sort((x, y) => x - y);
+  const a = list.toSorted((x, y) => x - y);
   return Math.round(
     (a[Math.floor((a.length - 1) / 2)] + a[Math.floor(a.length / 2)]) / 2,
   );

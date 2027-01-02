@@ -1039,7 +1039,7 @@ export function observe(
       ])
       .sort();
   const dates = compare(sorted(s.eps)),
-    people = compare(s.players.slice().sort());
+    people = compare(s.players.toSorted());
   stops.push(
     onSnapshot(
       collection(db, "episodes"),
