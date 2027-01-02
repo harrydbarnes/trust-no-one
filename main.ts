@@ -2068,6 +2068,15 @@ function gameRankings() {
 function ranking(field: string, title: string, extraHead = "", eyebrow = "") {
   let all = scores();
   const tag = field === "total" ? "h1" : "h2";
+  const scoredList = visible().filter((e) => !!s.rs[e.id]);
+  const latestEp = scoredList[scoredList.length - 1];
+  const prevEps = scoredList.slice(0, -1);
+  const prevAll =
+    field === "total" && prevEps.length
+      ? tally(s.players, prevEps, s.ps, s.rs, s.games, day(now()), seatOrder())
+      : null;
+  const rankOf = (map: Record<string, any>, id: string) =>
+    1 + Object.values(map).filter((o: any) => o[field] > map[id][field]).length;
   return panel(
     (eyebrow ? `<div class="eyebrow standingsEyebrow">${eyebrow}</div>` : "") +
       `<${tag}>` +
@@ -2076,10 +2085,23 @@ function ranking(field: string, title: string, extraHead = "", eyebrow = "") {
       extraHead +
       Object.keys(all)
         .sort((a, b) => (all[b] as any)[field] - (all[a] as any)[field])
-        .map(
-          (i) =>
-            `<div class="row line"><span>${1 + Object.values(all).filter((o: any) => o[field] > (all[i] as any)[field]).length}.　${badge(i)}${field === "total" ? catchUpRowBadge(i, all[i]) : ""}</span><strong>${(all[i] as any)[field]} pts</strong></div>`,
-        )
+        .map((i) => {
+          const curRank = rankOf(all, i);
+          let moveHtml = "";
+          let deltaHtml = "";
+          if (field === "total" && latestEp) {
+            const prevTot = prevAll ? prevAll[i].total : 0;
+            const epDiff = all[i].total - prevTot;
+            if (epDiff > 0) deltaHtml = `<em class="pubDelta">+${epDiff}</em>`;
+            else if (epDiff < 0) deltaHtml = `<em class="pubDelta neg">${epDiff}</em>`;
+            if (prevAll) {
+              const rDiff = rankOf(prevAll, i) - curRank;
+              if (rDiff > 0) moveHtml = `<span class="rankMove up" aria-label="Up ${rDiff}">▲${rDiff}</span>`;
+              else if (rDiff < 0) moveHtml = `<span class="rankMove down" aria-label="Down ${-rDiff}">▼${-rDiff}</span>`;
+            }
+          }
+          return `<div class="row line${i === s.id ? " isYouRow" : ""}"><span>${curRank}.　${badge(i)}${moveHtml}${field === "total" ? catchUpRowBadge(i, all[i]) : ""}</span><strong>${(all[i] as any)[field]} pts ${deltaHtml}</strong></div>`;
+        })
         .join(""),
   );
 }
@@ -2090,7 +2112,7 @@ function breakdown(lines: { round: string; label: string; value: number }[]) {
         (x) =>
           '<div class="row line"><span><small>' +
           (/^\d+$/.test(x.round) ? "Ep " : "") +
-          esc(x.round) +
+          esc(x.round === "Series" ? "Series Predictions" : x.round) +
           "</small>　" +
           esc(x.label) +
           "</span><strong>" +
@@ -3659,7 +3681,9 @@ function draw() {
   for (const e of s.eps) if (lock(e) <= now()) clearDraft(e);
   if (recap) {
     document.title = `Episode ${recap.id} reveal · Trust No One`;
-    app.innerHTML = results(recap);
+    app.innerHTML =
+      `<div class="recapTopBar">${btn("recapLeague", "← Exit recap", "quiet")}</div>` +
+      results(recap);
     if (playOnRecap && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       stopReveal = playReveal(app);
     playOnRecap = false;
@@ -4788,6 +4812,13 @@ async function action(a: string) {
   if (cmd === "reload") {
     editing = false;
     return refresh();
+  }
+  if (cmd === "toggleAwards") {
+    const cur = lsGet("tno_showAwards") === "1";
+    lsSet("tno_showAwards", cur ? "0" : "1");
+    toast(cur ? "Award holders hidden in Week 1" : "Award holders enabled");
+    render();
+    return;
   }
   if (cmd === "monitor") {
     const btnEl = app.querySelector<HTMLButtonElement>('[data-act="monitor"]');
