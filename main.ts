@@ -2094,13 +2094,14 @@ function ranking(field: string, title: string, extraHead = "", eyebrow = "") {
             const epDiff = all[i].total - prevTot;
             if (epDiff > 0) deltaHtml = `<em class="pubDelta">+${epDiff}</em>`;
             else if (epDiff < 0) deltaHtml = `<em class="pubDelta neg">${epDiff}</em>`;
+            else deltaHtml = `<em class="pubDelta"></em>`;
             if (prevAll) {
               const rDiff = rankOf(prevAll, i) - curRank;
               if (rDiff > 0) moveHtml = `<span class="rankMove up" aria-label="Up ${rDiff}">▲${rDiff}</span>`;
               else if (rDiff < 0) moveHtml = `<span class="rankMove down" aria-label="Down ${-rDiff}">▼${-rDiff}</span>`;
             }
           }
-          return `<div class="row line${i === s.id ? " isYouRow" : ""}"><span>${curRank}.　${badge(i)}${moveHtml}${field === "total" ? catchUpRowBadge(i, all[i]) : ""}</span><strong>${(all[i] as any)[field]} pts ${deltaHtml}</strong></div>`;
+          return `<div class="row line${i === s.id ? " isYouRow" : ""}"><span>${curRank}.　${badge(i)}${moveHtml}${field === "total" ? catchUpRowBadge(i, all[i]) : ""}</span><strong class="standingsScore"><span>${(all[i] as any)[field]} pts</span>${deltaHtml}</strong></div>`;
         })
         .join(""),
   );
@@ -3003,7 +3004,9 @@ function admin() {
               : btn("adminTab:Results", "Enter Ep " + pendingEp.id + " results →", "primary")) +
             `</div>`,
         )
-      : `<details class="checklistDone"><summary>Host setup complete ✓${nextOpenEp ? ` · Ep ${esc(nextOpenEp.id)} Vote Now open` : ""}</summary>${checklistBody}</details>` +
+      : (s.seen > 0 && nextOpenEp
+          ? `<div class="adminStatusPill">Ep ${esc(nextOpenEp.id)} Vote Now open</div>`
+          : `<details class="checklistDone"><summary>Host setup complete ✓</summary>${checklistBody}</details>`) +
         (() => {
           const lastScored = visible().filter((ep) => !!s.rs[ep.id]).pop();
           return lastScored
@@ -3789,6 +3792,9 @@ function draw() {
       )
       .join("") +
     "</nav>" +
+    (page === "Picks" && !sealed() && !s.avatars?.[s.id] && lsGet("tno_avatarPromptDismissed") !== "1"
+      ? `<div class="avatarNudge" role="status"><span>Personalise your standings badge with a photo or emblem.</span><div class="avatarNudgeBtns">${btn("avatar", "Pick avatar", "quiet")}<button type="button" class="quiet" data-act="dismissAvatarPrompt" aria-label="Dismiss avatar prompt">×</button></div></div>`
+      : "") +
     body +
     (page === "Picks" &&
     hasSavedEp1 &&
@@ -4819,6 +4825,11 @@ async function action(a: string) {
   if (cmd === "reload") {
     editing = false;
     return refresh();
+  }
+  if (cmd === "dismissAvatarPrompt") {
+    lsSet("tno_avatarPromptDismissed", "1");
+    document.querySelector(".avatarNudge")?.remove();
+    return;
   }
   if (cmd === "toggleAwards") {
     const cur = lsGet("tno_showAwards") === "1";
