@@ -2716,29 +2716,41 @@ function league() {
                     )
                   : "";
               const origNames = resolveOriginalTraitors(p, seatOrder()).names;
-              const mainCells: Array<[string, string]> = [];
-              if (p.ban) mainCells.push(["Banished", p.ban]);
-              if (p.kill) mainCells.push(["Murdered", p.kill]);
-              if (p.offer) mainCells.push(["Recruitment", p.offer]);
-              if (p.shield) mainCells.push(["Shield", p.shield]);
+              const mainCells: Array<{ l: string; v: string; cls?: string }> = [];
+              if (p.ban) mainCells.push({ l: "Banished", v: p.ban, cls: r?.ban?.length ? (r.ban.includes(p.ban) ? " hit" : " miss") : "" });
+              if (p.kill) mainCells.push({ l: "Murdered", v: p.kill, cls: r?.kill?.length ? (r.kill.includes(p.kill) ? " hit" : " miss") : "" });
+              if (p.offer) mainCells.push({ l: "Recruitment", v: p.offer });
+              if (p.shield) mainCells.push({ l: "Shield", v: p.shield, cls: r?.shield?.length ? (r.shield.includes(p.shield) ? " hit" : " miss") : "" });
               if (p.chip) {
                 const chipTxt = ["Dagger", "Split Vote"].includes(p.chip)
                   ? `${p.chip} (${labels[p.target]})`
                   : [chips[3], chips[4]].includes(p.chip) && p.rival
                     ? `${p.chip} (vs ${cap(p.rival)})`
                     : p.chip;
-                mainCells.push(["Chip", chipTxt]);
+                mainCells.push({ l: "Chip", v: chipTxt });
               }
-              if (p.extra) mainCells.push(["2nd Guess", p.extra]);
-              if (p.personalShield && !e.final) mainCells.push(["Protection", "Safe Passage"]);
-              if (origNames.length) mainCells.push(["Starting Traitors", origNames.join(", ")]);
+              if (p.extra) mainCells.push({ l: "2nd Guess", v: p.extra });
+              if (p.personalShield && !e.final) mainCells.push({ l: "Protection", v: "Safe Passage" });
+              if (origNames.length) {
+                const oHits = r?.original?.length ? origNames.filter((n) => r.original.includes(n)).length : 0;
+                mainCells.push({
+                  l: "Starting Traitors",
+                  v: origNames.join(", ") + (oHits > 0 ? ` (${oHits} ✓)` : ""),
+                  cls: r?.original?.length ? (oHits > 0 ? " hit" : " miss") : "",
+                });
+              }
               if (e.id === "1") {
-                const countHit = r?.original?.length ? (p.count === r.original.length ? " ✓" : " ✗") : "";
-                mainCells.push(["Starting Count", `${p.count}${countHit}`]);
-                mainCells.push(["Traitors Removed (Series)", `${p.removed} · Final`]);
+                const hasOrig = !!r?.original?.length;
+                const countOk = hasOrig && p.count === r.original.length;
+                mainCells.push({
+                  l: "Starting Count",
+                  v: `${p.count}${hasOrig ? (countOk ? " ✓" : " ✗") : ""}`,
+                  cls: hasOrig ? (countOk ? " hit" : " miss") : "",
+                });
+                mainCells.push({ l: "Traitors Removed (Series)", v: `${p.removed} · by end` });
               }
-              if (e.final) mainCells.push(["All In", `${p.side} (${p.stake} pts)`]);
-              if (e.final && p.last.length) mainCells.push(["Prize Winners", p.last.join(", ")]);
+              if (e.final) mainCells.push({ l: "All In", v: `${p.side} (${p.stake} pts)` });
+              if (e.final && p.last.length) mainCells.push({ l: "Prize Winners", v: p.last.join(", ") });
 
               const twistCells = e.id === "1"
                 ? twistList
@@ -2764,8 +2776,8 @@ function league() {
                 (mainCells.length
                   ? `<div class="reviewSummaryGrid resGrid">${mainCells
                       .map(
-                        ([l, v]) =>
-                          `<div class="revCell"><span class="revLbl">${esc(l)}</span><strong class="revVal resValSm">${esc(v)}</strong></div>`,
+                        (c) =>
+                          `<div class="revCell"><span class="revLbl">${esc(c.l)}</span><strong class="revVal resValSm${c.cls || ""}">${esc(c.v)}</strong></div>`,
                       )
                       .join("")}</div>`
                   : "") +
@@ -3036,9 +3048,9 @@ function admin() {
                 const subCount = s.players.filter(
                   (id) => s.submitted[id] === nextOpenEp.id || s.ps[nextOpenEp.id]?.[id],
                 ).length;
-                return `<div class="adminStatusPill">Ep ${esc(nextOpenEp.id)} Vote Now open · ${subCount} of ${s.players.length} submitted</div>`;
+                return `<div class="adminStatusLine"><strong>Episode ${esc(nextOpenEp.id)} voting open</strong><span>${subCount} of ${s.players.length} submitted</span></div>`;
               })()
-            : `<div class="adminStatusPill">Series complete ✓</div>`
+            : `<div class="adminStatusLine"><strong>Series complete</strong><span>All episodes scored</span></div>`
           : `<details class="checklistDone"><summary>Host setup complete ✓</summary>${checklistBody}</details>`) +
         (() => {
           const lastScored = visible().filter((ep) => !!s.rs[ep.id]).pop();
@@ -4203,7 +4215,7 @@ function results(e: Episode) {
             s.players
               .map((i) => {
                 const p = s.ps[e.id]?.[i];
-                const cells: Array<[string, string]> = [];
+                const cells: Array<{ l: string; v: string; cls?: string }> = [];
                 if (p) {
                   if (e.noBan && e.closed) {
                     const orig = resolveOriginalTraitors(p, seatOrder()).names;
@@ -4211,43 +4223,52 @@ function results(e: Episode) {
                       const hits = r.original.length
                         ? orig.filter((n) => r.original.includes(n)).length
                         : 0;
-                      cells.push([
-                        "Starting Traitors",
-                        orig.join(", ") + (hits > 0 ? ` (${hits} ✓)` : ""),
-                      ]);
+                      cells.push({
+                        l: "Starting Traitors",
+                        v: orig.join(", ") + (hits > 0 ? ` (${hits} ✓)` : ""),
+                        cls: r.original.length ? (hits > 0 ? " hit" : " miss") : "",
+                      });
                     }
                     if (p.count) {
-                      cells.push([
-                        "Starting Count",
-                        `${p.count}${r.original.length ? (p.count === r.original.length ? " ✓" : " ✗") : ""}`,
-                      ]);
+                      const ok = r.original.length && p.count === r.original.length;
+                      cells.push({
+                        l: "Starting Count",
+                        v: `${p.count}${r.original.length ? (ok ? " ✓" : " ✗") : ""}`,
+                        cls: r.original.length ? (ok ? " hit" : " miss") : "",
+                      });
                     }
                     if (r.twists?.length) {
                       for (const tk of r.twists) {
                         const tw = twistList.find((t) => t.key === tk);
                         if (tw && p[tw.key]) {
-                          cells.push([
-                            tw.short,
-                            `${p[tw.key]}${p[tw.key] === "Yes" ? " ✓" : " ✗"}`,
-                          ]);
+                          const ok = p[tw.key] === "Yes";
+                          cells.push({
+                            l: tw.short,
+                            v: `${p[tw.key]}${ok ? " ✓" : " ✗"}`,
+                            cls: ok ? " hit" : " miss",
+                          });
                         }
                       }
                     }
-                    if (p.offer) cells.push(["Recruitment", p.offer]);
-                    if (!cells.length) cells.push(["Status", "Series picks locked"]);
+                    if (p.offer) cells.push({ l: "Recruitment", v: p.offer });
+                    if (!cells.length) cells.push({ l: "Status", v: "Series picks locked" });
                   } else if (e.noBan) {
-                    cells.push([
-                      "Murdered",
-                      (p.kill || "No pick") + (r.kill.includes(p.kill || "") ? " ✓" : ""),
-                    ]);
+                    const ok = r.kill.includes(p.kill || "");
+                    cells.push({
+                      l: "Murdered",
+                      v: (p.kill || "No pick") + (ok ? " ✓" : ""),
+                      cls: p.kill ? (ok ? " hit" : " miss") : "",
+                    });
                   } else {
-                    cells.push([
-                      "Banished",
-                      (p.ban || "No pick") + (r.ban.includes(p.ban || "") ? " ✓" : ""),
-                    ]);
+                    const ok = r.ban.includes(p.ban || "");
+                    cells.push({
+                      l: "Banished",
+                      v: (p.ban || "No pick") + (ok ? " ✓" : ""),
+                      cls: p.ban ? (ok ? " hit" : " miss") : "",
+                    });
                   }
                 } else {
-                  cells.push(["Pick", "No pick"]);
+                  cells.push({ l: "Pick", v: "No pick" });
                 }
                 return (
                   '<div class="calledRow"><div class="calledName">' +
@@ -4255,8 +4276,8 @@ function results(e: Episode) {
                   '</div><div class="reviewSummaryGrid resGrid">' +
                   cells
                     .map(
-                      ([l, v]) =>
-                        `<div class="revCell"><span class="revLbl">${esc(l)}</span><strong class="revVal resValSm">${esc(v)}</strong></div>`,
+                      (c) =>
+                        `<div class="revCell"><span class="revLbl">${esc(c.l)}</span><strong class="revVal resValSm${c.cls || ""}">${esc(c.v)}</strong></div>`,
                     )
                     .join("") +
                   "</div></div>"

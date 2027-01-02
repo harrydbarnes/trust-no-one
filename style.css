@@ -2161,6 +2161,33 @@ dialog::backdrop {
 .rankMove.down {
   color: #e4848c;
 }
+.revVal.hit {
+  color: #88d4ab;
+}
+.revVal.miss {
+  color: #e4848c;
+}
+.adminStatusLine {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+  border-radius: 12px;
+  background: rgba(18, 36, 35, 0.72);
+  border: 1px solid rgba(217, 197, 156, 0.16);
+  font-size: 0.86rem;
+}
+.adminStatusLine strong {
+  color: #ece7dc;
+  font-weight: 600;
+}
+.adminStatusLine span {
+  color: #9fb0ab;
+  font-size: 0.8rem;
+}
+
 .resGrid {
   padding: 10px 12px;
   gap: 10px 12px;
